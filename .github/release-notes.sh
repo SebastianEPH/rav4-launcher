@@ -11,6 +11,7 @@ RANGE="${PREV:+$PREV..}$REF"
 area() {
   case "$1" in
     src/*) echo "Launcher nativo (Java)" ;;
+    lite/*) echo "Órbita Lite" ;;
     assets/web/*) echo "Interfaz web" ;;
     res/*) echo "Recursos" ;;
     AndroidManifest.xml) echo "Permisos y versión" ;;
@@ -61,6 +62,8 @@ cat <<'EOF'
 - Velocidad y viaje por GPS, voltaje de la batería del auto, volumen real de la radio (NWD) y brillo con mínimo seguro.
 - **Bus CAN en vivo** (tema Auto · CAN): puertas, RPM, luces, freno de mano, cinturón… y grabación en `.txt` al USB.
 - Temas configurables: modo claro/oscuro/automático por horas, color de acento, reloj 12/24 h y opciones de cada tema.
+- **Órbita Lite** (`OrbitaLite-*.apk`): versión aparte solo con el Cockpit (velocímetro, Viaje/Batería/GPS/Música, dock y cajón 6×3), sin ajustes ni librerías: pesa ~40 KB y abre lo más rápido posible. Se instala junto a la completa y se actualiza sola desde el cajón.
+- Brillo automático sin parpadeo: si la radio cambia el brillo, el launcher corrige como mucho 3 veces y luego lo respeta.
 - **Ajustes Launcher** en ventana aparte (launcher liviano), desinstalar apps del sistema y actualización desde el propio launcher.
 EOF
 echo

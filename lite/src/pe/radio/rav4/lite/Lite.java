@@ -1,0 +1,826 @@
+package pe.radio.rav4.lite;
+
+import android.app.Activity;
+import android.content.BroadcastReceiver;
+import android.content.ComponentName;
+import android.content.ContentResolver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.location.GnssStatus;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
+import android.media.AudioManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.SystemClock;
+import android.provider.Settings;
+import android.text.SpannableString;
+import android.text.TextUtils;
+import android.text.style.RelativeSizeSpan;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import java.text.Collator;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Órbita Lite: el Cockpit y nada más. Sin ajustes, sin WebView, sin librerías.
+ * Lo pesado (lista de apps, íconos, GPS, receptores) va después del primer cuadro o en un hilo aparte.
+ */
+public class Lite extends Activity {
+
+    /** Brillo mínimo: 18 % de 255. Por debajo la pantalla de esta radio se apaga. */
+    private static final int MIN_BRIGHTNESS = 46;
+    /** Horario de brillo fijo (hora:porcentaje), curva suave entre puntos. */
+    private static final String BANDS = "7:90,19:55,22:25";
+    private static final String[] PROJECTION_KEYS = {"carlink", "carplay", "android auto", "androidauto",
+            "zlink", "mirror", "autokit", "tlink", "easyconn", "carbit", "phonelink", "screen cast", "airplay"};
+    private static final String[] DOCK_FIXED = {"com.ivicar.avm"};
+    private static final String[] HIDDEN = {"com.nwd.guidebookskin", "com.nwd.appmall", "com.nwd.can.setting",
+            "salvapantalla", "screensaver", "protector", "cd coche", "car cd", "instrucciones", "appstore", "datos del autom"};
+    private static final int COLS = 6, ROWS = 3, PER_PAGE = COLS * ROWS;
+    private static final int TXT = 0xFFFFFFFF, DIM = 0x99FFFFFF, CARD = 0xD10E1016;
+
+    private final Handler h = new Handler();
+    private SharedPreferences prefs;
+    private float density;
+
+    // vistas
+    private FrameLayout root;
+    private Gfx.Road road;
+    private Gfx.Gauge gauge;
+    private Gfx.Compass compass;
+    private Gfx.Bar battBar;
+    private TextView clock, date, topMid, topBatt, tripBig, tripSub, battV, battState, sats, gpsSub;
+    private LinearLayout dock;
+    private FrameLayout drawer;
+    private LinearLayout dots;
+    private final List<View> tiles = new ArrayList<View>();
+
+    // datos
+    private static final class App {
+        final String label, pkg, cls; volatile Drawable icon;
+        App(String l, String p, String c) { label = l; pkg = p; cls = c; }
+    }
+    private volatile List<App> apps = new ArrayList<App>();
+    private int page = 0;
+    private Location last;
+    private long lastFix = 0, movingMs = 0, lastAccT = 0, guardUntil = 0, lastTickAt = 0;
+    private float distM = 0, curKmh = 0, maxKmh = 0, gNow = 0, lastAccKmh = 0, batteryV = -1;
+    private int satsUsed = -1, satsSeen = -1, lastAutoPct = -1, fadeGoal = -1, lastMinute = -1;
+    private boolean started = false, swept = false;
+
+    // ======================= ciclo de vida =======================
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        density = getResources().getDisplayMetrics().density;
+        prefs = getSharedPreferences("lite", MODE_PRIVATE);
+        setContentView(build());
+        immersive();
+        updateClock();
+        // todo lo demás, recién después del primer cuadro
+        h.post(new Runnable() { public void run() { startServices(); } });
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) immersive();
+        if (hasFocus && !swept) { swept = true; gauge.sweep(); }   // cuando ya se ve, no detrás del splash
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        immersive();
+        brightGuard();
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        closeDrawer();   // botón Inicio con el cajón abierto: vuelve al Cockpit
+    }
+
+    @Override
+    public void onBackPressed() { closeDrawer(); }
+
+    private void startServices() {
+        if (started) return;
+        started = true;
+        loadApps();
+        startGps();
+        registerReceiver(voltageRx, new IntentFilter("com.nwd.action.ACTION_CAN_BATTERY_VOLTAGE"));
+        IntentFilter pf = new IntentFilter();
+        pf.addAction(Intent.ACTION_PACKAGE_ADDED);
+        pf.addAction(Intent.ACTION_PACKAGE_REMOVED);
+        pf.addAction(Intent.ACTION_PACKAGE_CHANGED);
+        pf.addDataScheme("package");
+        registerReceiver(packagesRx, pf);
+        IntentFilter wf = new IntentFilter();
+        wf.addAction(Intent.ACTION_SCREEN_ON);
+        wf.addAction("com.nwd.action.ACTION_BACKLIGHT_SWITCH_CHANGE");
+        wf.addAction("com.nwd.action.ACTION_MCU_STATE_CHANGE");
+        wf.addAction("com.android.action.ACTION_INIT_FINISH");
+        wf.addAction("com.nwd.ACTION_ILL_STATE_CHANGE");
+        registerReceiver(wakeRx, wf);
+        brightGuard();
+        tick.run();
+        // permisos: se piden una sola vez, un rato después de arrancar para no frenar la primera pantalla
+        h.postDelayed(new Runnable() { public void run() { askPermissionsOnce(); } }, 2500);
+    }
+
+    private void askPermissionsOnce() {
+        if (Build.VERSION.SDK_INT < 23 || isFinishing()) return;
+        if (checkSelfPermission("android.permission.ACCESS_FINE_LOCATION") != PackageManager.PERMISSION_GRANTED
+                && !prefs.getBoolean("askedLoc", false)) {
+            prefs.edit().putBoolean("askedLoc", true).apply();
+            requestPermissions(new String[]{"android.permission.ACCESS_FINE_LOCATION"}, 1);
+            return;   // el de brillo se pide en el próximo arranque o al volver
+        }
+        if (!Settings.System.canWrite(this) && !prefs.getBoolean("askedWrite", false)) {
+            prefs.edit().putBoolean("askedWrite", true).apply();
+            try {
+                startActivity(new Intent("android.settings.action.MANAGE_WRITE_SETTINGS", Uri.parse("package:" + getPackageName())));
+            } catch (Exception e) { }
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        startGps();
+        h.postDelayed(new Runnable() { public void run() { askPermissionsOnce(); } }, 800);
+    }
+
+    private void immersive() {
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
+    }
+
+    // ======================= pantalla =======================
+    private View build() {
+        root = new FrameLayout(this);
+        road = new Gfx.Road(this);
+        root.addView(road, new FrameLayout.LayoutParams(-1, -1));
+
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(16), dp(10), dp(16), dp(16));
+        root.addView(col, new FrameLayout.LayoutParams(-1, -1));
+
+        // barra superior: hora/fecha · rumbo · voltaje
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setPadding(dp(4), 0, dp(4), dp(8));
+        clock = txt("", 22, TXT, true);
+        top.addView(clock);
+        date = txt("", 13, DIM, false);
+        date.setPadding(dp(10), dp(6), 0, 0);
+        top.addView(date);
+        topMid = txt("", 14, DIM, false);
+        topMid.setGravity(Gravity.CENTER);
+        top.addView(topMid, new LinearLayout.LayoutParams(0, -2, 1f));
+        topBatt = txt("", 15, Gfx.ACC, true);
+        top.addView(topBatt);
+        col.addView(top, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout row = new LinearLayout(this);
+        col.addView(row, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        // dock: proyección (ZLINK/CarPlay…) + cámara + botón de todas las apps
+        LinearLayout left = new LinearLayout(this);
+        left.setOrientation(LinearLayout.VERTICAL);
+        left.setGravity(Gravity.CENTER_HORIZONTAL);
+        dock = new LinearLayout(this);
+        dock.setOrientation(LinearLayout.VERTICAL);
+        dock.setGravity(Gravity.CENTER);
+        left.addView(dock, new LinearLayout.LayoutParams(-1, 0, 1f));
+        TextView appsBtn = txt("▦", 28, TXT, false);
+        appsBtn.setGravity(Gravity.CENTER);
+        GradientDrawable ab = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{Gfx.ACC, 0xFFBF5AF2});
+        ab.setCornerRadius(dp(18));
+        appsBtn.setBackground(ab);
+        appsBtn.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { openDrawer(); } });
+        left.addView(appsBtn, new LinearLayout.LayoutParams(dp(58), dp(58)));
+        row.addView(left, new LinearLayout.LayoutParams(dp(76), -1));
+
+        // velocímetro
+        LinearLayout gaugeCard = card();
+        LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(0, -1, 1.55f);
+        gl.leftMargin = dp(12);
+        gauge = new Gfx.Gauge(this);
+        gauge.setSub("Estacionado · buscando GPS");
+        gaugeCard.addView(gauge, new LinearLayout.LayoutParams(-1, -1));
+        row.addView(gaugeCard, gl);
+
+        // tarjetas fijas: Viaje / Batería + GPS / Música
+        LinearLayout right = new LinearLayout(this);
+        right.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(0, -1, 1f);
+        rl.leftMargin = dp(12);
+        row.addView(right, rl);
+        right.addView(tripCard(), weight(true, true));
+        LinearLayout r2 = new LinearLayout(this);
+        r2.addView(battCard(), weight(false, true));
+        r2.addView(gpsCard(), weight(false, false));
+        right.addView(r2, weight(true, true));
+        right.addView(musicCard(), weight(true, false));
+
+        root.addView(buildDrawer(), new FrameLayout.LayoutParams(-1, -1));
+        return root;
+    }
+
+    private View tripCard() {
+        LinearLayout c = card();
+        c.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout t = new LinearLayout(this);
+        t.setOrientation(LinearLayout.VERTICAL);
+        t.addView(label("VIAJE"));
+        tripBig = txt("0.0 km", 30, TXT, true);
+        t.addView(tripBig);
+        tripSub = txt("0m · prom. -- · máx. 0 km/h", 13, DIM, false);
+        t.addView(tripSub);
+        c.addView(t, new LinearLayout.LayoutParams(0, -1, 1f));
+        compass = new Gfx.Compass(this);
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(dp(72), dp(72));
+        cl.gravity = Gravity.CENTER_VERTICAL;
+        c.addView(compass, cl);
+        return c;
+    }
+
+    private View battCard() {
+        LinearLayout c = card();
+        c.addView(label("BATERÍA"));
+        battV = txt("—", 32, Gfx.ACC, true);
+        c.addView(battV);
+        battBar = new Gfx.Bar(this);
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, dp(8));
+        bl.topMargin = dp(10);
+        c.addView(battBar, bl);
+        battState = txt("Sin dato", 12, DIM, false);
+        battState.setPadding(0, dp(6), 0, 0);
+        c.addView(battState);
+        return c;
+    }
+
+    private View gpsCard() {
+        LinearLayout c = card();
+        c.addView(label("GPS"));
+        sats = txt("—", 32, TXT, true);
+        c.addView(sats);
+        gpsSub = txt("Buscando señal…", 13, DIM, false);
+        c.addView(gpsSub);
+        return c;
+    }
+
+    private View musicCard() {
+        LinearLayout c = card();
+        c.addView(label("MÚSICA"));
+        LinearLayout mc = new LinearLayout(this);
+        mc.setGravity(Gravity.CENTER);
+        mc.addView(mediaBtn("⏮", 26, KeyEvent.KEYCODE_MEDIA_PREVIOUS), new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView play = mediaBtn("⏯", 30, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+        GradientDrawable pb = new GradientDrawable();
+        pb.setShape(GradientDrawable.OVAL);
+        pb.setColor(Gfx.ACC);
+        play.setBackground(pb);
+        LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(dp(64), dp(64));
+        pl.leftMargin = pl.rightMargin = dp(20);
+        mc.addView(play, pl);
+        mc.addView(mediaBtn("⏭", 26, KeyEvent.KEYCODE_MEDIA_NEXT), new LinearLayout.LayoutParams(0, -2, 1f));
+        c.addView(mc, new LinearLayout.LayoutParams(-1, 0, 1f));
+        return c;
+    }
+
+    private TextView mediaBtn(String s, int size, final int code) {
+        TextView t = txt(s, size, TXT, false);
+        t.setGravity(Gravity.CENTER);
+        t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+            AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
+            am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code));
+            am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, code));
+        } });
+        return t;
+    }
+
+    private LinearLayout card() {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(CARD);
+        g.setCornerRadius(dp(20));
+        g.setStroke(1, 0x2900E5FF);
+        c.setBackground(g);
+        c.setPadding(dp(16), dp(14), dp(16), dp(14));
+        return c;
+    }
+
+    private TextView label(String s) {
+        TextView t = txt(s, 12, DIM, true);
+        t.setLetterSpacing(0.1f);
+        t.setSingleLine(true);
+        t.setPadding(0, 0, 0, dp(6));
+        return t;
+    }
+
+    private TextView txt(String s, float sp, int color, boolean bold) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(sp);
+        t.setTextColor(color);
+        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setIncludeFontPadding(false);
+        return t;
+    }
+
+    private LinearLayout.LayoutParams weight(boolean vertical, boolean gapAfter) {
+        LinearLayout.LayoutParams l = vertical ? new LinearLayout.LayoutParams(-1, 0, 1f) : new LinearLayout.LayoutParams(0, -1, 1f);
+        if (gapAfter) { if (vertical) l.bottomMargin = dp(12); else l.rightMargin = dp(12); }
+        return l;
+    }
+
+    private int dp(float v) { return Math.round(v * density); }
+
+    // ======================= apps: dock y cajón 6×3 =======================
+    private void loadApps() {
+        new Thread(new Runnable() { public void run() {
+            PackageManager pm = getPackageManager();
+            Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+            List<App> out = new ArrayList<App>();
+            for (ResolveInfo r : pm.queryIntentActivities(i, 0)) {
+                String pkg = r.activityInfo.packageName;
+                if (pkg.equals(getPackageName())) continue;
+                String label = String.valueOf(r.loadLabel(pm));
+                String s = (pkg + " " + label).toLowerCase(Locale.ROOT);
+                boolean hide = false;
+                for (String k : HIDDEN) if (s.contains(k)) { hide = true; break; }
+                if (!hide) out.add(new App(label, pkg, r.activityInfo.name));
+            }
+            final Collator col = Collator.getInstance(new Locale("es"));
+            Collections.sort(out, new Comparator<App>() { public int compare(App a, App b) { return col.compare(a.label, b.label); } });
+            // íconos del dock primero, así el dock aparece enseguida
+            final List<App> dockApps = pickDock(out);
+            for (App a : dockApps) a.icon = loadIcon(pm, a);
+            apps = out;
+            h.post(new Runnable() { public void run() { fillDock(dockApps); if (isOpen()) bindPage(); } });
+            for (App a : out) if (a.icon == null) a.icon = loadIcon(pm, a);
+            h.post(new Runnable() { public void run() { if (isOpen()) bindPage(); } });
+        } }).start();
+    }
+
+    private Drawable loadIcon(PackageManager pm, App a) {
+        try { return pm.getActivityIcon(new ComponentName(a.pkg, a.cls)); } catch (Exception e) { return null; }
+    }
+
+    private List<App> pickDock(List<App> all) {
+        List<App> d = new ArrayList<App>();
+        for (App a : all) {
+            String s = (a.pkg + " " + a.label).toLowerCase(Locale.ROOT);
+            for (String k : PROJECTION_KEYS) if (s.contains(k)) { d.add(a); break; }
+        }
+        for (String pkg : DOCK_FIXED) for (App a : all) if (a.pkg.equals(pkg) && !d.contains(a)) d.add(a);
+        if (d.isEmpty()) for (App a : all) { d.add(a); if (d.size() >= 5) break; }
+        while (d.size() > 5) d.remove(d.size() - 1);
+        return d;
+    }
+
+    private void fillDock(List<App> d) {
+        dock.removeAllViews();
+        for (final App a : d) {
+            ImageView iv = new ImageView(this);
+            iv.setImageDrawable(a.icon);   // ícono real, sin placa ni contorno
+            iv.setPadding(dp(10), dp(10), dp(10), dp(10));
+            iv.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { launch(a); } });
+            dock.addView(iv, new LinearLayout.LayoutParams(-1, dp(84)));
+        }
+    }
+
+    private void launch(App a) {
+        try {
+            startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                    .setComponent(new ComponentName(a.pkg, a.cls))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED));
+        } catch (Exception e) {
+            android.widget.Toast.makeText(this, "No se pudo abrir " + a.label, android.widget.Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private View buildDrawer() {
+        drawer = new FrameLayout(this);
+        drawer.setBackgroundColor(0xF20E0F13);
+        drawer.setVisibility(View.GONE);
+        drawer.setClickable(true);
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(24), dp(16), dp(24), dp(12));
+        drawer.addView(col, new FrameLayout.LayoutParams(-1, -1));
+
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView back = txt("‹  Apps", 22, TXT, true);
+        back.setPadding(0, dp(8), dp(24), dp(8));
+        back.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { closeDrawer(); } });
+        head.addView(back);
+        head.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        TextView ver = txt("Órbita Lite v" + version(), 12, DIM, false);
+        ver.setPadding(0, 0, dp(16), 0);
+        head.addView(ver);
+        TextView upd = txt("Buscar actualización", 14, Gfx.ACC, true);
+        upd.setPadding(dp(14), dp(10), dp(14), dp(10));
+        GradientDrawable ub = new GradientDrawable();
+        ub.setCornerRadius(dp(14));
+        ub.setStroke(dp(1), 0x6600E5FF);
+        upd.setBackground(ub);
+        upd.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+            new Upd(Lite.this, android.R.style.Theme_DeviceDefault_Dialog_Alert).check();
+        } });
+        head.addView(upd);
+        col.addView(head, new LinearLayout.LayoutParams(-1, -2));
+
+        // 3 filas × 6 columnas; las 18 casillas se crean una vez y se rellenan por página
+        LinearLayout grid = new LinearLayout(this);
+        grid.setOrientation(LinearLayout.VERTICAL);
+        for (int r = 0; r < ROWS; r++) {
+            LinearLayout line = new LinearLayout(this);
+            for (int c = 0; c < COLS; c++) {
+                LinearLayout t = new LinearLayout(this);
+                t.setOrientation(LinearLayout.VERTICAL);
+                t.setGravity(Gravity.CENTER);
+                ImageView iv = new ImageView(this);
+                t.addView(iv, new LinearLayout.LayoutParams(dp(76), dp(76)));
+                TextView l = txt("", 14, TXT, false);
+                l.setSingleLine(true);
+                l.setEllipsize(TextUtils.TruncateAt.END);
+                l.setGravity(Gravity.CENTER);
+                l.setShadowLayer(dp(3), 0, dp(1), 0xCC000000);   // etiqueta sin fondo, con sombra
+                l.setPadding(dp(4), dp(8), dp(4), 0);
+                t.addView(l, new LinearLayout.LayoutParams(-1, -2));
+                tiles.add(t);
+                line.addView(t, new LinearLayout.LayoutParams(0, -1, 1f));
+            }
+            grid.addView(line, new LinearLayout.LayoutParams(-1, 0, 1f));
+        }
+        col.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1f));
+        dots = new LinearLayout(this);
+        dots.setGravity(Gravity.CENTER);
+        col.addView(dots, new LinearLayout.LayoutParams(-1, dp(24)));
+        return drawer;
+    }
+
+    private int pages() { return Math.max(1, (apps.size() + PER_PAGE - 1) / PER_PAGE); }
+
+    private void bindPage() {
+        final List<App> list = apps;
+        page = Math.max(0, Math.min(page, pages() - 1));
+        for (int i = 0; i < PER_PAGE; i++) {
+            ViewGroup t = (ViewGroup) tiles.get(i);
+            int idx = page * PER_PAGE + i;
+            if (idx >= list.size()) { t.setVisibility(View.INVISIBLE); t.setOnClickListener(null); t.setOnLongClickListener(null); continue; }
+            final App a = list.get(idx);
+            t.setVisibility(View.VISIBLE);
+            ((ImageView) t.getChildAt(0)).setImageDrawable(a.icon);
+            ((TextView) t.getChildAt(1)).setText(a.label);
+            t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { launch(a); } });
+            t.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) {
+                try {
+                    startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.pkg))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                } catch (Exception e) { }
+                return true;
+            } });
+        }
+        dots.removeAllViews();
+        int n = pages();
+        for (int i = 0; n > 1 && i < n; i++) {
+            View d = new View(this);
+            GradientDrawable g = new GradientDrawable();
+            g.setShape(GradientDrawable.OVAL);
+            g.setColor(i == page ? Gfx.ACC : 0x44FFFFFF);
+            d.setBackground(g);
+            LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(dp(9), dp(9));
+            l.leftMargin = l.rightMargin = dp(5);
+            dots.addView(d, l);
+        }
+    }
+
+    private boolean isOpen() { return drawer.getVisibility() == View.VISIBLE; }
+
+    private void openDrawer() {
+        if (isOpen()) return;
+        page = 0;
+        bindPage();
+        drawer.setTranslationX(root.getWidth());
+        drawer.setVisibility(View.VISIBLE);
+        drawer.animate().translationX(0).setDuration(200).withEndAction(new Runnable() {
+            public void run() { road.setVisibility(View.INVISIBLE); }   // tapada: no se dibuja
+        }).start();
+    }
+
+    private void closeDrawer() {
+        if (!isOpen()) return;
+        road.setVisibility(View.VISIBLE);
+        drawer.animate().translationX(root.getWidth()).setDuration(180).withEndAction(new Runnable() {
+            public void run() { drawer.setVisibility(View.GONE); immersive(); }
+        }).start();
+    }
+
+    // ======================= gestos: ← abre el cajón; dentro, ←/→ cambian de página =======================
+    private float downX, downY;
+    private boolean swiping;
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent e) {
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                downX = e.getX(); downY = e.getY(); swiping = false;
+                break;
+            case MotionEvent.ACTION_MOVE:
+                if (!swiping) {
+                    float dx = e.getX() - downX, dy = e.getY() - downY;
+                    if (Math.abs(dx) > dp(40) && Math.abs(dx) > Math.abs(dy) * 1.5f) {
+                        swiping = true;   // a partir de aquí es un gesto: se cancela el toque en la vista de abajo
+                        MotionEvent c = MotionEvent.obtain(e);
+                        c.setAction(MotionEvent.ACTION_CANCEL);
+                        super.dispatchTouchEvent(c);
+                        c.recycle();
+                    }
+                }
+                if (swiping) return true;
+                break;
+            case MotionEvent.ACTION_UP:
+                if (swiping) {
+                    swiping = false;
+                    float dx = e.getX() - downX;
+                    if (Math.abs(dx) > dp(80)) onSwipe(dx < 0);
+                    return true;
+                }
+                break;
+            case MotionEvent.ACTION_CANCEL:
+                swiping = false;
+                break;
+        }
+        return super.dispatchTouchEvent(e);
+    }
+
+    private void onSwipe(boolean toLeft) {
+        if (!isOpen()) { if (toLeft) openDrawer(); return; }
+        if (toLeft) { if (page < pages() - 1) { page++; bindPage(); } }
+        else if (page == 0) closeDrawer();
+        else { page--; bindPage(); }
+    }
+
+    // ======================= GPS y viaje =======================
+    private void startGps() {
+        if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission("android.permission.ACCESS_FINE_LOCATION") != PackageManager.PERMISSION_GRANTED) {
+            gauge.setSub("Sin permiso de ubicación");
+            return;
+        }
+        if (gpsStarted) return;
+        try {
+            LocationManager lm = (LocationManager) getSystemService(LOCATION_SERVICE);
+            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 500, 0, new LocationListener() {
+                public void onLocationChanged(Location l) { onFix(l); }
+                public void onStatusChanged(String p, int s, Bundle b) { }
+                public void onProviderEnabled(String p) { }
+                public void onProviderDisabled(String p) { }
+            });
+            if (Build.VERSION.SDK_INT >= 24) {
+                lm.registerGnssStatusCallback(new GnssStatus.Callback() {
+                    public void onSatelliteStatusChanged(GnssStatus st) {
+                        int used = 0;
+                        for (int i = 0; i < st.getSatelliteCount(); i++) if (st.usedInFix(i)) used++;
+                        satsUsed = used;
+                        satsSeen = st.getSatelliteCount();
+                    }
+                });
+            }
+            gpsStarted = true;
+        } catch (Exception e) { gauge.setSub("GPS no disponible"); }
+    }
+    private boolean gpsStarted = false;
+
+    private void onFix(Location l) {
+        long now = SystemClock.elapsedRealtime();
+        float kmh = l.hasSpeed() ? l.getSpeed() * 3.6f : 0;
+        if (kmh < 2) kmh = 0;
+        if (last != null && kmh > 0) { distM += last.distanceTo(l); movingMs += now - lastFix; }
+        if (lastAccT > 0 && now > lastAccT) {
+            float g = ((kmh - lastAccKmh) / 3.6f) / ((now - lastAccT) / 1000f) / 9.81f;
+            gNow = gNow * 0.6f + g * 0.4f;
+        }
+        lastAccKmh = kmh; lastAccT = now;
+        last = l;
+        lastFix = now;
+        curKmh = kmh;
+        if (kmh > maxKmh) maxKmh = kmh;
+        gauge.setSpeed(kmh);
+        road.setSpeed(kmh);
+        if (l.hasBearing()) compass.setBearing(l.getBearing());
+        updateDriveState();
+        updateTrip();
+    }
+
+    private boolean fresh() { return lastFix > 0 && SystemClock.elapsedRealtime() - lastFix < 5000; }
+
+    private String heading(Location l) {
+        if (l == null || !l.hasBearing()) return "--";
+        String[] d = {"N", "NE", "E", "SE", "S", "SO", "O", "NO"};
+        return d[Math.round(l.getBearing() / 45f) % 8];
+    }
+
+    private void updateDriveState() {
+        boolean fix = fresh();
+        float g = curKmh < 2 ? 0 : gNow;
+        String st = curKmh < 2 ? "Estacionado" : g > 0.10f ? "Acelerando ▲" : g < -0.15f ? "Frenando ▼" : "En marcha";
+        String extra = fix ? " · " + heading(last) : lastFix > 0 ? " · sin señal GPS" : " · buscando GPS";
+        if (curKmh >= 2 && !fix) extra = "";
+        gauge.setSub(st + extra);
+        gauge.setAccel(g);
+    }
+
+    private void updateTrip() {
+        tripBig.setText(String.format(Locale.US, "%.1f km", distM / 1000f));
+        float hrs = movingMs / 3600000f;
+        String avg = hrs > 0.003f ? String.format(Locale.US, "%.0f", (distM / 1000f) / hrs) : "--";
+        long m = movingMs / 60000;
+        String dur = m >= 60 ? (m / 60) + "h " + (m % 60) + "m" : m + "m";
+        tripSub.setText(dur + " · prom. " + avg + " · máx. " + Math.round(maxKmh) + " km/h");
+    }
+
+    private void feedLive() {
+        topBatt.setText(batteryV >= 0 ? String.format(Locale.US, "%.1f V", batteryV) : "");
+        topMid.setText(last != null ? "Rumbo " + heading(last) + String.format(Locale.US, " · %.0f m s. n. m.", last.getAltitude())
+                : "Buscando GPS…");
+        if (batteryV >= 0) battV.setText(String.format(Locale.US, "%.1f V", batteryV)); else battV.setText("—");
+        battState.setText(batteryV < 0 ? "Sin dato" : batteryV >= 13.3f ? "Cargando" : batteryV >= 12.4f ? "Bien" : batteryV >= 12.0f ? "Baja" : "Muy baja");
+        battBar.setFraction(batteryV < 0 ? 0 : (batteryV - 11.6f) / (14.4f - 11.6f));
+        sats.setText(satsUsed < 0 ? "—" : String.valueOf(satsUsed));
+        gpsSub.setText(last != null ? "sats " + (satsUsed < 0 ? "—" : satsUsed + "/" + satsSeen)
+                + "\n" + String.format(Locale.US, "%.0f m · %s", last.getAltitude(), heading(last)) : "Buscando señal…");
+    }
+
+    // ======================= reloj y tick de 1 s =======================
+    private void updateClock() {
+        Calendar c = Calendar.getInstance();
+        int min = c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE);
+        if (min == lastMinute) return;
+        lastMinute = min;
+        int h12 = c.get(Calendar.HOUR);
+        String t = (h12 == 0 ? 12 : h12) + ":" + String.format(Locale.US, "%02d", c.get(Calendar.MINUTE));
+        SpannableString s = new SpannableString(t + " " + (c.get(Calendar.AM_PM) == Calendar.AM ? "AM" : "PM"));
+        s.setSpan(new RelativeSizeSpan(0.45f), t.length() + 1, s.length(), 0);
+        clock.setText(s);
+        String d = new java.text.SimpleDateFormat("EEE d MMM", new Locale("es")).format(c.getTime());
+        date.setText(d);
+    }
+
+    private final Runnable tick = new Runnable() {
+        public void run() {
+            updateClock();
+            enforceMinBrightness();
+            applyAutoBrightness();
+            if ((SystemClock.elapsedRealtime() / 1000) % 3 == 0)
+                try { sendBroadcast(new Intent("com.nwd.action.ACTION_QUERY_CAN_BATTERY_VOLTAGE")); } catch (Exception e) { }
+            if (gpsStarted && !fresh() && curKmh > 0) { curKmh = 0; gNow = 0; gauge.setSpeed(0); road.setSpeed(0); }
+            if (!isOpen()) { updateDriveState(); feedLive(); }
+            h.postDelayed(this, 1000);
+        }
+    };
+
+    // ======================= receptores =======================
+    private final BroadcastReceiver voltageRx = new BroadcastReceiver() {
+        public void onReceive(Context c, Intent i) {
+            int raw = i.getIntExtra("extra_voltage_value", -1);
+            if (raw >= 0) batteryV = raw / 10f;
+        }
+    };
+
+    private final BroadcastReceiver packagesRx = new BroadcastReceiver() {
+        public void onReceive(Context c, Intent i) { loadApps(); }
+    };
+
+    private final BroadcastReceiver wakeRx = new BroadcastReceiver() {
+        public void onReceive(Context c, Intent i) {
+            if ("com.nwd.action.ACTION_BACKLIGHT_SWITCH_CHANGE".equals(i.getAction()) && !i.getBooleanExtra("extra_backlight_switch", true)) return;
+            brightGuard();
+        }
+    };
+
+    // ======================= brillo: mínimo 18 % + horario fijo =======================
+    private boolean canWrite() { return Build.VERSION.SDK_INT < 23 || Settings.System.canWrite(this); }
+
+    /** Si algo (la radio u otra app) dejó el brillo por debajo del mínimo, lo sube. */
+    private void enforceMinBrightness() {
+        try {
+            ContentResolver cr = getContentResolver();
+            int b = Settings.System.getInt(cr, Settings.System.SCREEN_BRIGHTNESS, 128);
+            if (b < MIN_BRIGHTNESS && canWrite()) Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS, MIN_BRIGHTNESS);
+        } catch (Exception e) { }
+    }
+
+    /** La radio (BackLightManager de NWD) restaura su brillo guardado al arrancar/encender el auto: se impone 3 min. */
+    private void brightGuard() {
+        long now = SystemClock.elapsedRealtime();
+        if (now < guardUntil) return;   // no se alarga: si no, los broadcasts de la radio la mantienen para siempre
+        lastAutoPct = -1;
+        guardWrites = 0;
+        guardUntil = now + 180000;
+    }
+    /** Máx. 3 correcciones por ventana, separadas 5 s (sin esto, launcher y radio se pelean el brillo y parpadea). */
+    private int guardWrites = 0, lastWritten = -1;
+    private long lastGuardWrite = 0;
+
+    private void applyAutoBrightness() {
+        long now = SystemClock.elapsedRealtime();
+        if (lastTickAt > 0 && now - lastTickAt > 15000) brightGuard();   // la radio estuvo dormida
+        lastTickAt = now;
+        if (!canWrite()) return;
+        Calendar cal = Calendar.getInstance();
+        float hr = cal.get(Calendar.HOUR_OF_DAY) + cal.get(Calendar.MINUTE) / 60f;
+        int target = Math.round(brightAt(hr));
+        int goal = Math.max(MIN_BRIGHTNESS, Math.min(255, Math.round(target * 255f / 100f)));
+        try {
+            ContentResolver cr = getContentResolver();
+            int cur = Settings.System.getInt(cr, Settings.System.SCREEN_BRIGHTNESS, goal);
+            if (now < guardUntil) {
+                // la orden a la radio va solo la 1.ª vez: ella la pasa a su escala y escribe otro valor
+                if (Math.abs(cur - goal) > 3 && guardWrites < 3 && now - lastGuardWrite >= 5000) {
+                    writeBrightness(cr, goal, guardWrites == 0 ? target : -1);
+                    guardWrites++;
+                    lastGuardWrite = now;
+                }
+                lastAutoPct = target; fadeGoal = -1;
+                return;
+            }
+            // fuera del arranque: solo al cambiar el valor del horario (un ajuste manual se respeta), con transición de ~30 s
+            if (target != lastAutoPct) { lastAutoPct = target; fadeGoal = goal; lastWritten = -1; }
+            if (fadeGoal < 0) return;
+            if (lastWritten >= 0 && Math.abs(cur - lastWritten) > 3) { fadeGoal = -1; lastWritten = -1; return; }   // otro lo cambió: se respeta
+            int next = goal;
+            if (Math.abs(goal - cur) > 3) {
+                int step = Math.max(2, Math.abs(goal - cur) / 30 + 1);
+                next = cur + (goal > cur ? Math.min(step, goal - cur) : -Math.min(step, cur - goal));
+            }
+            if (next != cur) writeBrightness(cr, next, -1);
+            if (next == goal) fadeGoal = -1;
+        } catch (Exception e) { fadeGoal = -1; }
+    }
+
+    /** Escribe el brillo; con pct >= 0 también se lo pide a la radio NWD para que no lo vuelva a pisar. */
+    private void writeBrightness(ContentResolver cr, int v, int pct) {
+        Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS_MODE, 0);
+        Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS, v);
+        lastWritten = v;
+        if (pct >= 0) {
+            try { sendBroadcast(new Intent("com.nwd.action.ACTION_SET_BRIGHTNESS").putExtra("extra_brightness", Math.max(18, pct))); } catch (Exception e) { }
+        }
+    }
+
+    /** Porcentaje del horario a la hora dada: curva suave (coseno) entre puntos, nunca menos de 18 %. */
+    private static float brightAt(float hour) {
+        String[] parts = BANDS.split(",");
+        int[][] l = new int[parts.length][2];
+        for (int i = 0; i < parts.length; i++) {
+            String[] hp = parts[i].split(":");
+            l[i][0] = Integer.parseInt(hp[0]); l[i][1] = Integer.parseInt(hp[1]);
+        }
+        int[] prev = l[l.length - 1], next = l[0];
+        for (int i = 0; i < l.length; i++) if (l[i][0] <= hour) { prev = l[i]; next = l[(i + 1) % l.length]; }
+        float span = next[0] - prev[0];
+        if (span <= 0) span += 24;
+        float t = hour - prev[0];
+        if (t < 0) t += 24;
+        float f = Math.max(0, Math.min(1, t / span));
+        return Math.max(18f, prev[1] + (next[1] - prev[1]) * (1 - (float) Math.cos(Math.PI * f)) / 2f);
+    }
+
+    private String version() {
+        try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return "?"; }
+    }
+}

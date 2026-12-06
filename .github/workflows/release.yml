@@ -82,7 +82,10 @@ jobs:
           NAME="OrbitaLauncher-${VERSION}.apk"
           cp OrbitaLauncher.apk "$NAME"
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
-          sha256sum "$NAME"
+          LITE="OrbitaLite-${VERSION}.apk"
+          cp OrbitaLite.apk "$LITE"
+          echo "lite=$LITE" >> "$GITHUB_OUTPUT"
+          sha256sum "$NAME" "$LITE"
 
       # Las notas automáticas de GitHub solo listan pull requests (aquí no hay): se arman desde git.
       - name: Armar las notas (qué se agregó, qué se quitó, qué trae y qué falta)
@@ -97,9 +100,10 @@ jobs:
           tag_name: ${{ env.VERSION }}
           target_commitish: ${{ github.sha }}
           name: Órbita Launcher ${{ env.VERSION }}
-          # primero el launcher (las versiones viejas del actualizador toman el primer .apk), luego la ayudante
+          # primero el launcher (las versiones viejas del actualizador toman el primer .apk), luego la Lite y la ayudante
           files: |
             ${{ steps.apk.outputs.name }}
+            ${{ steps.apk.outputs.lite }}
             OrbitaVolumen.apk
           fail_on_unmatched_files: false
           make_latest: true

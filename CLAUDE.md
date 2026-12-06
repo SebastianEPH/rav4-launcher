@@ -213,6 +213,10 @@ Fondo configurable (solo Cockpit/Inicio): Ondas, Noche, Atardecer, Mi RAV4 (foto
   `ACTION_INIT_FINISH`, `ACTION_ILL_STATE_CHANGE` = faros). Además se envía `com.nwd.action.ACTION_SET_BRIGHTNESS`
   + `extra_brightness` (0–100) para que la radio guarde ese mismo valor. Editor **táctil grande** (`SettingsActivity.BandGraph`, 440 dp):
   arrastrar un punto (↕ brillo, ↔ hora), tocar un espacio vacío agrega un tramo, mantener presionado lo borra.
+  **Anti-parpadeo (bug real en la radio)**: al recibir `ACTION_SET_BRIGHTNESS` la radio pasa el % a su escala y escribe OTRO
+  valor; si el launcher lo corregía cada segundo, el brillo subía y bajaba (parpadeo). Ahora: la protección NO se alarga si
+  ya está activa, máx. 3 correcciones separadas 5 s, la orden a la radio solo en la 1.ª, y si en la transición suave otro
+  cambia el brillo (`lastWritten`) se respeta. Nunca escribir el brillo en cada tick sin límite.
 - **Ajustes Launcher en pestañas**: General · Brillo · Apps · Permisos · Sistema (tocar o deslizar ←/→). Corre en su propia
   tarea (`taskAffinity` aparte): sin eso, abrirlo desde el cajón solo traía el launcher al frente y "no abría".
 - Brillo: deslizador de brillo actual, perfiles rápidos (Día brillante / Equilibrado / Nocturno), "Aplicar ahora" y
@@ -234,6 +238,17 @@ Fondo configurable (solo Cockpit/Inicio): Ondas, Noche, Atardecer, Mi RAV4 (foto
 - Controles y apps empiezan por la **izquierda**, lado del conductor.
 - Hora en **12 h con AM/PM por defecto** (pref compartida `web.clock` = "12"/"24"; nativa y web). Los registros técnicos (CAN, log) usan 24 h.
 - No copiar íconos de marcas (Apple, Google, Volkswagen): se usan los íconos reales de cada app.
+
+## Órbita Lite (`lite/`, APK aparte `OrbitaLite.apk`)
+Segunda versión pedida por el usuario: **solo el Cockpit, sin configuraciones, para abrir lo más rápido posible**.
+- Paquete `pe.radio.rav4.lite` (se instala junto a la completa; se elige cuál es el launcher por defecto). Java puro, sin
+  AndroidX/Kotlin/WebView/RN/Flutter; se compila sin Gradle (`lite/build.sh`: aapt2 + javac + d8, ~40 KB). La llama `build.sh`.
+- Trae: carretera neón, velocímetro con barrido inicial, brújula, tarjetas fijas Viaje / Batería / GPS / Música, dock
+  (proyección + cámara 360) y cajón 6×3 (← abre; dentro ←/→ página; en la 1.ª → cierra). Solo modo oscuro, reloj 12 h.
+- Funciones automáticas: brillo mínimo 18 %, brillo por horario fijo (`7:90,19:55,22:25`, curva) con la misma protección
+  anti-parpadeo, y "Buscar actualización" (botón en el cajón; `Upd.java` solo toma assets `OrbitaLite*.apk`).
+- Las vistas (`Gfx.java`) son copia liviana de `Views` (Road/Gauge/Compass/Bar). Si se cambia el Cockpit, copiar a mano.
+- En el emulador abre en ~0.3 s (`am start -W`). Permisos: ubicación y "modificar ajustes del sistema" se piden una vez.
 
 ## Interfaces compiladas: Compose, React Native y Flutter (Ajustes → General → Interfaz)
 Además de Nativa y Web, `engine` = `compose` / `rn` / `flutter`. Por ahora traen **solo el tema Cockpit** (los demás caen a

@@ -1980,9 +1980,18 @@ public class HomeActivity extends Activity {
     /** Durante 3 min se impone el brillo del horario: la radio (com.nwd.setting.service, BackLightManager) restaura su
      *  brillo "día/noche" guardado al arrancar o al encender el auto, a veces varios segundos después que el launcher. */
     void brightGuard() {
+        long now = SystemClock.elapsedRealtime();
+        if (now < guardUntil) return;   // ya está protegiendo: NO se alarga (los broadcasts de la radio la reiniciaban sin fin)
         lastAutoPct = -1;
-        guardUntil = SystemClock.elapsedRealtime() + 180000;
+        guardWrites = 0;
+        guardUntil = now + 180000;
     }
+    /** Correcciones hechas en la ventana de protección actual (máx. 3, separadas 5 s: si no, el launcher y la radio
+     *  se pelean el brillo cada segundo y la pantalla parpadea). */
+    private int guardWrites = 0;
+    private long lastGuardWrite = 0;
+    /** Último valor que escribió el launcher: si al tick siguiente es otro, alguien más lo cambió y se respeta. */
+    private int lastWritten = -1;
 
     /** Brillo automático por horario (pref "autobright" on/off, "autobright.bands" = "hora:porcentaje,..").
      *  Fuera de la ventana de arranque se aplica solo al cambiar el valor del horario, así un ajuste manual se respeta
@@ -2004,13 +2013,21 @@ public class HomeActivity extends Activity {
             android.content.ContentResolver cr = getContentResolver();
             int cur = android.provider.Settings.System.getInt(cr, android.provider.Settings.System.SCREEN_BRIGHTNESS, goal);
             if (guarding) {
-                // arranque: directo al valor del horario, sin transición, y otra vez si la radio lo pisa
-                if (Math.abs(cur - goal) > 3) writeBrightness(cr, goal, target);
+                // arranque: directo al valor del horario y otra vez si la radio lo pisa, pero como mucho 3 veces cada 5 s.
+                // La orden a la radio (ACTION_SET_BRIGHTNESS) va solo la 1.ª vez: ella lo pasa a su escala y escribe
+                // otro valor; si se le insistía cada segundo, el brillo subía y bajaba sin parar (parpadeo).
+                if (Math.abs(cur - goal) > 3 && guardWrites < 3 && nowEr - lastGuardWrite >= 5000) {
+                    writeBrightness(cr, goal, guardWrites == 0 ? target : -1);
+                    guardWrites++;
+                    lastGuardWrite = nowEr;
+                }
                 lastAutoPct = target; fadeGoal = -1;
                 return;
             }
-            if (target != lastAutoPct) { lastAutoPct = target; fadeGoal = goal; }
+            if (target != lastAutoPct) { lastAutoPct = target; fadeGoal = goal; lastWritten = -1; }
             if (fadeGoal < 0) return;
+            // en plena transición alguien más cambió el brillo (la radio o el usuario): se respeta, no se pelea
+            if (lastWritten >= 0 && Math.abs(cur - lastWritten) > 3) { fadeGoal = -1; lastWritten = -1; return; }
             int next = goal;
             // transición suave: llega al valor nuevo en ~30 s (un paso por segundo)
             if ("on".equals(prefs.getString("autobright.fade", "on")) && Math.abs(goal - cur) > 3) {
@@ -2027,6 +2044,7 @@ public class HomeActivity extends Activity {
     private void writeBrightness(android.content.ContentResolver cr, int v, int pct) {
         android.provider.Settings.System.putInt(cr, android.provider.Settings.System.SCREEN_BRIGHTNESS_MODE, 0);
         android.provider.Settings.System.putInt(cr, android.provider.Settings.System.SCREEN_BRIGHTNESS, v);
+        lastWritten = v;
         if (pct >= 0 && isNwd()) {
             try { sendBroadcast(new Intent("com.nwd.action.ACTION_SET_BRIGHTNESS").putExtra("extra_brightness", Math.max(18, pct))); } catch (Exception e) { }
         }

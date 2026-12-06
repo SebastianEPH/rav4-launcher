@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Órbita Lite: solo el tema Cockpit, sin configuraciones, pensado para abrir lo más rápido posible.
+  Java puro, sin librerías (ni AndroidX, ni Kotlin, ni WebView): el APK pesa unos KB.
+  Paquete propio: se puede tener instalada junto al Órbita Launcher completo.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="pe.radio.rav4.lite">
+    <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="28"/>
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <uses-permission android:name="android.permission.WRITE_SETTINGS"/>
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+    <application android:label="Órbita Lite" android:icon="@drawable/emblem" android:theme="@style/Lite"
+        android:allowBackup="false">
+        <activity android:name=".Lite" android:exported="true"
+            android:launchMode="singleTask" android:stateNotNeeded="true"
+            android:screenOrientation="landscape"
+            android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.HOME"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

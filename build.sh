@@ -13,3 +13,5 @@ ln -sfn rn/node_modules node_modules          # las librerías de RN buscan node
 cp app/build/outputs/apk/release/app-release.apk OrbitaLauncher.apk
 echo "APK listo: $(pwd)/OrbitaLauncher.apk"
 [ -d helper ] && ./helper/build.sh "$(pwd)/${KEYSTORE_PATH:-debug.keystore}" >/dev/null && echo "Ayudante lista: $(pwd)/OrbitaVolumen.apk"
+# versión Lite (solo Cockpit, sin ajustes, sin librerías): se compila en segundos con lite/build.sh
+[ -d lite ] && ./lite/build.sh "$(pwd)/${KEYSTORE_PATH:-debug.keystore}" >/dev/null && echo "Lite lista: $(pwd)/OrbitaLite.apk"

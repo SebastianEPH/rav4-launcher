@@ -20,6 +20,8 @@ debug.keystore
 
 OrbitaVolumen.apk
 helper/build/
+lite/build/
+OrbitaLite.apk
 .gradle/
 app/build/
 local.properties
