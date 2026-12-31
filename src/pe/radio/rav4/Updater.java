@@ -89,7 +89,8 @@ public class Updater {
 
     private void download(final String apkUrl) {
         // Android 8+: el launcher necesita permiso para "instalar apps desconocidas" (se pide una sola vez).
-        if (Build.VERSION.SDK_INT >= 26 && !act.getPackageManager().canRequestPackageInstalls()) {
+        if (Build.VERSION.SDK_INT >= 26 && !act.getPackageManager().canRequestPackageInstalls()
+                && act.checkSelfPermission("android.permission.INSTALL_PACKAGES") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             new AlertDialog.Builder(act, style).setTitle("Falta un permiso")
                     .setMessage("Para actualizarse solo, el launcher necesita permiso para instalar apps.\n\n"
                             + "Activa \"Permitir de esta fuente\" en la pantalla que se abrirá, vuelve atrás "

@@ -18,7 +18,7 @@ android {
     compileSdk rootProject.ext.compileSdkVersion
     namespace "pe.radio.rav4"
     defaultConfig {
-        applicationId "pe.radio.rav4"
+        applicationId "pe.radio.rav4.lite"   // el mismo que Órbita Lite: se instalan una encima de la otra (el código sigue en pe.radio.rav4)
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         // el CI pasa -PversionCode=… -PversionName=…

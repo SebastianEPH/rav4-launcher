@@ -3,6 +3,9 @@
 # Incluye las interfaces Nativa, Web, Compose, React Native (rn/) y Flutter.
 set -e
 cd "$(dirname "$0")"
+# La completa y la Lite son la misma app para Android: deben pedir los mismos permisos (si no, al cambiar de versión se pierden).
+perms() { grep -o 'uses-permission android:name="[^"]*"' "$1" | sort; }
+diff <(perms AndroidManifest.xml) <(perms lite/AndroidManifest.xml) || { echo "Los permisos de AndroidManifest.xml y lite/AndroidManifest.xml no coinciden"; exit 1; }
 export JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk@17}"; export PATH="$JAVA_HOME/bin:$PATH"
 export ANDROID_HOME="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}}"
 [ -d rn/node_modules ] || (cd rn && npm ci)

@@ -143,6 +143,7 @@ public class HomeActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (waitForUnlock()) return;
         prefs = getSharedPreferences("rav4", MODE_PRIVATE);
         if (!prefs.getBoolean("globalPrefs", false)) {   // antes la web guardaba tema/modo/acento aparte
             SharedPreferences.Editor e = prefs.edit().putBoolean("globalPrefs", true);
@@ -184,6 +185,7 @@ public class HomeActivity extends Activity {
     protected void onResume() {
         super.onResume();
         immersive();
+        if (early) return;
         // solo se rearma si en "Ajustes Launcher" cambió algo
         long st = prefs.getLong("stamp", 0);
         if (st != appliedStamp) { appliedStamp = st; if (modern != null || useWeb() != (web != null) || web == null) applyTheme(); else web.js("RAV4.reloadPrefs()"); }
@@ -197,8 +199,33 @@ public class HomeActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        if (early) return;
         stopViz();
         if (modern != null) modern.pause();
+    }
+
+    // ======================= arranque temprano (directBootAware) =======================
+    /** true mientras Android no desbloquea los datos del usuario: solo se ve el splash y ningún otro método debe usar prefs. */
+    private boolean early = false;
+
+    /** La radio abre el launcher antes de tiempo. Las interfaces (web, RN, Flutter…) y las prefs aún no se pueden usar: se espera y se recrea. */
+    private boolean waitForUnlock() {
+        if (Build.VERSION.SDK_INT < 24) return false;
+        final android.os.UserManager um = (android.os.UserManager) getSystemService(USER_SERVICE);
+        if (um.isUserUnlocked()) return false;
+        early = true;
+        final android.content.BroadcastReceiver rx = new android.content.BroadcastReceiver() {
+            private boolean done = false;
+            public void onReceive(Context c, Intent i) {
+                if (done) return;
+                done = true;
+                try { unregisterReceiver(this); } catch (Exception e) { }
+                recreate();
+            }
+        };
+        registerReceiver(rx, new android.content.IntentFilter(Intent.ACTION_USER_UNLOCKED));
+        if (um.isUserUnlocked()) h.post(new Runnable() { public void run() { rx.onReceive(HomeActivity.this, null); } });   // se desbloqueó justo ahora
+        return true;
     }
 
     private long appliedStamp = -1;
@@ -214,7 +241,7 @@ public class HomeActivity extends Activity {
         super.onWindowFocusChanged(f);
         if (f) immersive();
         // animaciones de arranque: cuando la pantalla YA se ve (antes corrían detrás del splash y no se notaban)
-        if (f && !startupPlayed) {
+        if (f && !early && !startupPlayed) {
             startupPlayed = true;
             h.postDelayed(new Runnable() { public void run() { playStartup(); } }, 250);
         }
@@ -255,6 +282,7 @@ public class HomeActivity extends Activity {
     protected void onNewIntent(Intent i) { super.onNewIntent(i); closeOverlays(); }
 
     private void closeOverlays() {
+        if (early) return;
         if (web != null) { web.js("RAV4.back()"); return; }
         if (modern != null) { modern.back(); return; }
         if (settings != null && settings.getVisibility() == View.VISIBLE) { settings.setVisibility(View.GONE); immersive(); return; }

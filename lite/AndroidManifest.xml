@@ -2,18 +2,44 @@
 <!--
   Órbita Lite: solo el tema Cockpit, sin configuraciones, pensado para abrir lo más rápido posible.
   Java puro, sin librerías (ni AndroidX, ni Kotlin, ni WebView): el APK pesa unos KB.
-  Paquete propio: se puede tener instalada junto al Órbita Launcher completo.
+  Mismo paquete y firma que el Órbita Launcher completo: para Android son la misma app y una se instala encima de la otra.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="pe.radio.rav4.lite">
     <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="28"/>
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
-    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
-    <uses-permission android:name="android.permission.WRITE_SETTINGS"/>
+    <!-- Misma lista que ../AndroidManifest.xml (build.sh lo comprueba): así, al pasar de una versión a otra, no se pierden permisos. -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"/>
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY"/>
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-permission android:name="android.permission.READ_CONTACTS"/>
+    <uses-permission android:name="android.permission.READ_PHONE_STATE"/>
+    <uses-permission android:name="android.permission.CALL_PHONE"/>
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
+    <uses-permission android:name="android.permission.BLUETOOTH"/>
+    <uses-permission android:name="android.permission.WRITE_SETTINGS"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN"/>
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE"/>
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"/>
+    <!-- Permisos de app privilegiada: Android solo los da si el launcher viene en /system/priv-app; si no, los ignora. -->
+    <uses-permission android:name="android.permission.INSTALL_PACKAGES"/>
+    <uses-permission android:name="android.permission.DELETE_PACKAGES"/>
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"/>
+    <uses-permission android:name="android.permission.REBOOT"/>
+    <uses-permission android:name="android.permission.FORCE_STOP_PACKAGES"/>
+    <uses-permission android:name="android.permission.MEDIA_CONTENT_CONTROL"/>
     <application android:label="Órbita Lite" android:icon="@drawable/emblem" android:theme="@style/Lite"
         android:allowBackup="false">
-        <activity android:name=".Lite" android:exported="true"
+        <activity android:name=".Lite" android:exported="true" android:directBootAware="true"
             android:launchMode="singleTask" android:stateNotNeeded="true"
             android:screenOrientation="landscape"
             android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation">

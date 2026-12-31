@@ -1,6 +1,6 @@
 # Órbita Launcher — contexto del proyecto
 
-> Nombre de la app: **Órbita Launcher** (antes "RAV4 Launcher"). La app NO debe mencionar el modelo del auto. Se mantienen internos: paquete `pe.radio.rav4`, prefs `rav4`, `window.RAV4` (compatibilidad). Carpeta en USB: `OrbitaLauncher/`. APKs: `OrbitaLauncher.apk`, `OrbitaVolumen.apk`. El Release ya NO publica la copia `RAV4Launcher-*.apk`: las versiones ≤ 1.3.60 no se auto-actualizan, hay que instalar una vez a mano.
+> Nombre de la app: **Órbita Launcher** (antes "RAV4 Launcher"). La app NO debe mencionar el modelo del auto. Se mantienen internos: paquete de código `pe.radio.rav4` (el `applicationId` de las dos versiones es `pe.radio.rav4.lite`, ver "Una sola app"), prefs `rav4`, `window.RAV4` (compatibilidad). Carpeta en USB: `OrbitaLauncher/`. APKs: `OrbitaLauncher.apk`, `OrbitaVolumen.apk`. El Release ya NO publica la copia `RAV4Launcher-*.apk`: las versiones ≤ 1.3.60 no se auto-actualizan, hay que instalar una vez a mano.
 
 Launcher (pantalla de inicio) personalizado para una **autorradio Android china**, montada en un
 Toyota RAV4 2013 (4ª gen, XA40), color gris. El dueño es desarrollador backend / DevSecOps,
@@ -239,9 +239,21 @@ Fondo configurable (solo Cockpit/Inicio): Ondas, Noche, Atardecer, Mi RAV4 (foto
 - Hora en **12 h con AM/PM por defecto** (pref compartida `web.clock` = "12"/"24"; nativa y web). Los registros técnicos (CAN, log) usan 24 h.
 - No copiar íconos de marcas (Apple, Google, Volkswagen): se usan los íconos reales de cada app.
 
+## Una sola app para Android: completa y Lite
+- Las dos tienen `applicationId` **`pe.radio.rav4.lite`**, la misma firma y el mismo versionCode por Release: se pasa de una a otra instalando
+  el APK encima. Se eligió ese nombre porque el firmware de la radio (zip 006) ya trae la Lite como app de sistema y la pone por defecto. **No cambiarlo.**
+- Android no deja instalar un versionCode menor: para cambiar de versión, usar los dos APK del mismo Release (o uno más nuevo).
+- Las dos piden **exactamente los mismos permisos** (`build.sh` lo comprueba y falla si no). Hay 6 de app privilegiada (instalar/desinstalar sin
+  preguntar, ajustes seguros, reiniciar, cerrar apps, control de música): Android los ignora mientras la app no venga en `/system/priv-app`.
+  Con `INSTALL_PACKAGES` concedido, "Buscar actualización" instala sin confirmar.
+- **Arranque temprano** (`android:directBootAware` en las dos actividades de inicio): la radio abre el launcher antes de que Android desbloquee los
+  datos del usuario. Sin esto entraba primero el launcher de fábrica. En ese momento las prefs normales lanzan excepción: Lite usa
+  `createDeviceProtectedStorageContext()`; la completa solo muestra el splash (`early`) y se recrea con `ACTION_USER_UNLOCKED`.
+- La completa instalada con el paquete viejo (`pe.radio.rav4`, ≤ v1.3.73) no se actualiza a esta: hay que desinstalarla (guardar respaldo antes).
+
 ## Órbita Lite (`lite/`, APK aparte `OrbitaLite.apk`)
 Segunda versión pedida por el usuario: **solo el Cockpit, sin configuraciones, para abrir lo más rápido posible**.
-- Paquete `pe.radio.rav4.lite` (se instala junto a la completa; se elige cuál es el launcher por defecto). Java puro, sin
+- Paquete `pe.radio.rav4.lite`, el mismo que la completa: se instala encima de ella y al revés. Java puro, sin
   AndroidX/Kotlin/WebView/RN/Flutter; se compila sin Gradle (`lite/build.sh`: aapt2 + javac + d8, ~40 KB). La llama `build.sh`.
 - Trae: carretera neón, velocímetro con barrido inicial, brújula, tarjetas fijas Viaje / Batería / GPS / Música, dock
   (proyección + cámara 360) y cajón 6×3 (← abre; dentro ←/→ página; en la 1.ª → cierra). Solo modo oscuro, reloj 12 h.
@@ -301,8 +313,8 @@ export ANDROID_SDK_ROOT=$SDK; export PATH=$JAVA_HOME/bin:$SDK/platform-tools:$PA
 "$SDK/emulator/emulator" -avd rav4 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect &
 adb wait-for-device; adb root
 # fijar tema/interfaz escribiendo las prefs y abrir:
-adb push rav4.xml /data/data/pe.radio.rav4/shared_prefs/rav4.xml   # <string name="theme">cockpit</string>, engine=native
-adb install -r -g RAV4Launcher.apk; adb shell am start -n pe.radio.rav4/.HomeActivity
+adb push rav4.xml /data/data/pe.radio.rav4.lite/shared_prefs/rav4.xml   # <string name="theme">cockpit</string>, engine=native
+adb install -r -g OrbitaLauncher.apk; adb shell am start -n pe.radio.rav4.lite/pe.radio.rav4.HomeActivity
 adb shell am broadcast -a com.nwd.action.ACTION_CAN_BATTERY_VOLTAGE --ei extra_voltage_value 138   # simular 13.8 V
 adb exec-out screencap -p > /tmp/x.png
 ```

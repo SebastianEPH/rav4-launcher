@@ -23,6 +23,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.SystemClock;
+import android.os.UserManager;
 import android.provider.Settings;
 import android.text.SpannableString;
 import android.text.TextUtils;
@@ -99,7 +100,7 @@ public class Lite extends Activity {
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         density = getResources().getDisplayMetrics().density;
-        prefs = getSharedPreferences("lite", MODE_PRIVATE);
+        prefs = openPrefs();
         setContentView(build());
         immersive();
         updateClock();
@@ -130,10 +131,39 @@ public class Lite extends Activity {
     @Override
     public void onBackPressed() { closeDrawer(); }
 
+    // ======================= arranque temprano (directBootAware) =======================
+    /** La radio abre el launcher antes de que Android desbloquee los datos del usuario; hasta entonces no hay prefs normales ni lista de apps. */
+    private boolean unlocked() {
+        return Build.VERSION.SDK_INT < 24 || ((UserManager) getSystemService(USER_SERVICE)).isUserUnlocked();
+    }
+
+    /** Preferencias en el almacenamiento que ya está disponible al arrancar (las que hubiera antes se mudan solas). */
+    private SharedPreferences openPrefs() {
+        if (Build.VERSION.SDK_INT < 24) return getSharedPreferences("lite", MODE_PRIVATE);
+        Context early = createDeviceProtectedStorageContext();
+        if (unlocked()) early.moveSharedPreferencesFrom(this, "lite");
+        return early.getSharedPreferences("lite", MODE_PRIVATE);
+    }
+
+    private final BroadcastReceiver unlockRx = new BroadcastReceiver() {
+        public void onReceive(Context c, Intent i) { onUnlocked(); }
+    };
+    private boolean userReady = false;
+
+    /** Android terminó de cargar: ahora sí se ven todas las apps y se pueden pedir permisos. */
+    private void onUnlocked() {
+        if (userReady || !unlocked()) return;
+        userReady = true;
+        loadApps();
+        // permisos: se piden una sola vez, un rato después de arrancar para no frenar la primera pantalla
+        h.postDelayed(new Runnable() { public void run() { askPermissionsOnce(); } }, 2500);
+    }
+
     private void startServices() {
         if (started) return;
         started = true;
-        loadApps();
+        if (!unlocked()) registerReceiver(unlockRx, new IntentFilter(Intent.ACTION_USER_UNLOCKED));
+        onUnlocked();
         startGps();
         registerReceiver(voltageRx, new IntentFilter("com.nwd.action.ACTION_CAN_BATTERY_VOLTAGE"));
         IntentFilter pf = new IntentFilter();
@@ -151,8 +181,6 @@ public class Lite extends Activity {
         registerReceiver(wakeRx, wf);
         brightGuard();
         tick.run();
-        // permisos: se piden una sola vez, un rato después de arrancar para no frenar la primera pantalla
-        h.postDelayed(new Runnable() { public void run() { askPermissionsOnce(); } }, 2500);
     }
 
     private void askPermissionsOnce() {
@@ -722,7 +750,7 @@ public class Lite extends Activity {
     };
 
     private final BroadcastReceiver packagesRx = new BroadcastReceiver() {
-        public void onReceive(Context c, Intent i) { loadApps(); }
+        public void onReceive(Context c, Intent i) { if (userReady) loadApps(); }
     };
 
     private final BroadcastReceiver wakeRx = new BroadcastReceiver() {
