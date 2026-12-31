@@ -262,6 +262,7 @@ Segunda versión pedida por el usuario: **solo el Cockpit (más el tema de prueb
 - **Tema "Auto 3D"** (botón arriba a la derecha): `Carro3D.java` dibuja el carro con OpenGL ES 3 directo (sin WebView ni librerías) y `Tablero.java` los datos encima;
   "Todos los datos" muestra la lista completa. El modelo es `lite/assets/carro.bin`, con sombras y reflejos ya calculados: se genera con `cd auto3d && npm run nativo`
   (`exportar.ts`; si cambia el formato, cambiarlo también en `Carro3D.java`). Tiempos y cuadros por segundo reales: botón "Registro".
+- **Botón Demo** (`Demo.java`): TEMPORAL, pedido por el usuario para ver el tema sin adaptador. Quitarlo cuando ya use los datos reales.
 - **Lista de datos** (antes tema "Auto · OBD"; se recuerda en la pref `auto`): puertas, luces, seguros, palanca,
   aire, etc. leídos con el adaptador OBD2 Bluetooth (Vgate iCar Pro 2S, ELM327). `Obd.java` = conexión y decodificación (protocolo portado de
   `../rav4-scanner`: `servidor/elm.ts`, `servidor/motor.ts`, `compartido/can.ts`); `Auto.java` = pantalla.

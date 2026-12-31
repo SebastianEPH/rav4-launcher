@@ -50,6 +50,8 @@ final class Auto extends LinearLayout {
     private final FrameLayout escena;
     private final TextView cambiar;
     private final View pista;   // el fondo del Cockpit: también se usa detrás de la lista
+    private TextView botonDemo;   // TEMPORAL, junto con Demo.java
+    private Demo demo;
     private boolean activo;
     private float gps, bat = -1;
     private final LinearLayout cuerpo;
@@ -75,6 +77,8 @@ final class Auto extends LinearLayout {
         top.addView(ts, new LayoutParams(0, -2, 1f));
         cambiar = boton("", new OnClickListener() { public void onClick(View v) { prefs.edit().putBoolean("lista", !prefs.getBoolean("lista", false)).apply(); acomodar(); } });
         top.addView(cambiar);
+        botonDemo = boton("Demo", new OnClickListener() { public void onClick(View v) { demo = demo == null ? new Demo() : null; botonDemo.setText(demo == null ? "Demo" : "Salir del demo"); pintar(); } });
+        top.addView(botonDemo);
         top.addView(boton("Registro", new OnClickListener() { public void onClick(View v) { verRegistro(); } }));
         top.addView(boton("Adaptador", new OnClickListener() { public void onClick(View v) { elegir(); } }));
         addView(top, new LayoutParams(-1, dp(56)));
@@ -203,18 +207,19 @@ final class Auto extends LinearLayout {
     private void pintar() {
         Obd o = obd;
         if (o == null) return;
-        boolean vivo = o.fase == Obd.VIVO;
-        poner(estado, "●  " + o.mensaje, vivo ? VERDE : o.fase == Obd.BUSCANDO ? 0xFFFF6B60 : AMBAR);
+        if (demo != null) demo.avanzar();
+        boolean vivo = demo != null || o.fase == Obd.VIVO;
+        poner(estado, "●  " + (demo != null ? "Modo demo: " + demo.texto : o.mensaje), demo != null ? AMBAR : vivo ? VERDE : o.fase == Obd.BUSCANDO ? 0xFFFF6B60 : AMBAR);
         long hace = o.ultima == 0 ? -1 : (SystemClock.elapsedRealtime() - o.ultima) / 1000;
         String d = o.nombre;
         if (vivo) d += " · " + o.porSegundo + " mensajes por segundo";
         else if (hace >= 0) d += " · última lectura hace " + (hace < 60 ? hace + " s" : hace / 60 + " min") + " (los datos de abajo son de ese momento)";
         if (o.reconexiones > 0) d += " · reconexiones: " + o.reconexiones;
-        poner(detalle, d, DIM);
-        Map<String, Object> v = o.v;
+        poner(detalle, demo != null ? "Datos de ejemplo, no son de tu carro" : d, DIM);
+        Map<String, Object> v = demo != null ? demo.v : o.v;
         if (escena.getVisibility() == VISIBLE) {
             float vel = vivo && v.get("velocidad") instanceof Number ? ((Number) v.get("velocidad")).floatValue() : gps;
-            carro3d.actualizar(v, vivo, vel, o.fase == Obd.REPOSO);
+            carro3d.actualizar(v, vivo, vel, demo == null && o.fase == Obd.REPOSO);
             tablero.poner(v, vivo, vel, bat, carro3d.error.isEmpty() ? "" : "Esta radio no pudo dibujar el carro en 3D. Los datos siguen en vivo");
             return;
         }
