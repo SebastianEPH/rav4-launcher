@@ -1,0 +1,468 @@
+package pe.radio.rav4.lite;
+
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothSocket;
+import android.content.Context;
+import android.os.Build;
+import android.os.SystemClock;
+
+import java.io.File;
+import java.io.FileWriter;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.text.SimpleDateFormat;
+import java.util.ArrayDeque;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * Adaptador OBD2 Bluetooth (ELM327, probado en la Mac con un Vgate iCar Pro 2S). Misma forma de trabajar que ../rav4-scanner:
+ * una sola conexión siempre abierta, escuchando el bus CAN (ATMA) casi todo el tiempo y con preguntas cortas en medio.
+ * Nunca queda callado (con el carro apagado pide el voltaje cada medio segundo) y, si la conexión se cae, la vuelve a abrir solo.
+ * Todo corre en su propio hilo; la pantalla solo lee {@link #v}.
+ */
+final class Obd implements Runnable {
+    static final int BUSCANDO = 0, CONECTANDO = 1, APAGADO = 2, VIVO = 3;
+    static final String[] NOMBRES = {"vlink", "v-link", "vgate", "icar", "obd", "elm"};
+    private static final UUID SPP = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB");
+    /** Mensajes con el número de serie del carro: no se guardan en el registro. */
+    private static final String PRIVADOS = " 580 581 582 63C 63D 63E ";
+
+    /** Últimos valores leídos (Integer, Float, Boolean o String). Se conservan si se corta, la pantalla los atenúa. */
+    final Map<String, Object> v = new ConcurrentHashMap<String, Object>();
+    volatile int fase = BUSCANDO;
+    volatile String mensaje = "Buscando el adaptador";
+    volatile String nombre = "";
+    volatile long ultima = 0;          // elapsedRealtime del último mensaje del carro
+    volatile int porSegundo = 0, reconexiones = 0;
+
+    private final Context ctx;
+    private final String mac;
+    private volatile boolean sigue = true;
+    private volatile Closer enlace;
+    private OutputStream out;
+    private final StringBuilder buf = new StringBuilder();   // también es el candado del lector
+    private boolean cerrado;
+    private String formato = "", modulo = "";
+    private int cuenta = 0; private long cuentaT = 0;
+    private final Set<String> vistos = new HashSet<String>();
+    private final Map<String, String> crudo = new TreeMap<String, String>();
+    private final Map<String, Long> anotado = new HashMap<String, Long>();
+    private final ArrayDeque<String> registro = new ArrayDeque<String>();
+    private FileWriter archivo; private long escrito = 0;
+    volatile String ruta = "";
+
+    private interface Closer { void close() throws IOException; }
+
+    Obd(Context c, String mac) { ctx = c.getApplicationContext(); this.mac = mac; }
+
+    void iniciar() { new Thread(this, "obd").start(); }
+
+    void parar() { sigue = false; cerrar(); }
+
+    // ======================= ciclo: conectar, trabajar, reconectar =======================
+    @Override public void run() {
+        abrirRegistro();
+        int fallas = 0;
+        while (sigue) {
+            boolean abrio = false;
+            try {
+                abrir();
+                abrio = true;
+                fase = CONECTANDO; mensaje = "Preparando el adaptador";
+                preparar();
+                fallas = 0;
+                trabajar();
+            } catch (Exception e) {
+                if (!sigue) break;
+                fallas++;
+                if (abrio) { reconexiones++; mensaje = "Se cortó la conexión. Reconectando"; }
+                fase = BUSCANDO;
+                anotar((abrio ? "Conexión perdida: " : "Sin conexión: ") + e.getMessage());
+            } finally { cerrar(); }
+            // seguido al principio; después más espaciado, para no molestar al Bluetooth de la radio
+            dormir(fallas < 6 ? 2000 : 8000);
+        }
+        cerrar();
+        synchronized (registro) { try { if (archivo != null) archivo.close(); } catch (IOException e) { } archivo = null; }
+    }
+
+    private static boolean emulador() { return Build.HARDWARE.equals("ranchu") || Build.HARDWARE.equals("goldfish"); }
+
+    private void abrir() throws IOException {
+        InputStream in;
+        if (emulador()) {   // en el emulador no hay Bluetooth: carro simulado de ../rav4-scanner por TCP en la Mac
+            final Socket s = new Socket();
+            enlace = new Closer() { public void close() throws IOException { s.close(); } };
+            s.connect(new InetSocketAddress("10.0.2.2", 35000), 3000);
+            in = s.getInputStream(); out = s.getOutputStream(); nombre = "Simulador";
+        } else {
+            BluetoothAdapter bt = BluetoothAdapter.getDefaultAdapter();
+            if (bt == null) throw falla("Android no ve ningún Bluetooth en esta radio");
+            if (!bt.isEnabled()) throw falla("El Bluetooth de Android está apagado");
+            BluetoothDevice d = elegir(bt);
+            if (d == null) throw falla("Ningún adaptador OBD emparejado. Toca «Adaptador»");
+            nombre = d.getName() == null ? d.getAddress() : d.getName();
+            mensaje = "Conectando con " + nombre;
+            BluetoothSocket s = conectar(bt, d);
+            in = s.getInputStream(); out = s.getOutputStream();
+        }
+        if (!sigue) throw new IOException("detenido");
+        anotar("Conectado con " + nombre);
+        synchronized (buf) { buf.setLength(0); cerrado = false; }
+        leer(in, out);
+    }
+
+    private IOException falla(String m) { mensaje = m; return new IOException(m); }
+
+    private BluetoothDevice elegir(BluetoothAdapter bt) {
+        if (mac != null) return bt.getRemoteDevice(mac);
+        for (BluetoothDevice d : bt.getBondedDevices()) if (esObd(d)) return d;
+        return null;
+    }
+
+    /** El adaptador se anuncia dos veces: "V-LINK" (el que sirve aquí) e "IOS-Vlink", solo para iPhone. */
+    static boolean esObd(BluetoothDevice d) {
+        String n = d.getName() == null ? "" : d.getName().toLowerCase(Locale.ROOT);
+        if (n.startsWith("ios")) return false;
+        for (String k : NOMBRES) if (n.contains(k)) return true;
+        return false;
+    }
+
+    /** Tres formas de abrir el canal serie: no todas las radios aceptan la primera. */
+    private BluetoothSocket conectar(BluetoothAdapter bt, BluetoothDevice d) throws IOException {
+        IOException ultimo = null;
+        for (int i = 0; i < 3 && sigue; i++) {
+            BluetoothSocket s = null;
+            try {
+                bt.cancelDiscovery();   // buscar equipos mientras se conecta hace fallar la conexión
+                s = i == 0 ? d.createRfcommSocketToServiceRecord(SPP) : i == 1 ? d.createInsecureRfcommSocketToServiceRecord(SPP)
+                        : (BluetoothSocket) d.getClass().getMethod("createRfcommSocket", int.class).invoke(d, 1);
+                final BluetoothSocket f = s;
+                enlace = new Closer() { public void close() throws IOException { f.close(); } };
+                s.connect();
+                anotar("Canal abierto (forma " + (i + 1) + ")");
+                return s;
+            } catch (Exception e) {
+                ultimo = new IOException("forma " + (i + 1) + ": " + e.getMessage());
+                anotar(ultimo.getMessage());
+                if (s != null) try { s.close(); } catch (IOException x) { }
+                dormir(300);
+            }
+        }
+        mensaje = nombre + " no contesta. Revisa que esté enchufado y que ningún otro equipo lo use";
+        throw ultimo == null ? new IOException("detenido") : ultimo;
+    }
+
+    private void leer(final InputStream in, final OutputStream mio) {
+        new Thread("obd-lector") { public void run() {
+            byte[] b = new byte[1024];
+            try {
+                for (int n; (n = in.read(b)) > 0; ) synchronized (buf) {
+                    if (out != mio) return;   // quedó de una conexión anterior
+                    for (int i = 0; i < n; i++) if (b[i] != 0) buf.append((char) (b[i] & 0xFF));
+                    buf.notifyAll();
+                }
+            } catch (IOException e) { }
+            synchronized (buf) { if (out == mio) { cerrado = true; buf.notifyAll(); } }
+        } }.start();
+    }
+
+    private void cerrar() {
+        Closer c = enlace;
+        enlace = null;
+        if (c != null) try { c.close(); } catch (IOException e) { }
+        synchronized (buf) { cerrado = true; buf.notifyAll(); }
+    }
+
+    // ======================= conversación con el ELM327 =======================
+    private void escribir(String s) throws IOException { out.write(s.getBytes("ISO-8859-1")); out.flush(); }
+
+    /** Espera datos nuevos (con el candado tomado). */
+    private void esperar(long ms) throws IOException {
+        if (cerrado || !sigue) throw new IOException("el adaptador cerró la conexión");
+        try { buf.wait(Math.max(1, ms)); } catch (InterruptedException e) { }
+    }
+
+    private String cmd(String c, long ms) throws IOException {
+        synchronized (buf) { buf.setLength(0); }
+        escribir(c + "\r");
+        long fin = SystemClock.elapsedRealtime() + ms;
+        synchronized (buf) {
+            while (buf.indexOf(">") < 0) {
+                long queda = fin - SystemClock.elapsedRealtime();
+                if (queda <= 0) throw new IOException("no contestó a " + c);
+                esperar(queda);
+            }
+            String r = buf.toString().replace(">", "").trim();
+            buf.setLength(0);
+            return r;
+        }
+    }
+
+    private void preparar() throws IOException {
+        escribir("\r");   // lo despierta y corta cualquier escucha que hubiera quedado abierta
+        dormir(400);
+        String r = cmd("ATZ", 5000).replace('\r', ' ');
+        anotar("ATZ → " + r);
+        // si contestó vacío, eso era de antes y falta la respuesta verdadera: sin esperarla, todas quedarían corridas un lugar
+        dormir(r.replace("ATZ", "").trim().isEmpty() ? 1500 : 200);
+        cmd("ATE0", 5000);
+        cmd("ATSP6", 5000);   // CAN de 11 bits a 500 kbps
+        formato = modulo = "";
+    }
+
+    private void dirigir(String m) throws IOException {
+        if (!formato.equals("consulta")) {
+            for (String c : new String[]{"ATH0", "ATS1", "ATCAF1", "ATAR"}) cmd(c, 3000);
+            formato = "consulta"; modulo = "";
+        }
+        if (modulo.equals(m)) return;
+        cmd("ATSH" + m, 3000);
+        cmd("ATCRA" + String.format(Locale.US, "%03X", Integer.parseInt(m, 16) + 8), 3000);
+        modulo = m;
+    }
+
+    /** Primer byte de datos de una respuesta corta, o -1 si el carro no la da. */
+    private int dato(String m, String pedido) throws IOException {
+        dirigir(m);
+        String eco = String.format(Locale.US, "%02X", Integer.parseInt(pedido.substring(0, 2), 16) + 0x40) + pedido.substring(2);
+        for (String l : cmd(pedido, 6000).split("[\r\n]+")) {
+            String h = l.replaceFirst("^[0-9A-F]:", "").replace(" ", "");
+            if (h.startsWith(eco) && h.length() >= eco.length() + 2)
+                try { return Integer.parseInt(h.substring(eco.length(), eco.length() + 2), 16); } catch (NumberFormatException e) { return -1; }
+        }
+        return -1;
+    }
+
+    private void voltaje() throws IOException {
+        String r = cmd("ATRV", 3000).replace("V", "").trim();
+        try { v.put("voltaje", Float.parseFloat(r)); } catch (NumberFormatException e) { }
+    }
+
+    /**
+     * Escucha el bus sin transmitir nada, hasta `hasta`, hasta oír `espera` o tras `silencio` ms sin mensajes.
+     * @return true si el adaptador cortó solo (memoria llena).
+     */
+    private boolean escuchar(String cf, String cm, long hasta, long silencio, String... espera) throws IOException {
+        if (!formato.equals("can")) {
+            for (String c : new String[]{"ATAR", "ATH1", "ATS0", "ATCAF0", "ATCSM1"}) cmd(c, 3000);
+            formato = "can"; modulo = "";
+        }
+        cmd("ATCF" + cf, 3000);
+        cmd("ATCM" + cm, 3000);
+        vistos.clear();
+        escribir("ATMA\r");
+        long oido = SystemClock.elapsedRealtime();
+        boolean corte = false;
+        for (;;) {
+            String lineas = null;
+            synchronized (buf) {
+                if (buf.indexOf(">") >= 0) corte = true;
+                int i = buf.lastIndexOf("\r");
+                if (i >= 0) { lineas = buf.substring(0, i); buf.delete(0, i + 1); }
+                else if (!corte) esperar(50);
+            }
+            long ahora = SystemClock.elapsedRealtime();
+            if (lineas != null) { procesar(lineas); oido = ahora; }
+            if (corte) { synchronized (buf) { buf.setLength(0); } return true; }
+            boolean todos = espera.length > 0;
+            for (String e : espera) if (!vistos.contains(e)) todos = false;
+            if (todos || ahora >= hasta || ahora - oido > silencio) break;
+        }
+        escribir("\r");   // cualquier tecla detiene la escucha
+        long fin = SystemClock.elapsedRealtime() + 2000;
+        String resto;
+        synchronized (buf) {
+            while (buf.indexOf(">") < 0 && SystemClock.elapsedRealtime() < fin) esperar(100);
+            resto = buf.toString();
+            buf.setLength(0);
+        }
+        int i = resto.lastIndexOf('\r');
+        if (i > 0) procesar(resto.substring(0, i));
+        return false;
+    }
+
+    private void procesar(String lineas) {
+        for (String l : lineas.split("\r")) {
+            l = l.trim();
+            if (!l.isEmpty() && !trama(l) && !l.equals("STOPPED") && !l.equals(">")) anotar("Adaptador: " + l);
+        }
+    }
+
+    // ======================= qué se lee y cada cuánto =======================
+    private void trabajar() throws IOException {
+        boolean vivo = false;
+        int cortes = 0, turno = 0;
+        long clima = 0, km = 0, fondo = 0;
+        while (sigue) {
+            long t0 = SystemClock.elapsedRealtime();
+            if (vivo) {
+                // el panel del aire (381) y el kilometraje (611) no pasan por el filtro ancho: se busca cada uno un instante
+                if (t0 >= clima) {
+                    escuchar("381", "7FF", t0 + 1100, 1200, "381");
+                    clima = SystemClock.elapsedRealtime() + (vistos.contains("381") ? 3000 : 20000);
+                }
+                if (SystemClock.elapsedRealtime() >= km) {
+                    escuchar("611", "7FF", SystemClock.elapsedRealtime() + 1100, 1200, "611");
+                    km = SystemClock.elapsedRealtime() + (vistos.contains("611") ? 60000 : 20000);
+                }
+                if (SystemClock.elapsedRealtime() >= fondo) {
+                    voltaje();
+                    int x = dato("7E0", "0105");
+                    if (x >= 0) v.put("temp_motor", x - 40);
+                    if (turno++ % 2 == 0) { x = dato("7C0", "2129"); if (x >= 0) v.put("combustible", x / 2f); }
+                    else { x = dato("7C4", "2122"); if (x >= 0) v.put("exterior", Math.round((x * 0.35f - 23.3f) * 10) / 10f); }
+                    fondo = SystemClock.elapsedRealtime() + 4000;
+                }
+                long t = SystemClock.elapsedRealtime(), hasta = Math.min(fondo, Math.max(t + 800, clima));
+                if (cortes < 3) {   // medio bus de corrido: motor, velocidad, puertas, luces, palanca y frenos llegan al instante
+                    boolean c = escuchar("000", "001", hasta, 1200);
+                    long duro = SystemClock.elapsedRealtime() - t;
+                    if (duro >= 2000) cortes = 0;
+                    else if (c && ultima >= t && ++cortes == 3) anotar("El Bluetooth no alcanza para medio bus: se escucha por partes");
+                } else {
+                    escuchar("000", "00A", t + 1200, 1200);
+                    escuchar("220", "261", SystemClock.elapsedRealtime() + 1100, 1200, "3BC", "622", "638");
+                }
+            } else escuchar("000", "00A", t0 + 3000, 3000, "1C4");
+            vivo = ultima >= t0;
+            if (vivo) {
+                if (fase != VIVO) anotar("Llegan mensajes del carro");
+                fase = VIVO; mensaje = "En vivo";
+            } else {
+                // A un carro apagado no se le pregunta nada, para no despertar sus computadoras. Solo se le habla al adaptador, que así no se duerme
+                if (fase != APAGADO) anotar("Sin mensajes del carro: contacto apagado");
+                fase = APAGADO; mensaje = "Adaptador conectado. Pon el contacto en ON para ver los datos";
+                porSegundo = 0;
+                voltaje();
+                dormir(400);
+            }
+        }
+    }
+
+    // ======================= mensajes del carro =======================
+    private static boolean bit(int[] b, int i, int n) { return (b[i] >> n & 1) == 1; }
+
+    /** false si la línea no es un mensaje del carro (avisos del propio adaptador). */
+    private boolean trama(String l) {
+        int n = (l.length() - 3) / 2;
+        if (l.length() < 5 || l.length() > 19 || l.length() % 2 == 0) return false;
+        for (int i = 0; i < l.length(); i++) if (Character.digit(l.charAt(i), 16) < 0) return false;
+        String id = l.substring(0, 3);
+        int[] b = new int[n];
+        for (int i = 0; i < n; i++) b[i] = Integer.parseInt(l.substring(3 + i * 2, 5 + i * 2), 16);
+        long t = SystemClock.elapsedRealtime();
+        ultima = t;
+        vistos.add(id);
+        cuenta++;
+        if (t - cuentaT >= 1000) { porSegundo = (int) (cuenta * 1000L / Math.max(1, t - cuentaT)); cuenta = 0; cuentaT = t; }
+        guardarTrama(id, l, t);
+        decodificar(id, b);
+        return true;
+    }
+
+    /** Significado de cada mensaje: mismas tablas que rav4-scanner (compartido/can.ts y datos/can-toyota.json, de commaai/opendbc, MIT). */
+    private void decodificar(String id, int[] b) {
+        int n = b.length;
+        if (id.equals("1C4") && n >= 4) {
+            v.put("rpm", Math.round((b[0] * 256 + b[1]) * 0.78125f));
+            v.put("motor", bit(b, 3, 3));
+        } else if (id.equals("0B4") && n >= 7) v.put("velocidad", Math.round((b[5] * 256 + b[6]) * 0.01f));
+        else if (id.equals("224") && n >= 1) v.put("freno", bit(b, 0, 5));
+        else if (id.equals("260") && n >= 5) v.put("volante", Math.round((short) (b[3] * 256 + b[4]) * 0.0573f));
+        else if (id.equals("611") && n >= 8) v.put("km", b[5] * 65536 + b[6] * 256 + b[7]);
+        else if (id.equals("620") && n >= 8) {
+            v.put("puerta_di", bit(b, 5, 5)); v.put("puerta_dd", bit(b, 5, 4));
+            v.put("puerta_td", bit(b, 5, 3)); v.put("puerta_ti", bit(b, 5, 2));
+            v.put("maletera", bit(b, 5, 1));
+            v.put("llave", bit(b, 4, 5) ? "ON" : bit(b, 4, 4) ? "Accesorios" : "Apagada");
+            v.put("freno_mano", bit(b, 7, 4)); v.put("cinturon", bit(b, 7, 6));
+        } else if (id.equals("614") && n >= 4) {
+            int d = b[3] >> 4 & 3;
+            v.put("direccional", d == 1 ? "Izquierda" : d == 2 ? "Derecha" : "Apagada");
+            v.put("emergencia", bit(b, 3, 3));
+        } else if (id.equals("622") && n >= 4) {
+            v.put("luz_posicion", bit(b, 3, 4)); v.put("luz_baja", bit(b, 3, 5)); v.put("luz_alta", bit(b, 3, 6));
+            v.put("luz_niebla", bit(b, 3, 3)); v.put("luz_dia", bit(b, 3, 7));
+        } else if (id.equals("638") && n >= 3) v.put("seguros", !bit(b, 2, 4));
+        else if (id.equals("3BC") && n >= 2) {
+            int m = b[1] & 0x3F;
+            v.put("marcha", m == 0 ? "D" : m == 1 ? "S" : m == 8 ? "N" : m == 16 ? "R" : m == 32 ? "P" : "–");
+        } else if (id.equals("380") && n >= 2) { v.put("ac", bit(b, 0, 6)); v.put("ventilador", bit(b, 1, 7)); }
+        else if (id.equals("381") && n >= 3) {
+            v.put("ac_auto", bit(b, 1, 7)); v.put("desempanador", bit(b, 1, 5)); v.put("desemp_tras", bit(b, 1, 4));
+            v.put("recirculacion", bit(b, 1, 2)); v.put("vent_nivel", b[2] & 15);
+        }
+    }
+
+    // ======================= registro (pantalla y archivo) =======================
+    private void abrirRegistro() {
+        try {
+            File dir = null;
+            for (File f : ctx.getExternalFilesDirs(null)) if (f != null) dir = f;   // el último es el USB, si hay uno puesto
+            if (dir == null) return;
+            File f = new File(dir, "obd.txt"), antes = new File(dir, "obd_anterior.txt");
+            if (f.exists()) { antes.delete(); f.renameTo(antes); }
+            archivo = new FileWriter(f);
+            ruta = f.getAbsolutePath();
+        } catch (Exception e) { archivo = null; }
+    }
+
+    private static String hora() { return new SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(new Date()); }
+
+    private void anotar(String s) {
+        String l = hora() + "  " + s;
+        synchronized (registro) {
+            registro.addLast(l);
+            if (registro.size() > 60) registro.removeFirst();
+            escribirArchivo(l, true);
+        }
+    }
+
+    /** Al archivo van solo los mensajes que cambian, como mucho uno por segundo de cada tipo. */
+    private void guardarTrama(String id, String l, long t) {
+        if (PRIVADOS.contains(id)) return;
+        synchronized (registro) {
+            if (l.equals(crudo.get(id))) return;
+            crudo.put(id, l);
+            Long a = anotado.get(id);
+            if (a != null && t - a < 1000) return;
+            anotado.put(id, t);
+            escribirArchivo(hora() + "  " + id + " " + l.substring(3), false);
+        }
+    }
+
+    private void escribirArchivo(String l, boolean ya) {
+        if (archivo == null || escrito > 5000000) return;
+        try { archivo.write(l + "\n"); escrito += l.length() + 1; if (ya) archivo.flush(); } catch (IOException e) { archivo = null; }
+    }
+
+    String textoRegistro() {
+        StringBuilder s = new StringBuilder();
+        synchronized (registro) {
+            for (String l : registro) s.append(l).append('\n');
+            s.append("\nMensajes distintos recibidos del carro: ").append(crudo.size()).append('\n');
+            for (Map.Entry<String, String> e : crudo.entrySet()) s.append(e.getKey()).append(' ').append(e.getValue().substring(3)).append('\n');
+        }
+        if (ruta.length() > 0) s.append("\nArchivo: ").append(ruta);
+        return s.toString();
+    }
+
+    private void dormir(long ms) {
+        long fin = SystemClock.elapsedRealtime() + ms;
+        while (sigue && SystemClock.elapsedRealtime() < fin)
+            try { Thread.sleep(Math.min(100, ms)); } catch (InterruptedException e) { return; }
+    }
+}

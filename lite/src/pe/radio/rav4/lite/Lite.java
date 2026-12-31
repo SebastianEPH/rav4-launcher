@@ -48,7 +48,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Órbita Lite: el Cockpit y nada más. Sin ajustes, sin WebView, sin librerías.
+ * Órbita Lite: el Cockpit y, aparte, el tema "Auto · OBD" ({@link Auto}). Sin ajustes, sin WebView, sin librerías.
  * Lo pesado (lista de apps, íconos, GPS, receptores) va después del primer cuadro o en un hilo aparte.
  */
 public class Lite extends Activity {
@@ -76,7 +76,10 @@ public class Lite extends Activity {
     private Gfx.Compass compass;
     private Gfx.Bar battBar;
     private TextView clock, date, topMid, topBatt, tripBig, tripSub, battV, battState, sats, gpsSub;
-    private LinearLayout dock;
+    private LinearLayout dock, row;
+    private View gaugeView, rightView;
+    private TextView themeBtn;
+    private Auto auto;   // se crea recién al elegir ese tema
     private FrameLayout drawer;
     private LinearLayout dots;
     private final List<View> tiles = new ArrayList<View>();
@@ -120,6 +123,19 @@ public class Lite extends Activity {
         super.onResume();
         immersive();
         brightGuard();
+        if (auto != null) auto.ver(true);
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (auto != null) auto.ver(false);   // deja de dibujar, pero la conexión con el adaptador sigue
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (auto != null) auto.apagar();
+        super.onDestroy();
     }
 
     @Override
@@ -181,6 +197,7 @@ public class Lite extends Activity {
         registerReceiver(wakeRx, wf);
         brightGuard();
         tick.run();
+        if (prefs.getBoolean("auto", false)) showAuto(true);
     }
 
     private void askPermissionsOnce() {
@@ -236,9 +253,19 @@ public class Lite extends Activity {
         top.addView(topMid, new LinearLayout.LayoutParams(0, -2, 1f));
         topBatt = txt("", 15, Gfx.ACC, true);
         top.addView(topBatt);
+        themeBtn = txt("Auto · OBD  ›", 14, Gfx.ACC, true);
+        themeBtn.setPadding(dp(14), dp(8), dp(14), dp(8));
+        GradientDrawable tb = new GradientDrawable();
+        tb.setCornerRadius(dp(14));
+        tb.setStroke(dp(1), 0x6600E5FF);
+        themeBtn.setBackground(tb);
+        themeBtn.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { showAuto(!autoOn()); } });
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-2, -2);
+        tl.leftMargin = dp(16);
+        top.addView(themeBtn, tl);
         col.addView(top, new LinearLayout.LayoutParams(-1, -2));
 
-        LinearLayout row = new LinearLayout(this);
+        row = new LinearLayout(this);
         col.addView(row, new LinearLayout.LayoutParams(-1, 0, 1f));
 
         // dock: proyección (ZLINK/CarPlay…) + cámara + botón de todas las apps
@@ -266,6 +293,7 @@ public class Lite extends Activity {
         gauge.setSub("Estacionado · buscando GPS");
         gaugeCard.addView(gauge, new LinearLayout.LayoutParams(-1, -1));
         row.addView(gaugeCard, gl);
+        gaugeView = gaugeCard;
 
         // tarjetas fijas: Viaje / Batería + GPS / Música
         LinearLayout right = new LinearLayout(this);
@@ -273,6 +301,7 @@ public class Lite extends Activity {
         LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(0, -1, 1f);
         rl.leftMargin = dp(12);
         row.addView(right, rl);
+        rightView = right;
         right.addView(tripCard(), weight(true, true));
         LinearLayout r2 = new LinearLayout(this);
         r2.addView(battCard(), weight(false, true));
@@ -282,6 +311,26 @@ public class Lite extends Activity {
 
         root.addView(buildDrawer(), new FrameLayout.LayoutParams(-1, -1));
         return root;
+    }
+
+    private boolean autoOn() { return auto != null && auto.getVisibility() == View.VISIBLE; }
+
+    /** Cambia entre el Cockpit y el tema Auto · OBD; se recuerda para el próximo arranque. */
+    private void showAuto(boolean on) {
+        if (on && auto == null) {
+            auto = new Auto(this, prefs);
+            LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(0, -1, 1f);
+            l.leftMargin = dp(12);
+            row.addView(auto, l);
+        }
+        gaugeView.setVisibility(on ? View.GONE : View.VISIBLE);
+        rightView.setVisibility(on ? View.GONE : View.VISIBLE);
+        if (auto != null) {
+            auto.setVisibility(on ? View.VISIBLE : View.GONE);
+            if (on) auto.encender(); else auto.apagar();
+        }
+        themeBtn.setText(on ? "‹  Cockpit" : "Auto · OBD  ›");
+        prefs.edit().putBoolean("auto", on).apply();
     }
 
     private View tripCard() {

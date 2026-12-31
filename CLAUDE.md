@@ -252,13 +252,22 @@ Fondo configurable (solo Cockpit/Inicio): Ondas, Noche, Atardecer, Mi RAV4 (foto
 - La completa instalada con el paquete viejo (`pe.radio.rav4`, ≤ v1.3.73) no se actualiza a esta: hay que desinstalarla (guardar respaldo antes).
 
 ## Órbita Lite (`lite/`, APK aparte `OrbitaLite.apk`)
-Segunda versión pedida por el usuario: **solo el Cockpit, sin configuraciones, para abrir lo más rápido posible**.
+Segunda versión pedida por el usuario: **solo el Cockpit (más el tema de prueba Auto · OBD), sin configuraciones, para abrir lo más rápido posible**.
 - Paquete `pe.radio.rav4.lite`, el mismo que la completa: se instala encima de ella y al revés. Java puro, sin
   AndroidX/Kotlin/WebView/RN/Flutter; se compila sin Gradle (`lite/build.sh`: aapt2 + javac + d8, ~40 KB). La llama `build.sh`.
 - Trae: carretera neón, velocímetro con barrido inicial, brújula, tarjetas fijas Viaje / Batería / GPS / Música, dock
   (proyección + cámara 360) y cajón 6×3 (← abre; dentro ←/→ página; en la 1.ª → cierra). Solo modo oscuro, reloj 12 h.
 - Funciones automáticas: brillo mínimo 18 %, brillo por horario fijo (`7:90,19:55,22:25`, curva) con la misma protección
   anti-parpadeo, y "Buscar actualización" (botón en el cajón; `Upd.java` solo toma assets `OrbitaLite*.apk`).
+- **Tema "Auto · OBD"** (prueba de concepto, solo Lite; botón arriba a la derecha, se recuerda en la pref `auto`): puertas, luces, seguros, palanca,
+  aire, etc. leídos con el adaptador OBD2 Bluetooth (Vgate iCar Pro 2S, ELM327). `Obd.java` = conexión y decodificación (protocolo portado de
+  `../rav4-scanner`: `servidor/elm.ts`, `servidor/motor.ts`, `compartido/can.ts`); `Auto.java` = pantalla.
+  - **Para que el adaptador no se apague**: una sola conexión siempre abierta y nunca callada (escucha `ATMA`; con el carro apagado pide `ATRV` cada
+    pocos segundos) y reconexión sola (cada 2 s, luego 8 s). Admite **una sola conexión**: al volver al Cockpit se suelta.
+  - Con el carro apagado no se le pregunta nada al carro, solo al adaptador. Usa Bluetooth clásico (`V-LINK`); `IOS-Vlink` es solo para iPhone.
+  - Registro: botón "Registro" y archivo `Android/data/pe.radio.rav4.lite/files/obd.txt` (en el USB si hay uno puesto).
+  - En el emulador no hay Bluetooth: `Obd` se conecta por TCP a `10.0.2.2:35000`; ahí se expone `enlaceSimulado` de `../rav4-scanner/servidor/simulador.ts`.
+  - **Falta confirmar en la radio** que Android permita usar su Bluetooth con el adaptador. Si no, buscar un OBD por USB.
 - Las vistas (`Gfx.java`) son copia liviana de `Views` (Road/Gauge/Compass/Bar). Si se cambia el Cockpit, copiar a mano.
 - En el emulador abre en ~0.3 s (`am start -W`). Permisos: ubicación y "modificar ajustes del sistema" se piden una vez.
 

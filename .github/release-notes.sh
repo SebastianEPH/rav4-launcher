@@ -63,6 +63,7 @@ cat <<'EOF'
 - **Bus CAN en vivo** (tema Auto · CAN): puertas, RPM, luces, freno de mano, cinturón… y grabación en `.txt` al USB.
 - Temas configurables: modo claro/oscuro/automático por horas, color de acento, reloj 12/24 h y opciones de cada tema.
 - **Órbita Lite** (`OrbitaLite-*.apk`): versión aparte solo con el Cockpit (velocímetro, Viaje/Batería/GPS/Música, dock y cajón 6×3), sin ajustes ni librerías: pesa ~40 KB y abre lo más rápido posible. Es la misma app que la completa para Android: se puede pasar de una a otra instalando el APK encima. Se actualiza sola desde el cajón.
+- **Auto · OBD** (prueba, en Órbita Lite): puertas, luces, seguros, palanca, aire acondicionado y motor en vivo con un adaptador OBD2 Bluetooth ELM327. Se reconecta solo.
 - Abre al encender, sin que aparezca antes el launcher de fábrica (arranque temprano).
 - Brillo automático sin parpadeo: si la radio cambia el brillo, el launcher corrige como mucho 3 veces y luego lo respeta.
 - **Ajustes Launcher** en ventana aparte (launcher liviano), desinstalar apps del sistema y actualización desde el propio launcher.
