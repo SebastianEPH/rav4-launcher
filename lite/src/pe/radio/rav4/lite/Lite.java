@@ -253,7 +253,7 @@ public class Lite extends Activity {
         top.addView(topMid, new LinearLayout.LayoutParams(0, -2, 1f));
         topBatt = txt("", 15, Gfx.ACC, true);
         top.addView(topBatt);
-        themeBtn = txt("Auto · OBD  ›", 14, Gfx.ACC, true);
+        themeBtn = txt("Auto 3D  ›", 14, Gfx.ACC, true);
         themeBtn.setPadding(dp(14), dp(8), dp(14), dp(8));
         GradientDrawable tb = new GradientDrawable();
         tb.setCornerRadius(dp(14));
@@ -318,7 +318,8 @@ public class Lite extends Activity {
     /** Cambia entre el Cockpit y el tema Auto · OBD; se recuerda para el próximo arranque. */
     private void showAuto(boolean on) {
         if (on && auto == null) {
-            auto = new Auto(this, prefs);
+            auto = new Auto(this, prefs, root, road);
+            auto.respaldo(curKmh, batteryV);
             LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(0, -1, 1f);
             l.leftMargin = dp(12);
             row.addView(auto, l);
@@ -327,9 +328,9 @@ public class Lite extends Activity {
         rightView.setVisibility(on ? View.GONE : View.VISIBLE);
         if (auto != null) {
             auto.setVisibility(on ? View.VISIBLE : View.GONE);
-            if (on) auto.encender(); else auto.apagar();
+            if (on) { auto.encender(); auto.contacto(accOn); } else auto.apagar();
         }
-        themeBtn.setText(on ? "‹  Cockpit" : "Auto · OBD  ›");
+        themeBtn.setText(on ? "‹  Cockpit" : "Auto 3D  ›");
         prefs.edit().putBoolean("auto", on).apply();
     }
 
@@ -615,13 +616,13 @@ public class Lite extends Activity {
         drawer.setTranslationX(root.getWidth());
         drawer.setVisibility(View.VISIBLE);
         drawer.animate().translationX(0).setDuration(200).withEndAction(new Runnable() {
-            public void run() { road.setVisibility(View.INVISIBLE); }   // tapada: no se dibuja
+            public void run() { if (autoOn()) auto.tapar(true); else road.setVisibility(View.INVISIBLE); }   // tapada: no se dibuja
         }).start();
     }
 
     private void closeDrawer() {
         if (!isOpen()) return;
-        road.setVisibility(View.VISIBLE);
+        if (autoOn()) auto.tapar(false); else road.setVisibility(View.VISIBLE);
         drawer.animate().translationX(root.getWidth()).setDuration(180).withEndAction(new Runnable() {
             public void run() { drawer.setVisibility(View.GONE); immersive(); }
         }).start();
@@ -636,9 +637,10 @@ public class Lite extends Activity {
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 downX = e.getX(); downY = e.getY(); swiping = false;
+                enCarro = !isOpen() && autoOn() && auto.enCarro(downX, downY);
                 break;
             case MotionEvent.ACTION_MOVE:
-                if (!swiping) {
+                if (!swiping && !enCarro) {
                     float dx = e.getX() - downX, dy = e.getY() - downY;
                     if (Math.abs(dx) > dp(40) && Math.abs(dx) > Math.abs(dy) * 1.5f) {
                         swiping = true;   // a partir de aquí es un gesto: se cancela el toque en la vista de abajo
@@ -664,6 +666,8 @@ public class Lite extends Activity {
         }
         return super.dispatchTouchEvent(e);
     }
+
+    private boolean enCarro = false;   // girando el carro 3D: no abre las apps
 
     private void onSwipe(boolean toLeft) {
         if (!isOpen()) { if (toLeft) openDrawer(); return; }
@@ -721,6 +725,7 @@ public class Lite extends Activity {
         if (l.hasBearing()) compass.setBearing(l.getBearing());
         updateDriveState();
         updateTrip();
+        if (auto != null) auto.respaldo(kmh, batteryV);
     }
 
     private boolean fresh() { return lastFix > 0 && SystemClock.elapsedRealtime() - lastFix < 5000; }
@@ -785,6 +790,7 @@ public class Lite extends Activity {
             if ((SystemClock.elapsedRealtime() / 1000) % 3 == 0)
                 try { sendBroadcast(new Intent("com.nwd.action.ACTION_QUERY_CAN_BATTERY_VOLTAGE")); } catch (Exception e) { }
             if (gpsStarted && !fresh() && curKmh > 0) { curKmh = 0; gNow = 0; gauge.setSpeed(0); road.setSpeed(0); }
+            if (auto != null) auto.respaldo(curKmh, batteryV);
             if (!isOpen()) { updateDriveState(); feedLive(); }
             h.postDelayed(this, 1000);
         }
@@ -805,9 +811,22 @@ public class Lite extends Activity {
     private final BroadcastReceiver wakeRx = new BroadcastReceiver() {
         public void onReceive(Context c, Intent i) {
             if ("com.nwd.action.ACTION_BACKLIGHT_SWITCH_CHANGE".equals(i.getAction()) && !i.getBooleanExtra("extra_backlight_switch", true)) return;
+            if ("com.nwd.action.ACTION_MCU_STATE_CHANGE".equals(i.getAction())) contacto(i);
             brightGuard();
         }
     };
+
+    /**
+     * La radio avisa el contacto (ACC): 1 = encendido, 2 y 3 = apagándose, 0 = se va a dormir (com.nwd.kernel, DeviceState).
+     * Al apagar el carro se suelta el adaptador OBD para que pueda dormirse y no gaste la batería; al encender se vuelve a conectar.
+     */
+    private void contacto(Intent i) {
+        Object x = i.getExtras() == null ? null : i.getExtras().get("extra_mcu_state");   // la radio lo manda como byte
+        if (!(x instanceof Number)) return;
+        accOn = ((Number) x).intValue() == 1;
+        if (auto != null) auto.contacto(accOn);
+    }
+    private boolean accOn = true;
 
     // ======================= brillo: mínimo 18 % + horario fijo =======================
     private boolean canWrite() { return Build.VERSION.SDK_INT < 23 || Settings.System.canWrite(this); }

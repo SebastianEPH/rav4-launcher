@@ -24,10 +24,11 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 
-/** Busca el último Release en GitHub, descarga el APK y lo instala encima del launcher actual. */
+/** Busca el último Release en GitHub, deja elegir entre Órbita Lite y Órbita Completa y la instala encima. */
 public class Updater {
 
     private static final String API = "https://api.github.com/repos/SebastianEPH/rav4-launcher/releases/latest";
+    private static final String WEB = "https://github.com/SebastianEPH/rav4-launcher/releases";
     private static final String ACTION_STATUS = "pe.radio.rav4.INSTALL_STATUS";
 
     private final Activity act;
@@ -51,17 +52,32 @@ public class Updater {
         new Thread(new Runnable() {
             public void run() {
                 try {
-                    JSONObject rel = new JSONObject(new String(get(API), "UTF-8"));
-                    String tag = rel.getString("tag_name");
-                    String notes = rel.optString("body", "");
-                    String apkUrl = null;
-                    JSONArray assets = rel.getJSONArray("assets");
-                    for (int i = 0; i < assets.length(); i++) {
-                        JSONObject a = assets.getJSONObject(i);
-                        if ((a.getString("name").startsWith("OrbitaLauncher") || a.getString("name").startsWith("RAV4Launcher")) && a.getString("name").endsWith(".apk")) { /* no la ayudante de volumen */ apkUrl = a.getString("browser_download_url"); break; }
+                    String tag, notes = "", lite = null, completa = null;
+                    long pesoLite = 0, pesoCompleta = 0;
+                    try {
+                        JSONObject rel = new JSONObject(new String(get(API), "UTF-8"));
+                        tag = rel.getString("tag_name");
+                        notes = rel.optString("body", "");
+                        JSONArray assets = rel.getJSONArray("assets");
+                        for (int i = 0; i < assets.length(); i++) {   // la app ayudante de volumen no cuenta
+                            JSONObject a = assets.getJSONObject(i);
+                            String n = a.getString("name");
+                            if (!n.endsWith(".apk")) continue;
+                            if (n.startsWith("OrbitaLite")) { lite = a.getString("browser_download_url"); pesoLite = a.optLong("size"); }
+                            else if (n.startsWith("OrbitaLauncher")) { completa = a.getString("browser_download_url"); pesoCompleta = a.optLong("size"); }
+                        }
+                    } catch (Exception e) {
+                        // La API de GitHub solo admite 60 consultas por hora por conexión, y en internet móvil muchos comparten la misma: la página web no tiene ese límite
+                        tag = ultimaPorWeb();
+                        String base = WEB + "/download/" + tag + "/";
+                        pesoLite = pesoDe(base + "OrbitaLite-" + tag + ".apk"); pesoCompleta = pesoDe(base + "OrbitaLauncher-" + tag + ".apk");
+                        if (pesoLite >= 0) lite = base + "OrbitaLite-" + tag + ".apk";
+                        if (pesoCompleta >= 0) completa = base + "OrbitaLauncher-" + tag + ".apk";
                     }
-                    final String fTag = tag, fNotes = notes, fUrl = apkUrl;
-                    ui.post(new Runnable() { public void run() { onRelease(fTag, fNotes, fUrl); } });
+                    final String fTag = tag, fNotes = notes;
+                    final String[] urls = {lite, completa};
+                    final long[] pesos = {pesoLite, pesoCompleta};
+                    ui.post(new Runnable() { public void run() { onRelease(fTag, fNotes, urls, pesos); } });
                 } catch (final Exception e) {
                     fail("No se pudo consultar GitHub. Revisa que la radio tenga internet (WiFi).\n\n" + e.getMessage());
                 }
@@ -69,22 +85,40 @@ public class Updater {
         }).start();
     }
 
-    private void onRelease(String tag, String notes, final String apkUrl) {
+    /** Las dos versiones son la misma app para Android: se puede elegir cualquiera y se instala encima, aunque el número sea el mismo. */
+    private static final boolean SOY_LITE = false;
+
+    private static String peso(long b) { return b <= 0 ? "" : b < 1000000 ? Math.max(1, b / 1000) + " KB" : Math.round(b / 1e6) + " MB"; }
+
+    private void onRelease(final String tag, final String notes, final String[] urls, final long[] pesos) {
         progress.dismiss();
-        String mine = "v" + currentVersion(act);
-        if (tag.equals(mine)) {
-            new AlertDialog.Builder(act, style).setTitle("Estás al día")
-                    .setMessage("Ya tienes la última versión (" + mine + ").").setPositiveButton("OK", null).show();
-            return;
-        }
-        if (apkUrl == null) { fail("La versión " + tag + " todavía no tiene APK publicado. Intenta en unos minutos."); return; }
-        String shortNotes = notes.length() > 600 ? notes.substring(0, 600) + "…" : notes;
-        new AlertDialog.Builder(act, style).setTitle("Nueva versión: " + tag)
-                .setMessage("Instalada: " + mine + "\n\n" + shortNotes)
+        if (act.isFinishing()) return;
+        if (urls[0] == null && urls[1] == null) { fail("La versión " + tag + " todavía no tiene APK publicado. Intenta en unos minutos."); return; }
+        final String mine = "v" + currentVersion(act);
+        final boolean alDia = tag.equals(mine);
+        final int mia = SOY_LITE ? 0 : 1;
+        String[] nombres = {"Órbita Lite", "Órbita Completa"}, que = {"abre más rápido, sin ajustes", "todos los temas y ajustes"};
+        CharSequence[] filas = new CharSequence[2];
+        for (int i = 0; i < 2; i++) filas[i] = nombres[i] + (i == mia ? "  (la que tienes)" : "") + "\n" + (urls[i] == null ? "no está en esta versión" : que[i] + " · " + peso(pesos[i]));
+        final int[] elegida = {mia};
+        AlertDialog d = new AlertDialog.Builder(act, style).setTitle(alDia ? "Estás al día (" + mine + "). ¿Qué versión quieres usar?" : "Nueva versión " + tag + " (tienes " + mine + ")")
+                .setSingleChoiceItems(filas, mia, new DialogInterface.OnClickListener() { public void onClick(DialogInterface x, int i) { elegida[0] = i; } })
                 .setNegativeButton("Ahora no", null)
+                .setNeutralButton("Ver novedades", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface x, int w) {
+                        new AlertDialog.Builder(act, style).setTitle("Novedades de " + tag).setMessage(notes.isEmpty() ? "No se pudieron cargar las novedades. Están en la página del proyecto en GitHub." : notes)
+                                .setPositiveButton("Volver", new DialogInterface.OnClickListener() { public void onClick(DialogInterface y, int k) { onRelease(tag, notes, urls, pesos); } }).show();
+                    }
+                })
                 .setPositiveButton("Descargar e instalar", new DialogInterface.OnClickListener() {
-                    public void onClick(DialogInterface d, int w) { download(apkUrl); }
-                }).show();
+                    public void onClick(DialogInterface x, int w) {
+                        int i = elegida[0];
+                        if (urls[i] == null) fail("Esa versión no está publicada en " + tag + ".");
+                        else if (alDia && i == mia) android.widget.Toast.makeText(act, "Ya tienes esa versión", android.widget.Toast.LENGTH_LONG).show();
+                        else download(urls[i]);
+                    }
+                }).create();
+        d.show();
     }
 
     private void download(final String apkUrl) {
@@ -171,6 +205,31 @@ public class Updater {
                 new AlertDialog.Builder(act, style).setTitle("Actualización").setMessage(msg).setPositiveButton("OK", null).show();
             }
         });
+    }
+
+    /** La página "último Release" redirige a .../tag/vX: de ahí sale el número. */
+    private static String ultimaPorWeb() throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(WEB + "/latest").openConnection();
+        c.setInstanceFollowRedirects(false);
+        c.setConnectTimeout(15000);
+        c.setReadTimeout(30000);
+        String l = c.getHeaderField("Location");
+        c.disconnect();
+        if (l == null || !l.contains("/tag/")) throw new Exception("GitHub no respondió (HTTP " + c.getResponseCode() + ")");
+        return l.substring(l.lastIndexOf('/') + 1);
+    }
+
+    /** Tamaño del archivo; -1 si no existe en ese Release. */
+    private static long pesoDe(String url) {
+        try {
+            HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+            c.setRequestMethod("HEAD");
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(30000);
+            long n = c.getResponseCode() == 200 ? Math.max(0, c.getContentLength()) : -1;
+            c.disconnect();
+            return n;
+        } catch (Exception e) { return -1; }
     }
 
     private static HttpURLConnection open(String url) throws Exception {

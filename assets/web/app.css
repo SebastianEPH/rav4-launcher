@@ -608,3 +608,61 @@ body[data-icons="plain"] .dock-app.set-btn { background: var(--card) !important;
 /* congelar animaciones de fondo mientras se toca (apertura fluida del cajón) */
 body.freeze .aurora i, body.freeze .road .grid, body.freeze .stars, body.freeze .cloud,
 body.freeze .orb, body.freeze .crt, body.freeze #recFrame, body.freeze .recbadge i { animation-play-state: paused !important; }
+
+/* ---------- Auto 3D ---------- */
+body[data-theme="auto3d"] { --bg: #0b1014; --fg: #f2f5f7; --dim: rgba(226,234,240,.62); --acc: #ff9f0a; --acc2: #ffc45c; --card: rgba(255,255,255,.07); --card-b: rgba(255,255,255,.1);
+  --r: 1.2rem; --sheet: rgba(16,21,26,.96); --glow: rgba(255,159,10,.35); --raya: rgba(255,255,255,.14); }
+body[data-theme="auto3d"][data-mode="light"] { --bg: #dfe5e9; --fg: #11171c; --dim: rgba(17,23,28,.64); --acc: #b85f00; --acc2: #d98200; --card: rgba(255,255,255,.6); --card-b: rgba(17,23,28,.1);
+  --sheet: rgba(243,246,248,.97); --raya: rgba(17,23,28,.18); }
+body[data-theme="auto3d"] #bg { background: radial-gradient(ellipse at 50% 46%, #26313a 0%, #141b21 42%, #0b1014 78%); }
+body[data-theme="auto3d"][data-mode="light"] #bg { background: radial-gradient(ellipse at 50% 46%, #fafcfd 0%, #e7ecef 45%, #d3dbe0 85%); }
+.a3 { position: relative; }
+.a3 > * { position: absolute; }
+#a3c { top: -4rem; left: -7rem; width: 80rem; height: 50rem; opacity: 0; transition: opacity .5s; touch-action: none; }
+#a3c.on { opacity: 1; }
+.a3-speed { left: 1.2rem; top: 0; pointer-events: none; }
+.a3-speed b { display: block; font-size: 8.4rem; line-height: .95; font-weight: 600; letter-spacing: -.045em; font-variant-numeric: tabular-nums; }
+.a3-speed span { display: block; font-size: 1.25rem; color: var(--dim); margin: .1rem 0 0 .4rem; }
+.a3-gear { left: 1.4rem; top: 11.6rem; display: flex; pointer-events: none; }
+.a3-gear b { width: 2.5rem; height: 2.9rem; line-height: 2.9rem; text-align: center; font-size: 1.45rem; font-weight: 600; color: var(--dim); opacity: .6; border-radius: .7rem; margin-right: .15rem; }
+.a3-gear b.on { background: var(--fg); color: var(--bg); opacity: 1; }
+.a3-turn { top: .6rem; left: 45%; width: 15rem; margin-left: -7.5rem; display: flex; justify-content: space-between; pointer-events: none; }
+.a3-turn i { opacity: 0; color: var(--ok); }
+.a3-turn .ci { width: 3.6rem; height: 3.6rem; }
+.a3-turn i.on { animation: a3blink .72s steps(1) infinite; }
+@keyframes a3blink { 0% { opacity: 1; } 53% { opacity: .12; } }
+.a3 .ci { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.a3-alert { bottom: 5.4rem; left: 45%; transform: translate(-50%, -.6rem); opacity: 0; transition: opacity .2s, transform .2s; padding: .7rem 1.4rem; border-radius: 1rem; font-size: 1.25rem; font-weight: 600;
+  background: #ffb020; color: #1c1200; white-space: nowrap; pointer-events: none; }
+.a3-alert.on { opacity: 1; transform: translate(-50%, 0); }
+.a3-alert.grave { background: #e5322a; color: #fff; }
+.a3-data { right: 0; top: .6rem; width: 15rem; pointer-events: none; }
+body[data-o-datos="off"] .a3-data { display: none; }
+.a3-data p { display: flex; align-items: baseline; }
+.a3-data i { font-style: normal; color: var(--dim); font-size: 1rem; margin-left: .35rem; }
+.a3-data b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.a3-rpm { padding-bottom: 1rem; }
+.a3-rpm b { font-size: 2.7rem; line-height: 1.1; letter-spacing: -.02em; }
+.a3-rpm div { height: .5rem; border-radius: .25rem; background: var(--raya); overflow: hidden; margin-top: .4rem; }
+.a3-rpm em { display: block; height: 100%; background: var(--fg); transform: scaleX(0); transform-origin: 0 50%; transition: transform .12s linear; }
+.a3-rpm em.hot { background: #e5322a; }
+.a3-m { display: flex; justify-content: space-between; align-items: baseline; padding: .62rem 0; border-top: 1px solid var(--raya); }
+.a3-m span { color: var(--dim); font-size: 1.05rem; }
+.a3-m b { font-size: 1.5rem; }
+.a3-m.bad b, .a3-m.bad i { color: #ff5a4d; }
+.a3-msg { left: 45%; bottom: 6.2rem; transform: translateX(-50%); font-size: 1.15rem; color: var(--dim); opacity: 0; transition: opacity .3s; white-space: nowrap; pointer-events: none; }
+.a3-msg.on { opacity: 1; }
+.a3-foot { left: .4rem; right: 0; bottom: 0; display: flex; justify-content: space-between; align-items: center; pointer-events: none; }
+.a3-luces { display: flex; }
+.a3-l { width: 2.75rem; height: 2.75rem; margin-right: .3rem; display: flex; align-items: center; justify-content: center; color: var(--fg); opacity: .38; transition: opacity .15s; }
+.a3-l .ci { width: 2rem; height: 2rem; }
+.a3-l.nd { opacity: .14; }
+.a3-l.on { opacity: 1; color: var(--ok); }
+.a3-l.on.luz_alta { color: #3b9dff; }
+.a3-l.on.emergencia, .a3-l.on.freno_mano, .a3-l.on.cinturon { color: #ff5a4d; }
+.a3-l.on.seguros { color: var(--fg); }
+.a3-vistas { display: flex; pointer-events: auto; background: var(--card); border: 1px solid var(--card-b); border-radius: 1.2rem; padding: .3rem; }
+.a3-vistas button { min-height: 3.2rem; padding: 0 1.05rem; border-radius: .95rem; font-size: 1.05rem; font-weight: 500; color: var(--dim); }
+.a3-vistas button.on { background: var(--fg); color: var(--bg); }
+.a3[data-fase="reposo"] #a3c, .a3[data-fase="buscando"] #a3c.on { opacity: .45; }
+.a3:not([data-fase="vivo"]) .a3-data, .a3:not([data-fase="vivo"]) .a3-gear { opacity: .4; }

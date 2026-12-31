@@ -1,0 +1,18 @@
+{
+  "name": "orbita-auto3d",
+  "private": true,
+  "type": "module",
+  "description": "Carro en 3D de la interfaz Web (se compila a assets/web/auto3d.js) y su vista previa en el navegador",
+  "scripts": {
+    "vista": "node vista/servidor.mjs",
+    "build": "node compilar.mjs",
+    "nativo": "esbuild exportar.ts --bundle --format=esm --platform=node --log-level=error --outfile=node_modules/.cache/exportar.mjs && node node_modules/.cache/exportar.mjs"
+  },
+  "dependencies": {
+    "delaunator": "5.1.0",
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

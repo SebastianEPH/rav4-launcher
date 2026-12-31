@@ -29,3 +29,5 @@ rn/node_modules/
 .kotlin/
 /node_modules
 app/.cxx/
+auto3d/node_modules/
+auto3d/vista/notas.md

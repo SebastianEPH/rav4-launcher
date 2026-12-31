@@ -456,7 +456,109 @@
     }
   };
 
-  var ORDER = ['terminal', 'glass', 'dusk', 'cockpit', 'home', 'auto'];
+  // ---------- Auto 3D ----------
+  // El carro en 3D (assets/web/auto3d.js, se compila desde auto3d/) con los datos del adaptador OBD (R.auto()).
+  // R.auto() → {fase: vivo|apagado|buscando|conectando|reposo, mensaje, v: {señales de Obd.java}}
+  var A = { fase: 'buscando', v: {} }, a3 = null, a3T = 0, a3Vista = 'auto', a3Err = false, a3N = 0;
+  var A3_VISTAS = [['auto', 'Automática'], ['inicio', 'Diagonal'], ['frente', 'Frente'], ['costado', 'Costado'], ['manejo', 'Atrás'], ['arriba', 'Arriba']];
+  var A3_PUERTAS = [['puerta_di', 'Conductor'], ['puerta_dd', 'Copiloto'], ['puerta_ti', 'Trasera izquierda'], ['puerta_td', 'Trasera derecha'], ['maletera', 'Maletera']];
+  var A3_LUCES = [['luz_posicion', 'lamp', 'Posición'], ['luz_baja', 'low', 'Bajas'], ['luz_alta', 'high', 'Altas'], ['luz_niebla', 'fog', 'Neblineros'],
+    ['emergencia', 'hazard', 'Emergencia'], ['freno_mano', 'brake', 'Freno de mano'], ['cinturon', 'belt', 'Cinturón suelto'], ['seguros', 'lock', 'Seguros']];
+  var A3_COLOR = { grafito: '#2f3337', gris: '#3f4448', acero: '#565c61' };
+  function a3Num(v, d) { return typeof v === 'number' ? v.toFixed(d || 0) : '—'; }
+  function a3Kmh() { return A.fase === 'vivo' && typeof A.v.velocidad === 'number' ? A.v.velocidad : (S.kmh || 0); }
+  function a3Load(ok) {
+    if (window.Carro3D) return ok();
+    var s = document.createElement('script');
+    s.src = 'auto3d.js'; s.onload = ok; s.onerror = a3Fail;
+    document.head.appendChild(s);
+  }
+  function a3Fail(e) { a3Err = true; if (window.console) console.error('Auto 3D: ' + (e && e.stack || 'no cargó auto3d.js')); var m = $('#a3Msg'); if (m) { m.textContent = 'Esta radio no pudo dibujar el carro en 3D. Los datos siguen en vivo.'; m.className = 'a3-msg on'; } }
+  function a3Start() {
+    var c = $('#a3c');
+    if (!c || a3) return;
+    try {
+      a3 = new window.Carro3D(c, null, function () { }, { fija: true, tocable: false, vista: 'inicio', nitidez: { baja: 0.75, media: 1, alta: 1.5 }[opt('calidad')] || 1 });
+      a3.color(A3_COLOR[opt('color')] || A3_COLOR.gris);
+      a3.claro(resolvedMode() === 'light');
+      a3.seguir(a3Vista);
+      a3Send();
+      requestAnimationFrame(function () { c.classList.add('on'); });
+    } catch (e) { a3 = null; a3Fail(e); }
+  }
+  function a3Send() {
+    if (!a3) return;
+    var v = {}, k;
+    for (k in A.v) v[k] = A.v[k];
+    v.velocidad = a3Kmh(); v.cinturon_suelto = v.cinturon;
+    if (A.fase !== 'vivo') { v = { velocidad: A.fase === 'reposo' ? 0 : a3Kmh() }; }
+    a3.actualizar(v);
+  }
+  function a3Tick() {
+    if (R.auto) try { A = JSON.parse(R.auto()) || A; } catch (e) { }
+    if (!A.v) A.v = {};
+    if (!$('#a3')) return;
+    var v = A.v, vivo = A.fase === 'vivo', kmh = a3Kmh(), root = $('#a3');
+    root.setAttribute('data-fase', A.fase);
+    root.classList.toggle('moving', kmh > 2);
+    setK('a3kmh', Math.round(kmh));
+    setK('a3src', vivo ? 'km/h' : 'km/h por GPS');
+    setK('a3rpm', vivo ? a3Num(v.rpm) : '—');
+    var rpm = vivo && v.rpm > 0 ? v.rpm : 0, bar = $('#a3bar');
+    bar.style.transform = 'scaleX(' + Math.min(1, rpm / 7000).toFixed(3) + ')';
+    bar.classList.toggle('hot', rpm > 5500);
+    $$('#a3gear b').forEach(function (b) { b.classList.toggle('on', vivo && b.textContent === v.marcha); });
+    var volt = typeof v.voltaje === 'number' ? v.voltaje : S.batteryV;
+    setK('a3volt', volt > 0 ? Number(volt).toFixed(1) : '—');
+    setK('a3temp', a3Num(v.temp_motor)); setK('a3fuel', a3Num(v.combustible)); setK('a3ext', a3Num(v.exterior));
+    setK('a3km', typeof v.km === 'number' ? String(v.km).replace(/\B(?=(\d{3})+(?!\d))/g, ',') : '—');
+    $('#a3mTemp').classList.toggle('bad', v.temp_motor > 105);
+    $('#a3mFuel').classList.toggle('bad', typeof v.combustible === 'number' && v.combustible < 8);
+    $('#a3mVolt').classList.toggle('bad', volt > 0 && volt < 11.8);
+    var der = v.emergencia || v.direccional === 'Derecha', izq = v.emergencia || v.direccional === 'Izquierda';
+    $('#a3izq').classList.toggle('on', vivo && !!izq); $('#a3der').classList.toggle('on', vivo && !!der);
+    A3_LUCES.forEach(function (l) { $('#a3-' + l[0]).className = 'a3-l' + (!vivo || v[l[0]] == null ? ' nd' : v[l[0]] ? ' on ' + l[0] : ''); });
+    var ab = vivo ? A3_PUERTAS.filter(function (p) { return v[p[0]] === true; }).map(function (p) { return p[1]; }) : [], al = $('#a3alert');
+    al.textContent = ab.length ? (ab.length === 1 ? 'Abierta: ' : 'Abiertas: ') + ab.join(', ') : '';
+    al.classList.toggle('on', ab.length > 0); al.classList.toggle('grave', kmh > 5);
+    if (!a3Err) {
+      var m = $('#a3Msg'), t = { vivo: '', reposo: 'Contacto apagado. El adaptador quedó suelto para no gastar batería', apagado: 'Pon el contacto en ON para ver los datos del carro',
+        buscando: 'Buscando el adaptador OBD', conectando: 'Preparando el adaptador' }[A.fase] || A.mensaje || '';
+      if (m.textContent !== t) m.textContent = t;
+      m.classList.toggle('on', !!t);
+    }
+    a3Send();
+  }
+  THEMES.auto3d = {
+    name: 'Auto 3D', pv: ['#0c1116', '#3f4448', '#ff9f0a'],
+    opts: [{ k: 'color', label: 'Color del carro', def: 'gris', ch: [['grafito', 'Grafito'], ['gris', 'Gris oscuro'], ['acero', 'Acero']] },
+      { k: 'calidad', label: 'Nitidez del 3D', def: 'media', ch: [['baja', 'Fluida'], ['media', 'Normal'], ['alta', 'Máxima']] },
+      { k: 'datos', label: 'Panel de datos', def: 'on', ch: ONOFF }],
+    html: function () {
+      var met = function (id, k, n, u) { return '<div class="a3-m" id="a3m' + id + '"><span>' + n + '</span><p><b data-k="' + k + '">—</b><i>' + u + '</i></p></div>'; };
+      return '<div class="screen a3" id="a3" data-fase="buscando"><canvas id="a3c"></canvas>' +
+        '<div class="a3-speed"><b data-k="a3kmh">0</b><span data-k="a3src">km/h</span></div>' +
+        '<div class="a3-gear" id="a3gear">' + ['P', 'R', 'N', 'D', 'S'].map(function (x) { return '<b>' + x + '</b>'; }).join('') + '</div>' +
+        '<div class="a3-turn"><i id="a3izq">' + ci('left') + '</i><i id="a3der">' + ci('right') + '</i></div>' +
+        '<div class="a3-alert" id="a3alert"></div>' +
+        '<div class="a3-data"><div class="a3-rpm"><p><b data-k="a3rpm">—</b><i>rpm</i></p><div><em id="a3bar"></em></div></div>' +
+        met('Temp', 'a3temp', 'Motor', '°C') + met('Fuel', 'a3fuel', 'Combustible', 'L') + met('Volt', 'a3volt', 'Batería', 'V') + met('Ext', 'a3ext', 'Afuera', '°C') + met('Km', 'a3km', 'Kilometraje', 'km') + '</div>' +
+        '<div class="a3-msg" id="a3Msg"></div>' +
+        '<div class="a3-foot"><div class="a3-luces">' + A3_LUCES.map(function (l) { return '<div class="a3-l nd" id="a3-' + l[0] + '" title="' + l[2] + '">' + ci(l[1]) + '</div>'; }).join('') + '</div>' +
+        '<div class="a3-vistas">' + A3_VISTAS.map(function (x) { return '<button data-a3="' + x[0] + '"' + (x[0] === a3Vista ? ' class="on"' : '') + '>' + x[1] + '</button>'; }).join('') + '</div></div></div>';
+    },
+    mount: function () {
+      a3Err = false;
+      a3Tick();
+      clearInterval(a3T); a3T = setInterval(a3Tick, 100);   // R.auto() es una copia en memoria: leerla no cuesta
+      setTimeout(function () { a3Load(a3Start); }, 30);      // primero los datos, después el carro
+    },
+    unmount: function () { clearInterval(a3T); if (a3) { a3.cerrar(); a3 = null; } },
+    tick: function () { if (a3) a3.claro(resolvedMode() === 'light'); },
+    frame: function () { if (a3) a3.dormir(!!$('.sheet.open')); }
+  };
+
+  var ORDER = ['terminal', 'glass', 'dusk', 'cockpit', 'home', 'auto', 'auto3d'];
 
   // ================= montaje =================
   function applyLook() {
@@ -472,6 +574,7 @@
     (THEMES[prefs.theme].opts || []).forEach(function (o) { body.setAttribute('data-o-' + o.k, opt(o.k)); });
   }
   function mountTheme() {
+    if (current && current.unmount) current.unmount();
     applyLook();
     current = THEMES[prefs.theme];
     $('#view').innerHTML = current.html();
@@ -773,6 +876,7 @@
     if (!g || dragging) { g = null; return; }
     var dx = e.clientX - g.x, dy = e.clientY - g.y, start = g;
     g = null;
+    if (start.target.id === 'a3c') return;   // girar el carro 3D no abre las apps
     if (Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * 0.7) return;
     suppressClick = true; setTimeout(function () { suppressClick = false; }, 60);
     var drawer = $('#drawer').classList.contains('open');
@@ -810,6 +914,12 @@
     var t = e.target;
     var el;
     if ((el = t.closest('[data-app]'))) { R.launch(el.getAttribute('data-app')); if (SIM) toast('Simulado: abrir ' + (el.textContent || 'app')); setTimeout(closeSheets, 300); return; }
+    if ((el = t.closest('[data-a3]'))) {
+      a3Vista = el.getAttribute('data-a3');
+      $$('[data-a3]').forEach(function (b) { b.classList.toggle('on', b === el); });
+      if (a3) a3.seguir(a3Vista);
+      return;
+    }
     if (t.closest('#btnApps')) { openSheet('drawer'); return; }
     if (t.closest('#btnSet')) { R.openSettings(); if (SIM) toast('Simulado: se abre la ventana Ajustes Launcher'); return; }
     if (t.closest('[data-close]') || t.id === 'scrim') { closeSheets(); return; }
@@ -980,8 +1090,13 @@
       return { key: 'sim/' + i, pkg: 'sim.' + i, label: n, icon: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg), hidden: i === 23, pinned: i < 4 };
     });
     function hd(b) { var d = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO']; return d[Math.round(b / 45) % 8]; }
+    window.SIM_AUTO = { fase: 'vivo', mensaje: '', v: { velocidad: 0, rpm: 780, marcha: 'P', voltaje: 14.1, temp_motor: 88, combustible: 34, exterior: 21.5, km: 142380,
+      puerta_di: false, puerta_dd: false, puerta_ti: false, puerta_td: false, maletera: false, seguros: true, luz_posicion: false, luz_baja: false, luz_alta: false,
+      luz_niebla: false, luz_dia: false, direccional: 'Apagada', emergencia: false, freno: false, freno_mano: true, cinturon: false, volante: 0 } };
     return {
+      auto: function () { return JSON.stringify(window.SIM_AUTO); },
       state: function () {
+        if (window.SIM_AUTO.mando || prefs.theme === 'auto3d') { kmh = window.SIM_AUTO.v.velocidad; max = Math.max(max, kmh); batt = window.SIM_AUTO.v.voltaje; }
         var h = (Date.now() / 1000) % 3600;
         return JSON.stringify({ kmh: kmh, maxKmh: max, distKm: dist, movingMin: moving, avgKmh: moving > 0 ? dist / (moving / 60) : 0, fix: true,
           satsUsed: 9, satsSeen: 14, lat: -12.12, lon: -77.03, alt: 112, acc: 4, bearing: bearing, heading: hd(bearing), batteryV: batt,

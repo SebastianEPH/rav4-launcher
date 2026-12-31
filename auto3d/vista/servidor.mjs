@@ -1,0 +1,36 @@
+// Vista previa del launcher en el navegador: npm run vista → http://localhost:4180
+// Muestra los archivos reales de assets/web, recarga sola al cambiarlos y guarda las notas en vista/notas.md.
+import { createServer } from 'node:http';
+import { appendFile, readFile } from 'node:fs/promises';
+import { watch } from 'node:fs';
+import { extname, join, normalize, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { vigilar } from '../compilar.mjs';
+
+const AQUI = fileURLToPath(new URL('.', import.meta.url)), WEB = fileURLToPath(new URL('../../assets/web/', import.meta.url));
+const PUERTO = Number(process.env.PUERTO ?? 4180), TIPOS = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+const oyentes = new Set();
+let reloj;
+const avisar = () => { clearTimeout(reloj); reloj = setTimeout(() => { for (const o of oyentes) o.write('data: cambio\n\n'); }, 150); };
+
+await vigilar();
+watch(WEB, avisar);
+watch(AQUI, (_, f) => { if (f === 'index.html') avisar(); });
+
+createServer(async (q, r) => {
+  try {
+    const url = new URL(q.url, 'http://x');
+    if (url.pathname === '/cambios') { r.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' }); r.write(':\n\n'); oyentes.add(r); q.on('close', () => oyentes.delete(r)); return; }
+    if (url.pathname === '/nota' && q.method === 'POST') {
+      if (!/^application\/json/.test(q.headers['content-type'] ?? '')) { r.writeHead(415).end(); return; } // así otra página no puede escribir aquí
+      let c = ''; for await (const t of q) { c += t; if (c.length > 20000) { r.writeHead(413).end(); return; } }
+      const n = JSON.parse(c);
+      await appendFile(join(AQUI, 'notas.md'), `## ${new Date().toLocaleString('es-PE')}\n\n${String(n.texto)}\n\nPantalla en ese momento: \`${JSON.stringify(n.estado)}\`\n\n`);
+      r.writeHead(204).end(); return;
+    }
+    const web = url.pathname.startsWith('/web/'), base = web ? WEB : AQUI, f = normalize(join(base, decodeURIComponent(web ? url.pathname.slice(5) : url.pathname === '/' ? 'index.html' : url.pathname)));
+    if (!f.startsWith(base.endsWith(sep) ? base : base + sep)) { r.writeHead(403).end(); return; }
+    const d = await readFile(f);
+    r.writeHead(200, { 'content-type': `${TIPOS[extname(f)] ?? 'application/octet-stream'}; charset=utf-8`, 'cache-control': 'no-store' }).end(d);
+  } catch { r.writeHead(404).end('No existe'); }
+}).listen(PUERTO, '127.0.0.1', () => console.log(`Vista previa: http://localhost:${PUERTO}`));

@@ -258,8 +258,11 @@ Segunda versión pedida por el usuario: **solo el Cockpit (más el tema de prueb
 - Trae: carretera neón, velocímetro con barrido inicial, brújula, tarjetas fijas Viaje / Batería / GPS / Música, dock
   (proyección + cámara 360) y cajón 6×3 (← abre; dentro ←/→ página; en la 1.ª → cierra). Solo modo oscuro, reloj 12 h.
 - Funciones automáticas: brillo mínimo 18 %, brillo por horario fijo (`7:90,19:55,22:25`, curva) con la misma protección
-  anti-parpadeo, y "Buscar actualización" (botón en el cajón; `Upd.java` solo toma assets `OrbitaLite*.apk`).
-- **Tema "Auto · OBD"** (prueba de concepto, solo Lite; botón arriba a la derecha, se recuerda en la pref `auto`): puertas, luces, seguros, palanca,
+  anti-parpadeo, y "Buscar actualización" (botón en el cajón; `Upd.java`, deja elegir Lite o Completa).
+- **Tema "Auto 3D"** (botón arriba a la derecha): `Carro3D.java` dibuja el carro con OpenGL ES 3 directo (sin WebView ni librerías) y `Tablero.java` los datos encima;
+  "Todos los datos" muestra la lista completa. El modelo es `lite/assets/carro.bin`, con sombras y reflejos ya calculados: se genera con `cd auto3d && npm run nativo`
+  (`exportar.ts`; si cambia el formato, cambiarlo también en `Carro3D.java`). Tiempos y cuadros por segundo reales: botón "Registro".
+- **Lista de datos** (antes tema "Auto · OBD"; se recuerda en la pref `auto`): puertas, luces, seguros, palanca,
   aire, etc. leídos con el adaptador OBD2 Bluetooth (Vgate iCar Pro 2S, ELM327). `Obd.java` = conexión y decodificación (protocolo portado de
   `../rav4-scanner`: `servidor/elm.ts`, `servidor/motor.ts`, `compartido/can.ts`); `Auto.java` = pantalla.
   - **Para que el adaptador no se apague**: una sola conexión siempre abierta y nunca callada (escucha `ATMA`; con el carro apagado pide `ATRV` cada
@@ -270,6 +273,25 @@ Segunda versión pedida por el usuario: **solo el Cockpit (más el tema de prueb
   - **Falta confirmar en la radio** que Android permita usar su Bluetooth con el adaptador. Si no, buscar un OBD por USB.
 - Las vistas (`Gfx.java`) son copia liviana de `Views` (Road/Gauge/Compass/Bar). Si se cambia el Cockpit, copiar a mano.
 - En el emulador abre en ~0.3 s (`am start -W`). Permisos: ubicación y "modificar ajustes del sistema" se piden una vez.
+
+## Tema Auto 3D (interfaz Web) y vista previa en el navegador
+- **Vista previa**: `cd auto3d && npm install && npm run vista` → http://localhost:4180. Muestra los archivos reales de `assets/web` a 1280×800 con controles
+  (velocidad, palanca, puertas, luces, contacto, día/noche, recorrido completo) y recarga sola al guardar. Lo que el usuario escribe en
+  "¿Qué quieres cambiar?" queda en `auto3d/vista/notas.md` (no se versiona): **leerlo antes de seguir con el diseño**.
+- El carro sale de `../rav4-scanner/web/src/carro3d` (repo privado), adaptado en `auto3d/src` y compilado con `npm run build` a `assets/web/auto3d.js`.
+  Sin logos ni nombre del modelo (`MARCAS = false`). El WebView de la radio es Chrome 80: lo que le falte va en `auto3d/src/compat.ts`.
+- Los datos llegan por `Radio.auto()` = `{fase, mensaje, v}` con las mismas claves que `Obd.v`. **Falta** ese método en `WebHome` (hoy solo existe en el simulador)
+  y medir en la radio cuánto tarda en armarse y a cuántos cuadros por segundo va.
+
+## Buscar actualización: elegir Lite o Completa
+- `Upd.java` (Lite) y `Updater.java` (Completa) son el mismo código salvo `SOY_LITE`: si se cambia uno, cambiar el otro. Estando al día también dejan pasar de una a otra.
+- La API de GitHub admite 60 consultas por hora por IP (403 al pasarse): entonces se lee la redirección de `releases/latest` y se arma el enlace con el nombre del archivo.
+  Por eso los APK del Release deben seguir llamándose `OrbitaLite-<tag>.apk` y `OrbitaLauncher-<tag>.apk`.
+
+## Contacto del carro (ACC) y reposo de la radio
+- `com.nwd.kernel` avisa con `com.nwd.action.ACTION_MCU_STATE_CHANGE` + extra **byte** `extra_mcu_state`: 1 = contacto puesto, 3 y 2 = apagándose, 0 = se va a dormir.
+  En 0 y 3 cierra las apps en segundo plano, menos el launcher predeterminado; en 0 además pide a Android que duerma.
+- Lite lo usa para soltar el adaptador OBD al apagar y reconectar al encender (`Lite.contacto` → `Obd.pausar`). Probado en el emulador; falta confirmarlo en la radio.
 
 ## Interfaces compiladas: Compose, React Native y Flutter (Ajustes → General → Interfaz)
 Además de Nativa y Web, `engine` = `compose` / `rn` / `flutter`. Por ahora traen **solo el tema Cockpit** (los demás caen a

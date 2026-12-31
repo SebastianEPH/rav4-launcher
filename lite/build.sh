@@ -10,7 +10,7 @@ JAR="$SDK/platforms/android-33/android.jar"; [ -f "$JAR" ] || JAR="$(ls "$SDK"/p
 KS="${1:-../debug.keystore}"
 rm -rf build && mkdir -p build/classes build/dex
 $BT/aapt2 compile --dir res -o build/res.zip
-$BT/aapt2 link -I $JAR --manifest AndroidManifest.xml --min-sdk-version 21 --target-sdk-version 28 \
+$BT/aapt2 link -I $JAR -A assets --manifest AndroidManifest.xml --min-sdk-version 21 --target-sdk-version 28 \
     --version-code "${VERSION_CODE:-100}" --version-name "${VERSION_NAME:-1.3-local}" -o build/base.apk build/res.zip
 javac -nowarn -source 8 -target 8 -bootclasspath $JAR -d build/classes $(find src -name '*.java') 2>&1 | grep -v "^warning\|^Note\|^[0-9] warning" || true
 [ -f build/classes/pe/radio/rav4/lite/Lite.class ] || { echo "Falló javac"; exit 1; }

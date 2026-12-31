@@ -23,6 +23,7 @@ import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.ArrayAdapter;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -33,7 +34,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/** Tema "Auto · OBD" (prueba de concepto): el carro visto desde arriba y todo lo que llega por el adaptador OBD2 Bluetooth. */
+/** Tema "Auto": el carro en 3D ({@link Carro3D}) con sus datos encima ({@link Tablero}) y, con un botón, la lista completa de lo que llega por el adaptador OBD2. */
 final class Auto extends LinearLayout {
     private static final int TXT = 0xFFFFFFFF, DIM = 0x99FFFFFF, OFF = 0x55FFFFFF, VERDE = 0xFF30D158, AMBAR = 0xFFFFB020;
     private final Activity act;
@@ -43,12 +44,21 @@ final class Auto extends LinearLayout {
     private Obd obd;
     private final TextView estado, detalle, rpm, vel, marcha, temp, volt;
     private final Carro carro;
+    private final Carro3D carro3d;
+    private final Tablero tablero;
+    private final LinearLayout vistas;
+    private final FrameLayout escena;
+    private final TextView cambiar;
+    private final View pista;   // el fondo del Cockpit: también se usa detrás de la lista
+    private boolean activo;
+    private float gps, bat = -1;
     private final LinearLayout cuerpo;
     private final Map<String, TextView> celdas = new HashMap<String, TextView>();
 
-    Auto(Activity a, SharedPreferences p) {
+    /** `raiz`: la pantalla completa; el carro se dibuja al fondo de todo. */
+    Auto(Activity a, SharedPreferences p, FrameLayout raiz, View pista) {
         super(a);
-        act = a; prefs = p;
+        act = a; prefs = p; this.pista = pista;
         density = getResources().getDisplayMetrics().density;
         setOrientation(VERTICAL);
 
@@ -63,9 +73,36 @@ final class Auto extends LinearLayout {
         ts.addView(estado);
         ts.addView(detalle);
         top.addView(ts, new LayoutParams(0, -2, 1f));
+        cambiar = boton("", new OnClickListener() { public void onClick(View v) { prefs.edit().putBoolean("lista", !prefs.getBoolean("lista", false)).apply(); acomodar(); } });
+        top.addView(cambiar);
         top.addView(boton("Registro", new OnClickListener() { public void onClick(View v) { verRegistro(); } }));
         top.addView(boton("Adaptador", new OnClickListener() { public void onClick(View v) { elegir(); } }));
         addView(top, new LayoutParams(-1, dp(56)));
+
+        carro3d = new Carro3D(a);
+        raiz.addView(carro3d, 0, new FrameLayout.LayoutParams(-1, -1));
+        escena = new FrameLayout(a);
+        tablero = new Tablero(a);
+        tablero.carro = carro3d;
+        escena.addView(tablero, new FrameLayout.LayoutParams(-1, -1));
+        vistas = new LinearLayout(a);
+        vistas.setPadding(dp(5), dp(5), dp(5), dp(5));
+        GradientDrawable vf = new GradientDrawable();
+        vf.setColor(0x1FFFFFFF);
+        vf.setCornerRadius(dp(19));
+        vistas.setBackground(vf);
+        String[] nombres = {"Automática", "Diagonal", "Frente", "Costado", "Atrás", "Arriba"};
+        for (int i = 0; i < nombres.length; i++) {
+            final int n = i;
+            TextView t = txt(nombres[i], 16, DIM, false);
+            t.setGravity(Gravity.CENTER);
+            t.setPadding(dp(16), 0, dp(16), 0);
+            t.setOnClickListener(new OnClickListener() { public void onClick(View v) { elegirVista(n); } });
+            vistas.addView(t, new LayoutParams(-2, dp(50)));
+        }
+        escena.addView(vistas, new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.RIGHT));
+        addView(escena, new LayoutParams(-1, 0, 1f));
+        elegirVista(0);
 
         cuerpo = new LinearLayout(a);
         addView(cuerpo, new LayoutParams(-1, 0, 1f));
@@ -100,20 +137,65 @@ final class Auto extends LinearLayout {
         l1.topMargin = l2.topMargin = dp(12);
         der.addView(f1, l1);
         der.addView(f2, l2);
+        acomodar();
     }
+
+    private void elegirVista(int n) {
+        for (int i = 0; i < vistas.getChildCount(); i++) {
+            TextView t = (TextView) vistas.getChildAt(i);
+            GradientDrawable g = new GradientDrawable();
+            g.setColor(i == n ? 0xFFF2F5F7 : 0);
+            g.setCornerRadius(dp(15));
+            t.setBackground(g);
+            t.setTextColor(i == n ? 0xFF0B1014 : DIM);
+        }
+        carro3d.vista(Carro3D.VISTAS[n]);
+    }
+
+    /** Carro en 3D o lista de datos, según lo último elegido. */
+    private void acomodar() {
+        boolean lista = prefs.getBoolean("lista", false);
+        cuerpo.setVisibility(lista ? VISIBLE : GONE);
+        escena.setVisibility(lista ? GONE : VISIBLE);
+        carro3d.setVisibility(activo && !lista ? VISIBLE : GONE);
+        pista.setVisibility(activo && !lista ? GONE : VISIBLE);
+        cambiar.setText(lista ? "Carro 3D" : "Todos los datos");
+    }
+
+    /** Velocidad por GPS y voltaje de la radio: se usan mientras el adaptador no los dé. */
+    void respaldo(float kmh, float voltios) { gps = kmh; bat = voltios; }
+
+    /** ¿Ese toque es para girar el carro? Entonces no cuenta como gesto de abrir las apps. */
+    boolean enCarro(float x, float y) {
+        if (!activo || escena.getVisibility() != VISIBLE) return false;
+        int[] o = new int[2];
+        escena.getLocationInWindow(o);
+        return x >= o[0] && y >= o[1];
+    }
+
+    /** Con el cajón de apps encima no se dibuja el carro. */
+    void tapar(boolean si) { carro3d.setTapado(si); }
 
     // ======================= encender / apagar =======================
     /** Mientras este tema esté elegido la conexión queda abierta, aunque se abra otra app encima. */
     void encender() {
         if (obd == null) { obd = new Obd(act, prefs.getString("obd.mac", null)); obd.iniciar(); }
+        activo = true;
+        acomodar();
         ver(true);
     }
 
+    /** Contacto del carro (ACC): apagado suelta el adaptador; encendido lo vuelve a buscar. */
+    void contacto(boolean on) { if (obd != null) obd.pausar(!on); }
+
     /** Suelta el adaptador: solo admite una conexión a la vez. */
-    void apagar() { ver(false); if (obd != null) obd.parar(); obd = null; }
+    void apagar() { ver(false); activo = false; acomodar(); if (obd != null) obd.parar(); obd = null; }
 
     /** Solo se redibuja mientras se ve. */
-    void ver(boolean si) { h.removeCallbacks(pinta); if (si && obd != null) pinta.run(); }
+    void ver(boolean si) {
+        h.removeCallbacks(pinta);
+        if (si && obd != null) { carro3d.despertar(); pinta.run(); } else carro3d.dormir();
+    }
 
     private final Runnable pinta = new Runnable() { public void run() { pintar(); h.postDelayed(this, 100); } };
 
@@ -129,9 +211,14 @@ final class Auto extends LinearLayout {
         else if (hace >= 0) d += " · última lectura hace " + (hace < 60 ? hace + " s" : hace / 60 + " min") + " (los datos de abajo son de ese momento)";
         if (o.reconexiones > 0) d += " · reconexiones: " + o.reconexiones;
         poner(detalle, d, DIM);
-        cuerpo.setAlpha(vivo ? 1f : 0.45f);
-
         Map<String, Object> v = o.v;
+        if (escena.getVisibility() == VISIBLE) {
+            float vel = vivo && v.get("velocidad") instanceof Number ? ((Number) v.get("velocidad")).floatValue() : gps;
+            carro3d.actualizar(v, vivo, vel, o.fase == Obd.REPOSO);
+            tablero.poner(v, vivo, vel, bat, carro3d.error.isEmpty() ? "" : "Esta radio no pudo dibujar el carro en 3D. Los datos siguen en vivo");
+            return;
+        }
+        cuerpo.setAlpha(vivo ? 1f : 0.45f);
         num(rpm, v.get("rpm")); num(vel, v.get("velocidad")); num(marcha, v.get("marcha")); num(temp, v.get("temp_motor")); num(volt, v.get("voltaje"));
         for (String k : new String[]{"puerta_di", "puerta_dd", "puerta_ti", "puerta_td", "maletera"}) si(v, k, "Abierta", "Cerrada");
         si(v, "seguros", "Puestos", "Quitados");
@@ -250,7 +337,7 @@ final class Auto extends LinearLayout {
         t.setPadding(dp(20), dp(12), dp(20), dp(12));
         ScrollView s = new ScrollView(act);
         s.addView(t);
-        final Runnable r = new Runnable() { public void run() { if (obd != null) t.setText(obd.textoRegistro()); h.postDelayed(this, 1000); } };
+        final Runnable r = new Runnable() { public void run() { if (obd != null) t.setText(carro3d.resumen() + "\n\n" + obd.textoRegistro()); h.postDelayed(this, 1000); } };
         AlertDialog d = new AlertDialog.Builder(act, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Registro del adaptador")
                 .setView(s).setPositiveButton("Cerrar", null).create();
         d.setOnDismissListener(new DialogInterface.OnDismissListener() { public void onDismiss(DialogInterface x) { h.removeCallbacks(r); } });

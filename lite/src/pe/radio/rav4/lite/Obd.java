@@ -33,7 +33,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * Todo corre en su propio hilo; la pantalla solo lee {@link #v}.
  */
 final class Obd implements Runnable {
-    static final int BUSCANDO = 0, CONECTANDO = 1, APAGADO = 2, VIVO = 3;
+    static final int BUSCANDO = 0, CONECTANDO = 1, APAGADO = 2, VIVO = 3, REPOSO = 4;
     static final String[] NOMBRES = {"vlink", "v-link", "vgate", "icar", "obd", "elm"};
     private static final UUID SPP = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB");
     /** Mensajes con el número de serie del carro: no se guardan en el registro. */
@@ -69,13 +69,35 @@ final class Obd implements Runnable {
 
     void iniciar() { new Thread(this, "obd").start(); }
 
-    void parar() { sigue = false; cerrar(); }
+    void parar() { sigue = false; synchronized (pausa) { pausa.notifyAll(); } cerrar(); }
+
+    private final Object pausa = new Object();
+    private volatile boolean pausado = false;
+
+    /** Contacto apagado: corta la conexión y no vuelve a buscar hasta que se encienda, para no mantener despierto al adaptador. */
+    void pausar(boolean si) {
+        if (si == pausado) return;
+        pausado = si;
+        anotar(si ? "Contacto apagado: se suelta el adaptador" : "Contacto encendido: se vuelve a buscar el adaptador");
+        if (si) cerrar(); else synchronized (pausa) { pausa.notifyAll(); }
+    }
+
+    /** Espera, sin gastar, mientras el contacto esté apagado. */
+    private void reposar() {
+        synchronized (pausa) {
+            while (pausado && sigue) {
+                fase = REPOSO; mensaje = "Contacto apagado. Adaptador suelto para no gastar batería"; porSegundo = 0;
+                try { pausa.wait(); } catch (InterruptedException e) { }
+            }
+        }
+    }
 
     // ======================= ciclo: conectar, trabajar, reconectar =======================
     @Override public void run() {
         abrirRegistro();
         int fallas = 0;
         while (sigue) {
+            if (pausado) { reposar(); fallas = 0; continue; }
             boolean abrio = false;
             try {
                 abrir();
@@ -86,13 +108,14 @@ final class Obd implements Runnable {
                 trabajar();
             } catch (Exception e) {
                 if (!sigue) break;
+                if (pausado) continue;   // se soltó a propósito
                 fallas++;
                 if (abrio) { reconexiones++; mensaje = "Se cortó la conexión. Reconectando"; }
                 fase = BUSCANDO;
                 anotar((abrio ? "Conexión perdida: " : "Sin conexión: ") + e.getMessage());
             } finally { cerrar(); }
             // seguido al principio; después más espaciado, para no molestar al Bluetooth de la radio
-            dormir(fallas < 6 ? 2000 : 8000);
+            if (!pausado) dormir(fallas < 6 ? 2000 : 8000);
         }
         cerrar();
         synchronized (registro) { try { if (archivo != null) archivo.close(); } catch (IOException e) { } archivo = null; }
@@ -118,7 +141,7 @@ final class Obd implements Runnable {
             BluetoothSocket s = conectar(bt, d);
             in = s.getInputStream(); out = s.getOutputStream();
         }
-        if (!sigue) throw new IOException("detenido");
+        if (!sigue || pausado) throw new IOException("detenido");
         anotar("Conectado con " + nombre);
         synchronized (buf) { buf.setLength(0); cerrado = false; }
         leer(in, out);
@@ -143,7 +166,7 @@ final class Obd implements Runnable {
     /** Tres formas de abrir el canal serie: no todas las radios aceptan la primera. */
     private BluetoothSocket conectar(BluetoothAdapter bt, BluetoothDevice d) throws IOException {
         IOException ultimo = null;
-        for (int i = 0; i < 3 && sigue; i++) {
+        for (int i = 0; i < 3 && sigue && !pausado; i++) {
             BluetoothSocket s = null;
             try {
                 bt.cancelDiscovery();   // buscar equipos mientras se conecta hace fallar la conexión

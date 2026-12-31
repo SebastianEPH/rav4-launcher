@@ -1,0 +1,548 @@
+package pe.radio.rav4.lite;
+
+import android.content.Context;
+import android.opengl.EGL14;
+import android.opengl.GLES30;
+import android.opengl.GLSurfaceView;
+import android.opengl.Matrix;
+import android.os.SystemClock;
+import android.util.Log;
+import android.view.MotionEvent;
+
+import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.util.HashMap;
+import java.util.Map;
+
+import javax.microedition.khronos.egl.EGL10;
+import javax.microedition.khronos.egl.EGLConfig;
+import javax.microedition.khronos.egl.EGLDisplay;
+import javax.microedition.khronos.opengles.GL10;
+
+/**
+ * El carro en 3D dibujado directo con OpenGL ES 3, sin WebView ni librerías. El modelo, sus sombras y sus reflejos vienen ya
+ * calculados en assets/carro.bin (se genera con `npm run nativo` en ../auto3d). Mismas vistas y movimientos que la versión web.
+ * Solo dibuja cuando algo cambia; quieto no gasta.
+ */
+final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
+    static final String[] VISTAS = {"auto", "inicio", "frente", "costado", "manejo", "arriba"};
+    private static final String[] PUERTAS = {"puerta_di", "puerta_dd", "puerta_ti", "puerta_td", "maletera"};
+    /** Bisagra (x, y, z), eje (0 = vertical, 1 = de lado a lado) y ángulo abierta en grados; mismo orden que PUERTAS. */
+    private static final float[][] BISAGRA = {{0.8f, 0, -0.83f, 0, -59.4f}, {0.8f, 0, 0.83f, 0, 59.4f}, {-0.28f, 0, -0.83f, 0, -63f}, {-0.28f, 0, 0.83f, 0, 63f}, {-1.79f, 1.6f, 0, 1, -77.4f}};
+    // luces, en el mismo orden que exportar.ts
+    private static final int BAJA = 0, ALTA = 1, DIA = 2, POSICION = 3, NIEBLA = 4, GIRO_I = 5, GIRO_D = 6, COLA = 7, FRENO = 8, REVERSA = 9, TERCERA = 10, LUCES = 11;
+    /** Destellos: luz, x, y, z, tamaño, r, g, b, va en la maletera (1). El lado izquierdo se agrega solo. */
+    private static final float[][] DESTELLOS = {
+        {BAJA, 1.87f, 0.883f, 0.713f, 1.0f, .73f, .82f, 1, 0}, {ALTA, 1.97f, 0.849f, 0.612f, 1.25f, .8f, .87f, 1, 0}, {DIA, 2.0f, 0.92f, 0.486f, .45f, 1, 1, 1, 0}, {NIEBLA, 2.01f, 0.534f, 0.725f, .7f, 1, .84f, .58f, 0},
+        {FRENO, -2.04f, 1.14f, 0.694f, .85f, 1, .06f, .03f, 0}, {FRENO, -2.165f, 1.137f, 0.542f, .85f, 1, .06f, .03f, 1}, {TERCERA, -2.095f, 1.538f, 0, .45f, 1, .06f, .03f, 1}, {COLA, -2.04f, 1.14f, 0.694f, .4f, 1, .06f, .03f, 0},
+        {REVERSA, -2.22f, 1.132f, 0.383f, .6f, 1, 1, 1, 1}, {GIRO_D, 2.085f, 0.836f, 0.45f, .65f, 1, .26f, .01f, 0}, {GIRO_D, -2.075f, 1.073f, 0.71f, .65f, 1, .26f, .01f, 0}};
+
+    private final Context ctx;
+    // ---- lo que dice el carro (lo escribe la pantalla, lo lee el hilo que dibuja) ----
+    private final float[] metaPuerta = new float[5], abre = new float[5], quiere = new float[LUCES], brillo = new float[LUCES];
+    private volatile boolean giroI, giroD, apagado;
+    private volatile float kmh, metaGuia;
+    private float guia, giroRueda, pista, movil = 0.16f, tenue = 1;
+    // ---- cámara ----
+    private float az = 40, el = 13, dist = 10.3f, campo = 26;
+    private float az0, el0, dist0, campo0, az1, el1, dist1, campo1, viaje = 1;
+    private String actual = "inicio", espera;
+    private boolean auto = true, tocando;
+    private int peso;
+    private long volver, soltarEn;
+    private float tx, ty, pinza;
+    // ---- dibujo ----
+    private volatile Datos datos;
+    private boolean subido;
+    private int prog, progPiso, progDestello, progFondo, vbo, ibo, texSombra, texCubo, vboPlano, vao, vaoPlano;
+    private final Map<String, Integer> uni = new HashMap<String, Integer>();
+    private int ancho = 1, alto = 1;
+    private long antes;
+    private final float[] P = new float[16], V = new float[16], PV = new float[16], M = new float[16], MVP = new float[16], T1 = new float[16], T2 = new float[16], ojo = new float[3];
+    private final float[] emis = new float[64 * 3];
+    // ---- medición, para el registro ----
+    volatile int fps; volatile long msCarga = -1, msPrimero = -1; volatile String gpu = "", error = "";
+    private int cuadros; private long cuadrosT;
+    private final long nacio = SystemClock.elapsedRealtime();
+
+    private static final class Datos { int verts, mats, niveles, sw, sh; int[] listas; float[] m; ByteBuffer sombra, cubo, v, i; }
+
+    Carro3D(Context c) {
+        super(c);
+        ctx = c.getApplicationContext();
+        setEGLContextClientVersion(3);
+        setEGLConfigChooser(new Suave());
+        setPreserveEGLContextOnPause(true);
+        setRenderer(this);
+        setRenderMode(RENDERMODE_WHEN_DIRTY);
+        new Thread("carro3d") { public void run() { cargar(); } }.start();   // el fondo y los datos ya se ven mientras tanto
+    }
+
+    /** Bordes suaves (4 muestras) si la GPU puede. */
+    private static final class Suave implements EGLConfigChooser {
+        public EGLConfig chooseConfig(EGL10 egl, EGLDisplay d) {
+            for (int s : new int[]{4, 0}) {
+                int[] n = new int[1];
+                EGLConfig[] c = new EGLConfig[1];
+                int[] a = {EGL10.EGL_RED_SIZE, 8, EGL10.EGL_GREEN_SIZE, 8, EGL10.EGL_BLUE_SIZE, 8, EGL10.EGL_DEPTH_SIZE, 24, EGL10.EGL_RENDERABLE_TYPE, 0x40 /* ES3 */,
+                        EGL10.EGL_SAMPLE_BUFFERS, s > 0 ? 1 : 0, EGL10.EGL_SAMPLES, s, EGL10.EGL_NONE};
+                if (egl.eglChooseConfig(d, a, c, 1, n) && n[0] > 0) return c[0];
+            }
+            throw new IllegalArgumentException("sin configuración OpenGL ES 3");
+        }
+    }
+
+    private void cargar() {
+        try {
+            InputStream in = ctx.getAssets().open("carro.bin");
+            ByteBuffer cab = leer(in, 7 * 4 + 14 * 4);
+            if (cab.getInt() != 0x4f524232) throw new IllegalStateException("carro.bin no corresponde");
+            Datos d = new Datos();
+            d.verts = cab.getInt(); int idx = cab.getInt(); d.mats = cab.getInt(); d.niveles = cab.getInt(); d.sw = cab.getInt(); d.sh = cab.getInt();
+            d.listas = new int[14];
+            for (int i = 0; i < 14; i++) d.listas[i] = cab.getInt();
+            d.m = new float[d.mats * 12];
+            leer(in, d.m.length * 4).asFloatBuffer().get(d.m);
+            d.sombra = leer(in, d.sw * d.sh * 2);
+            int n = 0;
+            for (int l = 0; l < d.niveles; l++) n += 6 * (128 >> l) * (128 >> l) * 4;
+            d.cubo = leer(in, n);
+            d.v = leer(in, d.verts * 16);
+            d.i = leer(in, idx * 4);
+            in.close();
+            datos = d;
+            msCarga = SystemClock.elapsedRealtime() - nacio;
+            requestRender();
+        } catch (Exception e) { error = "No se pudo leer el carro: " + e; Log.e("Carro3D", error); }
+    }
+
+    private static ByteBuffer leer(InputStream in, int n) throws java.io.IOException {
+        ByteBuffer b = ByteBuffer.allocateDirect(n).order(ByteOrder.nativeOrder());
+        byte[] t = new byte[65536];
+        while (b.hasRemaining()) { int k = in.read(t, 0, Math.min(t.length, b.remaining())); if (k < 0) throw new java.io.EOFException(); b.put(t, 0, k); }
+        b.flip();
+        return b;
+    }
+
+    // ======================= señales =======================
+    private static boolean si(Map<String, Object> v, String k) { return Boolean.TRUE.equals(v.get(k)); }
+
+    /** `v`: señales de Obd; `vivo`: si están llegando; `vel`: km/h que se muestran (OBD o GPS). */
+    void actualizar(Map<String, Object> v, boolean vivo, float vel, boolean reposo) {
+        if (!vivo) v = new HashMap<String, Object>();
+        synchronized (this) {
+            boolean cambia = false;
+            for (int i = 0; i < 5; i++) { float m = si(v, PUERTAS[i]) ? 1 : 0; cambia |= m != metaPuerta[i]; metaPuerta[i] = m; }
+            boolean em = si(v, "emergencia"), baja = si(v, "luz_baja"), pos = si(v, "luz_posicion"), fr = si(v, "freno"), r = "R".equals(v.get("marcha"));
+            boolean gi = em || "Izquierda".equals(v.get("direccional")), gd = em || "Derecha".equals(v.get("direccional"));
+            float[] q = new float[LUCES];
+            q[BAJA] = baja ? 1 : 0; q[ALTA] = si(v, "luz_alta") ? 1 : 0; q[DIA] = si(v, "luz_dia") ? 1 : 0; q[POSICION] = q[COLA] = pos || baja ? 1 : 0; q[NIEBLA] = si(v, "luz_niebla") ? 1 : 0;
+            q[FRENO] = fr ? 1 : pos || baja ? 0.17f : 0; q[TERCERA] = fr ? 1 : 0; q[REVERSA] = r ? 1 : 0;
+            for (int i = 0; i < LUCES; i++) if (i != GIRO_I && i != GIRO_D && q[i] != quiere[i]) { quiere[i] = q[i]; cambia = true; }
+            float k = reposo ? 0 : r ? -vel : vel;
+            Object w = v.get("volante");
+            float g = w instanceof Number ? Math.max(-34, Math.min(34, ((Number) w).floatValue() / 14.8f)) : 0;
+            cambia |= gi != giroI || gd != giroD || (k == 0) != (kmh == 0) || Math.abs(g - metaGuia) > 0.1f || reposo != apagado;
+            giroI = gi; giroD = gd; kmh = k; metaGuia = g; apagado = reposo;
+            if (auto && !tocando && soltarEn == 0) seguir(v, vel);
+            if (cambia) requestRender();
+        }
+    }
+
+    /** Elige la cámara según lo que pasa: igual que auto3d/src/camara.ts. */
+    private void seguir(Map<String, Object> v, float vel) {
+        boolean di = si(v, "puerta_di"), dd = si(v, "puerta_dd"), ti = si(v, "puerta_ti"), td = si(v, "puerta_td"), m = si(v, "maletera");
+        String a; int p = 2;
+        if ((di || ti) && (dd || td)) a = "todas";
+        else if (di || ti) a = m ? "atrasIzq" : ti ? "puertasIzq" : "conductor";
+        else if (dd || td) a = m ? "atrasDer" : td ? "puertasDer" : "copiloto";
+        else if (m) a = "maletera";
+        else {
+            Object g = v.get("marcha");
+            boolean maneja = si(v, "freno") || vel > 2 || (g != null && !g.equals("P") && !g.equals("–"));
+            a = maneja ? "manejo" : "inicio"; p = maneja ? 1 : 0;
+        }
+        long t = SystemClock.uptimeMillis();
+        if (a.equals(actual)) { espera = null; peso = p; return; }
+        if (p > peso || (p == 2 && peso == 2)) { peso = p; ir(a); return; }   // a lo importante va enseguida; para volver, espera
+        if (!a.equals(espera)) { espera = a; volver = t + 2500; }
+        else if (t >= volver) { peso = p; ir(a); }
+    }
+
+    /** Vista fija, o "auto" para que la cámara busque sola lo que está pasando. */
+    void vista(String v) {
+        synchronized (this) {
+            auto = v.equals("auto"); soltarEn = 0; espera = null; peso = 0;
+            if (!auto) ir(v); else { peso = -1; actual = ""; }
+        }
+        requestRender();
+    }
+
+    /** Lado, altura y distancia de cada vista. */
+    private static float[] lugar(String v) {
+        switch (v) {
+            case "frente": return new float[]{0, 8, 7.2f};
+            case "costado": return new float[]{90, 6, 8.4f};
+            case "arriba": return new float[]{180, 87, 14};
+            case "conductor": return new float[]{62, 15, 8.2f};
+            case "copiloto": return new float[]{-62, 15, 8.2f};
+            case "puertasIzq": return new float[]{74, 18, 8.4f};
+            case "puertasDer": return new float[]{-74, 18, 8.4f};
+            case "atrasIzq": return new float[]{135, 15, 9.2f};
+            case "atrasDer": return new float[]{-135, 15, 9.2f};
+            case "maletera": return new float[]{150, 14, 8};
+            case "todas": return new float[]{28, 44, 9.4f};
+            case "manejo": return new float[]{157, 21, 8.2f};
+            default: return new float[]{40, 13, 7.9f};
+        }
+    }
+
+    private void ir(String v) {
+        actual = v; espera = null;
+        float[] l = lugar(v);
+        az0 = az; el0 = el; dist0 = dist; campo0 = campo;
+        az1 = az + (((l[0] - az) % 360 + 540) % 360 - 180);   // por el camino corto
+        el1 = l[1]; dist1 = v.equals("arriba") ? l[2] : l[2] * 1.3f; campo1 = v.equals("arriba") ? 32.7f : 26;
+        viaje = 0;
+        requestRender();
+    }
+
+    // ======================= dedo: girar y acercar =======================
+    /** La pantalla de datos va encima y le pasa aquí los toques que no son de un botón. */
+    boolean tocar(MotionEvent e) {
+        synchronized (this) {
+            int n = e.getPointerCount();
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN: tocando = true; viaje = 1; soltarEn = 0; tx = e.getX(); ty = e.getY(); break;
+                case MotionEvent.ACTION_POINTER_DOWN: case MotionEvent.ACTION_POINTER_UP: pinza = 0; tx = Float.NaN; break;
+                case MotionEvent.ACTION_MOVE:
+                    if (n > 1) { float d = (float) Math.hypot(e.getX(0) - e.getX(1), e.getY(0) - e.getY(1)); if (pinza > 0 && d > 0) dist = Math.max(5, Math.min(16, dist * pinza / d)); pinza = d; tx = Float.NaN; }
+                    else { if (!Float.isNaN(tx)) { az -= (e.getX() - tx) * 0.32f; el = Math.max(2, Math.min(88, el + (e.getY() - ty) * 0.25f)); } tx = e.getX(); ty = e.getY(); }
+                    requestRender();
+                    break;
+                case MotionEvent.ACTION_UP: case MotionEvent.ACTION_CANCEL: tocando = false; pinza = 0; soltarEn = SystemClock.uptimeMillis() + 12000; postDelayed(regreso, 12050); break;
+            }
+        }
+        return true;
+    }
+
+    /** A los 12 s de soltar el carro, la cámara vuelve a su sitio. */
+    private final Runnable regreso = new Runnable() { public void run() {
+        synchronized (Carro3D.this) {
+            if (tocando || soltarEn == 0 || SystemClock.uptimeMillis() < soltarEn) return;
+            soltarEn = 0;
+            if (auto) { peso = -1; actual = ""; } else ir(actual);
+        }
+    } };
+
+    // ======================= OpenGL =======================
+    private static final String LUZ = "vec3 tono(vec3 c){c*=1./.6;c=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777)*c;c=(c*(c+.0245786)-.000090537)/(c*(.983729*c+.4329510)+.238081);"
+            + "c=clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*c,0.,1.);return mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c));}\n";
+
+    private static final String VS = "#version 300 es\nprecision highp float;layout(location=0) in vec4 a;layout(location=1) in vec4 b;uniform mat4 mvp,m;uniform vec4 A[64],B[64];uniform vec3 E[64];uniform vec4 alarma;"
+            + "out vec3 n,w,e;flat out vec4 c,d;out float o;void main(){vec3 p=a.xyz*(3./32767.);w=(m*vec4(p,1.)).xyz;n=mat3(m)*b.xyz;int i=int(a.w+.5);c=A[i];d=B[i];e=E[i];"
+            + "if(d.w>.5&&d.w<1.5&&alarma.a>0.){c.rgb=mix(c.rgb,vec3(.686,.032,.025),alarma.a);c.a*=1.-alarma.a;e+=vec3(.22,.005,.002)*alarma.a;}o=b.w;gl_Position=mvp*vec4(p,1.);}";
+    private static final String FS = "#version 300 es\nprecision highp float;in vec3 n,w,e;flat in vec4 c,d;in float o;uniform vec3 ojo;uniform samplerCube cubo;uniform float amb;out vec4 f;\n" + LUZ
+            + "vec3 env(vec3 r,float l){vec3 s=textureLod(cubo,r,l).rgb;return s*s*8.;}\n"
+            + "vec3 sol(vec3 N,vec3 V,vec3 L,vec3 F,float a2){vec3 H=normalize(L+V);float h=max(dot(N,H),0.),l=max(dot(N,L),0.),v=max(dot(N,V),.05),k=h*h*(a2-1.)+1.;return F*(a2/(3.1416*k*k)*l*.25/max(mix(l*v,1.,.35),.05));}\n"
+            + "void main(){vec3 N=normalize(n),V=normalize(ojo-w),al=c.rgb;float met=c.a,rug=max(d.x,.05),ao=clamp(o,0.,1.),bar=d.y;"
+            + "if(!gl_FrontFacing){N=-N;if(d.w<1.5&&d.z>.99){al=vec3(.0075,.0091,.0103);met=0.;rug=.95;bar=0.;ao*=.6;}}"
+            + "float nv=clamp(dot(N,V),.001,1.);vec3 R=reflect(-V,N),L1=vec3(.28,.874,.396),L2=vec3(-.811,.351,-.473);float s1=smoothstep(.12,.55,ao),so=clamp(ao*1.3+.02,0.,1.);"
+            + "vec3 F0=mix(vec3(.04),al,met);vec4 r=rug*vec4(-1.,-.0275,-.572,.022)+vec4(1.,.0425,1.04,-.04);float q=min(r.x*r.x,exp2(-9.28*nv))*r.x+r.y;vec2 ab=vec2(-1.04,1.04)*q+r.zw;"
+            + "float a2=rug*rug*rug*rug;vec3 dif=al*(1.-met)*(env(N,6.)*ao*amb+(1.9*max(dot(N,L1),0.)*s1+1.35*max(dot(N,L2),0.)*mix(.3,1.,s1))/3.1416);"
+            + "vec3 esp=env(R,min(rug*5.,5.))*(F0*ab.x+ab.y)*so*amb+sol(N,V,L1,F0,a2)*1.9*s1;vec3 x=dif+esp;"
+            + "if(bar>.5){float k=.04+.96*pow(1.-nv,5.);x=x*(1.-k)+env(R,.3)*k*so*amb+sol(N,V,L1,vec3(.04),.0001)*.4*s1;}"
+            + "x+=e;float al2=d.z;if(al2<.99){float g=dot(env(R,.1),vec3(.33))*(.04+.96*pow(1.-nv,5.));al2=clamp(al2+g*.35,0.,1.);}f=vec4(tono(x),al2);}";
+    // Fondo y piso
+    private static final String VF = "#version 300 es\nprecision highp float;layout(location=0) in vec2 a;out vec2 q;void main(){q=a;gl_Position=vec4(a,.9999,1.);}";
+    private static final String GRIS = "vec3 fondo(vec2 q){float r=length((q-vec2(0.,.08))/vec2(1.42,1.5));return mix(mix(vec3(.149,.192,.227),vec3(.078,.106,.129),smoothstep(0.,.42,r)),vec3(.043,.063,.078),smoothstep(.42,.78,r));}\n";
+    private static final String FF = "#version 300 es\nprecision highp float;in vec2 q;out vec4 f;\n" + GRIS + "void main(){f=vec4(fondo(q)+(fract(sin(dot(gl_FragCoord.xy,vec2(12.99,78.23)))*43758.5)-.5)/255.,1.);}";
+    private static final String VP = "#version 300 es\nprecision highp float;layout(location=0) in vec2 a;uniform mat4 mvp;out vec2 p;void main(){p=a*vec2(20.,14.);gl_Position=mvp*vec4(p.x,0.,p.y,1.);}";
+    private static final String FP = "#version 300 es\nprecision highp float;in vec2 p;uniform vec2 pant;uniform float pista,linea,amb;uniform float l[11];uniform sampler2D som;out vec4 f;\n" + GRIS
+            + "float raya(float z,float c){float d=abs(z-c),k=max(fwidth(z),.001);return 1.-smoothstep(.07-k*.5,.07+k*.5,d);}\n"
+            + "float charco(vec2 c,vec2 t){vec2 d=(p-c)/t;return exp(-dot(d,d));}\n"
+            + "void main(){vec3 x=fondo(gl_FragCoord.xy/pant*2.-1.);float r=length(p),b=1.-smoothstep(2.,8.5,r);x=mix(x,vec3(.178,.212,.238),b*.75*amb);"
+            + "vec2 t=p/vec2(8.,5.)+.5;vec2 s=all(lessThan(abs(t-.5),vec2(.5)))?texture(som,t).rg:vec2(1.);x*=mix(1.,s.r,.92)*mix(1.,s.g,.42);"
+            + "float u=fract((p.x+pista)/6.),k=max(fwidth(p.x)/6.,.002),tr=smoothstep(0.,k,u)*(1.-smoothstep(.47-k,.47,u));if(k>.4)tr=.47;"
+            + "float m=max(max(raya(p.y,-3.2),raya(p.y,3.2)),max(raya(p.y,-1.9),raya(p.y,1.9))*tr)*(1.-smoothstep(6.,16.,abs(p.x)));x=mix(x,vec3(.62,.66,.69),m*linea*mix(.35,1.,s.r));"
+            + "float ad=smoothstep(1.6,3.6,p.x);float h=l[0]*(charco(vec2(4.3,.75),vec2(1.7,.8))+charco(vec2(4.3,-.75),vec2(1.7,.8)))*.34+l[1]*(charco(vec2(6.6,.7),vec2(3.,1.))+charco(vec2(6.6,-.7),vec2(3.,1.)))*.4+l[4]*charco(vec2(3.1,0.),vec2(.8,1.3))*.18;"
+            + "x+=h*ad*vec3(.82,.9,1.)*(1.+m*.5);x+=vec3(1.,.07,.04)*(l[8]*charco(vec2(-2.95,0.),vec2(.75,1.))*.42);x+=l[9]*charco(vec2(-3.,0.),vec2(.8,.9))*.26;"
+            + "x+=vec3(1.,.5,.06)*.3*(l[6]*(charco(vec2(2.4,1.35),vec2(.6))+charco(vec2(-2.5,1.35),vec2(.6)))+l[5]*(charco(vec2(2.4,-1.35),vec2(.6))+charco(vec2(-2.5,-1.35),vec2(.6))));"
+            + "f=vec4(x,1.-smoothstep(9.,13.5,r));}";
+    private static final String VD = "#version 300 es\nprecision highp float;layout(location=0) in vec2 a;uniform mat4 pv;uniform vec3 c;uniform vec2 t;out vec2 q;void main(){q=a;vec4 p=pv*vec4(c,1.);p.xy+=a*t;gl_Position=p;}";
+    private static final String FD = "#version 300 es\nprecision mediump float;in vec2 q;uniform vec4 col;out vec4 f;void main(){float r=length(q);float a=r<.14?mix(1.,.55,r/.14):r<.4?mix(.55,.12,(r-.14)/.26):mix(.12,0.,clamp((r-.4)/.6,0.,1.));f=vec4(col.rgb*a*col.a,1.);}";
+
+    @Override public void onSurfaceCreated(GL10 g, EGLConfig c) {
+        try {
+            uni.clear(); subido = false;
+            gpu = GLES30.glGetString(GLES30.GL_RENDERER) + " · " + GLES30.glGetString(GLES30.GL_VERSION);
+            prog = programa(VS, FS); progFondo = programa(VF, FF); progPiso = programa(VP, FP); progDestello = programa(VD, FD);
+            int[] n = new int[1];
+            GLES30.glGenVertexArrays(1, n, 0); vaoPlano = n[0];
+            GLES30.glGenBuffers(1, n, 0); vboPlano = n[0];
+            ByteBuffer q = ByteBuffer.allocateDirect(32).order(ByteOrder.nativeOrder());
+            for (float x : new float[]{-1, -1, 1, -1, -1, 1, 1, 1}) q.putFloat(x);
+            q.flip();
+            GLES30.glBindVertexArray(vaoPlano);
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vboPlano);
+            GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, 32, q, GLES30.GL_STATIC_DRAW);
+            GLES30.glEnableVertexAttribArray(0);
+            GLES30.glVertexAttribPointer(0, 2, GLES30.GL_FLOAT, false, 0, 0);
+            GLES30.glBindVertexArray(0);
+        } catch (Exception e) { error = String.valueOf(e.getMessage()); Log.e("Carro3D", error); }
+    }
+
+    @Override public void onSurfaceChanged(GL10 g, int w, int h) { ancho = w; alto = h; GLES30.glViewport(0, 0, w, h); }
+
+    private static int programa(String v, String f) {
+        int p = GLES30.glCreateProgram();
+        String[] s = {v, f};
+        for (int i = 0; i < 2; i++) {
+            int o = GLES30.glCreateShader(i == 0 ? GLES30.GL_VERTEX_SHADER : GLES30.GL_FRAGMENT_SHADER);
+            GLES30.glShaderSource(o, s[i]);
+            GLES30.glCompileShader(o);
+            int[] ok = new int[1];
+            GLES30.glGetShaderiv(o, GLES30.GL_COMPILE_STATUS, ok, 0);
+            if (ok[0] == 0) throw new IllegalStateException("sombreado: " + GLES30.glGetShaderInfoLog(o));
+            GLES30.glAttachShader(p, o);
+        }
+        GLES30.glLinkProgram(p);
+        int[] ok = new int[1];
+        GLES30.glGetProgramiv(p, GLES30.GL_LINK_STATUS, ok, 0);
+        if (ok[0] == 0) throw new IllegalStateException("programa: " + GLES30.glGetProgramInfoLog(p));
+        return p;
+    }
+
+    private int u(int p, String n) {
+        String k = p + n;
+        Integer i = uni.get(k);
+        if (i == null) { i = GLES30.glGetUniformLocation(p, n); uni.put(k, i); }
+        return i;
+    }
+
+    private void subir(Datos d) {
+        int[] n = new int[2];
+        GLES30.glGenVertexArrays(1, n, 0); vao = n[0];
+        GLES30.glBindVertexArray(vao);
+        GLES30.glGenBuffers(2, n, 0); vbo = n[0]; ibo = n[1];
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vbo);
+        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, d.v.limit(), d.v, GLES30.GL_STATIC_DRAW);
+        GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, ibo);
+        GLES30.glBufferData(GLES30.GL_ELEMENT_ARRAY_BUFFER, d.i.limit(), d.i, GLES30.GL_STATIC_DRAW);
+        GLES30.glEnableVertexAttribArray(0); GLES30.glVertexAttribPointer(0, 4, GLES30.GL_SHORT, false, 16, 0);
+        GLES30.glEnableVertexAttribArray(1); GLES30.glVertexAttribPointer(1, 4, GLES30.GL_SHORT, true, 16, 8);
+        GLES30.glBindVertexArray(0);
+        GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 1);
+        GLES30.glGenTextures(2, n, 0); texSombra = n[0]; texCubo = n[1];
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texSombra);
+        GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RG8, d.sw, d.sh, 0, GLES30.GL_RG, GLES30.GL_UNSIGNED_BYTE, d.sombra);
+        param(GLES30.GL_TEXTURE_2D, GLES30.GL_LINEAR);
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_CUBE_MAP, texCubo);
+        int p = 0;
+        for (int l = 0; l < d.niveles; l++) for (int c = 0; c < 6; c++) {
+            int t = 128 >> l;
+            d.cubo.position(p); p += t * t * 4;
+            GLES30.glTexImage2D(GLES30.GL_TEXTURE_CUBE_MAP_POSITIVE_X + c, l, GLES30.GL_RGBA8, t, t, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, d.cubo);
+        }
+        param(GLES30.GL_TEXTURE_CUBE_MAP, GLES30.GL_LINEAR_MIPMAP_LINEAR);
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_CUBE_MAP, GLES30.GL_TEXTURE_MAX_LEVEL, d.niveles - 1);
+        float[] a = new float[256], b = new float[256];
+        for (int i = 0; i < d.mats; i++) { System.arraycopy(d.m, i * 12, a, i * 4, 4); System.arraycopy(d.m, i * 12 + 4, b, i * 4, 4); }
+        GLES30.glUseProgram(prog);
+        GLES30.glUniform4fv(u(prog, "A"), 64, a, 0);
+        GLES30.glUniform4fv(u(prog, "B"), 64, b, 0);
+        GLES30.glUniform1i(u(prog, "cubo"), 1);
+        subido = true;
+    }
+
+    private static void param(int t, int min) {
+        GLES30.glTexParameteri(t, GLES30.GL_TEXTURE_MIN_FILTER, min);
+        GLES30.glTexParameteri(t, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR);
+        GLES30.glTexParameteri(t, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE);
+        GLES30.glTexParameteri(t, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE);
+    }
+
+    private static float hacia(float de, float a, float dt, float v) { float d = a - de; return Math.abs(d) < 0.003f ? a : de + d * (1 - (float) Math.exp(-dt * v)); }
+
+    @Override public void onDrawFrame(GL10 g) {
+        long t = SystemClock.uptimeMillis();
+        if (prog == 0 || progDestello == 0) { GLES30.glClearColor(.05f, .07f, .09f, 1); GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT); return; }
+        boolean sigue, corre;
+        synchronized (this) { sigue = mover(antes == 0 || t - antes > 200 ? 0.016f : (t - antes) / 1000f, t); corre = viaje < 1 || tocando; }
+        antes = t;
+        Datos d = datos;
+        if (d != null && !subido) subir(d);
+
+        GLES30.glClearColor(.05f, .07f, .09f, 1);
+        GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT | GLES30.GL_DEPTH_BUFFER_BIT);
+        camara();
+        GLES30.glDisable(GLES30.GL_CULL_FACE);
+        GLES30.glDisable(GLES30.GL_BLEND);
+        GLES30.glDisable(GLES30.GL_DEPTH_TEST);
+        GLES30.glBindVertexArray(vaoPlano);
+        GLES30.glUseProgram(progFondo);
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4);
+        if (subido) {
+            piso();
+            GLES30.glEnable(GLES30.GL_DEPTH_TEST);
+            carro(d);
+            destellos();
+            if (msPrimero < 0) { msPrimero = SystemClock.elapsedRealtime() - nacio; Log.i("Carro3D", "primer cuadro con el carro a los " + msPrimero + " ms (lectura " + msCarga + " ms) · " + gpu); }
+        }
+        GLES30.glBindVertexArray(0);
+        if (error.isEmpty()) { int e = GLES30.glGetError(); if (e != 0) { error = "OpenGL " + e; Log.e("Carro3D", error); } }
+
+        cuadros++;
+        if (t - cuadrosT > 1000) { fps = cuadrosT == 0 || t - cuadrosT > 2000 ? 0 : (int) (cuadros * 1000L / (t - cuadrosT)); cuadros = 0; cuadrosT = t; }
+        if (sigue && !tapado) {
+            // manejando bastan unos 30 cuadros por segundo; al girar el carro o cambiar de vista, todos los que dé
+            if (!corre) { long queda = 30 - (SystemClock.uptimeMillis() - t); if (queda > 0) SystemClock.sleep(queda); }
+            requestRender();
+        }
+    }
+
+    /** Avanza todo lo que se mueve. Devuelve si hay que seguir dibujando. */
+    private boolean mover(float dt, long t) {
+        boolean s = false;
+        for (int i = 0; i < 5; i++) if (abre[i] != metaPuerta[i]) { abre[i] = hacia(abre[i], metaPuerta[i], dt, 8); s = true; }
+        boolean prende = t % 720 < 380;
+        quiere[GIRO_I] = giroI && prende ? 1 : 0; quiere[GIRO_D] = giroD && prende ? 1 : 0;
+        s |= giroI || giroD;
+        for (int i = 0; i < LUCES; i++) if (brillo[i] != quiere[i]) { brillo[i] = hacia(brillo[i], quiere[i], dt, 22); s = true; }
+        if (guia != metaGuia) { guia = hacia(guia, metaGuia, dt, 10); s = true; }
+        float ml = kmh != 0 ? 0.6f : 0.2f, mt = apagado ? 0.45f : 1 - 0.12f * Math.max(brillo[BAJA], brillo[ALTA]);
+        if (movil != ml) { movil = hacia(movil, ml, dt, 3); s = true; }
+        if (tenue != mt) { tenue = hacia(tenue, mt, dt, 5); s = true; }
+        if (kmh != 0) { float a = kmh / 3.6f * dt; pista = (pista + a) % 6; giroRueda = (giroRueda - (float) Math.toDegrees(a / 0.358f)) % 360; s = true; }
+        if (viaje < 1) {
+            viaje = Math.min(1, viaje + dt / 0.9f);
+            float k = 1 - (float) Math.pow(1 - viaje, 3);
+            az = az0 + (az1 - az0) * k; el = el0 + (el1 - el0) * k; dist = dist0 + (dist1 - dist0) * k; campo = campo0 + (campo1 - campo0) * k;
+            s = true;
+        }
+        return s;
+    }
+
+    private void camara() {
+        double a = Math.toRadians(az), e = Math.toRadians(el);
+        ojo[0] = (float) (Math.cos(a) * Math.cos(e) * dist) - 0.02f; ojo[1] = Math.max(0.12f, (float) (Math.sin(e) * dist) + 0.72f); ojo[2] = (float) (-Math.sin(a) * Math.cos(e) * dist);
+        float n = 1, al = (float) Math.tan(Math.toRadians(campo / 2)) * n, an = al * ancho / alto, cx = an * 2 * 0.055f, cy = -al * 2 * 0.005f;   // el carro va un poco a la izquierda: a la derecha están los datos
+        Matrix.frustumM(P, 0, -an + cx, an + cx, -al - cy, al - cy, n, 60);
+        Matrix.setLookAtM(V, 0, ojo[0], ojo[1], ojo[2], -0.02f, 0.72f, 0, 0, 1, 0);
+        Matrix.multiplyMM(PV, 0, P, 0, V, 0);
+    }
+
+    private void piso() {
+        GLES30.glUseProgram(progPiso);
+        GLES30.glEnable(GLES30.GL_BLEND);
+        GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA);
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0);
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texSombra);
+        GLES30.glUniformMatrix4fv(u(progPiso, "mvp"), 1, false, PV, 0);
+        GLES30.glUniform2f(u(progPiso, "pant"), ancho, alto);
+        GLES30.glUniform1f(u(progPiso, "pista"), pista);
+        GLES30.glUniform1f(u(progPiso, "linea"), movil);
+        GLES30.glUniform1f(u(progPiso, "amb"), tenue);
+        GLES30.glUniform1fv(u(progPiso, "l"), LUCES, brillo, 0);
+        GLES30.glUniform1i(u(progPiso, "som"), 0);
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4);
+        GLES30.glDisable(GLES30.GL_BLEND);
+    }
+
+    private void nodo(int n) {   // 0 cuerpo, 1..5 puertas
+        Matrix.setIdentityM(M, 0);
+        if (n == 0 || abre[n - 1] == 0) return;
+        float[] b = BISAGRA[n - 1];
+        Matrix.translateM(M, 0, b[0], b[1], b[2]);
+        Matrix.rotateM(M, 0, b[4] * abre[n - 1], 0, b[3] == 0 ? 1 : 0, b[3] == 0 ? 0 : 1);
+        Matrix.translateM(M, 0, -b[0], -b[1], -b[2]);
+    }
+
+    private void carro(Datos d) {
+        GLES30.glUseProgram(prog);
+        GLES30.glBindVertexArray(vao);
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE1);
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_CUBE_MAP, texCubo);
+        for (int i = 0; i < d.mats; i++) {
+            int l = (int) d.m[i * 12 + 11];
+            float k = l < 0 ? 1 : brillo[l];
+            for (int j = 0; j < 3; j++) emis[i * 3 + j] = d.m[i * 12 + 8 + j] * k;
+        }
+        GLES30.glUniform3fv(u(prog, "E"), 64, emis, 0);
+        GLES30.glUniform3fv(u(prog, "ojo"), 1, ojo, 0);
+        GLES30.glUniform1f(u(prog, "amb"), tenue);
+        for (int capa = 0; capa < 2; capa++) {   // primero lo opaco, después los vidrios
+            if (capa == 1) { GLES30.glEnable(GLES30.GL_BLEND); GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA); GLES30.glDepthMask(false); }
+            int desde = 0;
+            for (int n = 0; n < 7; n++) {
+                int cuantos = d.listas[n * 2 + capa], ini = desde + (capa == 1 ? d.listas[n * 2] : 0);
+                desde += d.listas[n * 2] + d.listas[n * 2 + 1];
+                if (cuantos == 0) continue;
+                GLES30.glUniform4f(u(prog, "alarma"), 0, 0, 0, n >= 1 && n <= 5 ? abre[n - 1] : 0);
+                if (n < 6) { nodo(n); dibujar(ini, cuantos); }
+                else for (int r = 0; r < 4; r++) {
+                    boolean del = r < 2, izq = r % 2 == 1;
+                    Matrix.setIdentityM(M, 0);
+                    Matrix.translateM(M, 0, del ? 1.33f : -1.33f, 0.337f, izq ? -0.785f : 0.785f);
+                    if (del) Matrix.rotateM(M, 0, guia, 0, 1, 0);
+                    Matrix.rotateM(M, 0, giroRueda, 0, 0, 1);
+                    if (izq) Matrix.rotateM(M, 0, 180, 0, 1, 0);
+                    dibujar(ini, cuantos);
+                }
+            }
+        }
+        GLES30.glDepthMask(true);
+        GLES30.glDisable(GLES30.GL_BLEND);
+    }
+
+    private void dibujar(int ini, int n) {
+        Matrix.multiplyMM(MVP, 0, PV, 0, M, 0);
+        GLES30.glUniformMatrix4fv(u(prog, "mvp"), 1, false, MVP, 0);
+        GLES30.glUniformMatrix4fv(u(prog, "m"), 1, false, M, 0);
+        GLES30.glDrawElements(GLES30.GL_TRIANGLES, n, GLES30.GL_UNSIGNED_INT, ini * 4);
+    }
+
+    /** El resplandor de cada luz encendida: solo se ve mirándola de frente. */
+    private void destellos() {
+        GLES30.glUseProgram(progDestello);
+        GLES30.glBindVertexArray(vaoPlano);
+        GLES30.glDisable(GLES30.GL_DEPTH_TEST);
+        GLES30.glEnable(GLES30.GL_BLEND);
+        GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE);
+        GLES30.glUniformMatrix4fv(u(progDestello, "pv"), 1, false, PV, 0);
+        nodo(5);
+        float[] c = new float[4], r = new float[4];
+        for (float[] h : DESTELLOS) for (int lado = 1; lado >= -1; lado -= 2) {
+            if (lado < 0 && h[3] == 0) continue;
+            int l = (int) h[0];
+            if (l == GIRO_D && lado < 0) l = GIRO_I;
+            if (brillo[l] < 0.01f) continue;
+            c[0] = h[1]; c[1] = h[2]; c[2] = h[3] * lado; c[3] = 1;
+            if (h[8] == 1) { Matrix.multiplyMV(r, 0, M, 0, c, 0); System.arraycopy(r, 0, c, 0, 3); }
+            float mx = Math.signum(c[0]), mz = Math.abs(c[2]) > 0.3f ? Math.signum(c[2]) * 0.45f : 0, ml = (float) Math.hypot(mx, mz);
+            float hx = ojo[0] - c[0], hy = ojo[1] - c[1], hz = ojo[2] - c[2], hl = (float) Math.sqrt(hx * hx + hy * hy + hz * hz);
+            float f = Math.max((mx * hx + mz * hz) / (ml * hl), 0.62f * paso(0.8f, 0.97f, hy / hl));
+            f = paso(0.05f, 0.75f, f) * brillo[l] * (l == COLA ? 0.35f : 0.8f);
+            if (f <= 0.003f) continue;
+            GLES30.glUniform3f(u(progDestello, "c"), c[0], c[1], c[2]);
+            GLES30.glUniform2f(u(progDestello, "t"), h[4] / 2 * P[0], h[4] / 2 * P[5]);
+            GLES30.glUniform4f(u(progDestello, "col"), h[5], h[6], h[7], f);
+            GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4);
+        }
+        GLES30.glDisable(GLES30.GL_BLEND);
+    }
+
+    // ======================= pausa =======================
+    private boolean dormido = true;
+    private volatile boolean tapado;
+    void dormir() { if (!dormido) { dormido = true; onPause(); } }
+    void despertar() { if (dormido) { dormido = false; antes = 0; onResume(); requestRender(); } }
+    void setTapado(boolean si) { tapado = si; if (!si) requestRender(); }
+
+    private static float paso(float a, float b, float x) { float k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * (3 - 2 * k); }
+
+    String resumen() {
+        return "Carro 3D: " + (error.isEmpty() ? "" : "ERROR " + error + " · ") + "lectura " + msCarga + " ms · visible a los " + msPrimero + " ms · " + fps + " cuadros por segundo\n" + gpu;
+    }
+}

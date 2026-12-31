@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vista previa de Órbita</title>
+<style>
+* { box-sizing: border-box; min-width: 0; margin: 0; }
+:root { color-scheme: dark; }
+body { background: #20262b; color: #eef2f4; font: 15px/1.45 -apple-system, "Segoe UI", sans-serif; display: grid; grid-template-columns: minmax(0, 1fr) 340px; height: 100vh; }
+main { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; overflow: hidden; }
+#marco { position: relative; border-radius: 14px; overflow: hidden; background: #000; box-shadow: 0 0 0 10px #0c0f11; }
+iframe { border: 0; width: 1280px; height: 800px; transform-origin: 0 0; display: block; }
+#pie { color: #a9b4bb; margin-top: 24px; font-size: 13px; }
+aside { background: #171c20; overflow-y: auto; padding: 18px 18px 40px; }
+h1 { font-size: 20px; line-height: 1.2; }
+h2 { font-size: 15px; margin: 22px 0 8px; }
+.f { display: flex; flex-wrap: wrap; gap: 6px; }
+button, textarea { font: inherit; color: inherit; background: #2b333a; border: 0; border-radius: 8px; padding: 8px 12px; min-height: 38px; }
+button { cursor: pointer; }
+button:hover { background: #37414a; }
+button[aria-pressed=true] { background: #ff9f0a; color: #1b1000; font-weight: 600; }
+button.uno { width: 100%; background: #eef2f4; color: #12171a; font-weight: 600; }
+:focus-visible { outline: 2px solid #ff9f0a; outline-offset: 2px; }
+label.r { display: grid; grid-template-columns: 92px 1fr 74px; align-items: center; gap: 8px; padding: 4px 0; }
+label.r output { text-align: right; font-variant-numeric: tabular-nums; }
+input[type=range] { width: 100%; accent-color: #ff9f0a; }
+textarea { width: 100%; min-height: 84px; resize: vertical; margin-bottom: 6px; }
+#aviso { color: #a9b4bb; min-height: 22px; margin-top: 6px; font-size: 13px; }
+@media (max-width: 900px) { body { grid-template-columns: 1fr; height: auto; } }
+</style>
+</head>
+<body>
+<main>
+  <div id="marco"><iframe id="radio" title="Launcher"></iframe></div>
+  <p id="pie"></p>
+</main>
+<aside>
+  <h1>Vista previa de Órbita</h1>
+  <h2>Recorrido</h2>
+  <button class="uno" id="demo" aria-pressed="false">Ver recorrido completo</button>
+  <h2>Manejo</h2>
+  <div id="rangos"></div>
+  <div class="f" id="marcha" style="margin-top:6px"></div>
+  <h2>Puertas</h2><div class="f" id="puertas"></div>
+  <h2>Luces y testigos</h2><div class="f" id="luces"></div>
+  <h2>Contacto y adaptador</h2><div class="f" id="fase"></div>
+  <h2>Apariencia</h2>
+  <div class="f" id="modo"></div>
+  <div class="f" id="color" style="margin-top:6px"></div>
+  <div class="f" id="tema" style="margin-top:6px"></div>
+  <h2><label for="nota">¿Qué quieres cambiar?</label></h2>
+  <textarea id="nota" placeholder="Ejemplo: la velocidad más grande y el carro más cerca"></textarea>
+  <button class="uno" id="guardar">Guardar nota</button>
+  <p id="aviso" role="status"></p>
+</aside>
+<script>
+{
+const $ = s => document.querySelector(s), radio = $('#radio'), LLAVE = 'vista.orbita';
+const base = { fase: 'vivo', v: { velocidad: 0, rpm: 780, marcha: 'P', voltaje: 14.1, temp_motor: 88, combustible: 34, exterior: 21.5, km: 142380, puerta_di: false, puerta_dd: false, puerta_ti: false, puerta_td: false,
+  maletera: false, seguros: true, luz_posicion: false, luz_baja: false, luz_alta: false, luz_niebla: false, luz_dia: false, direccional: 'Apagada', emergencia: false, freno: false, freno_mano: true, cinturon: false, volante: 0 } };
+let e = structuredClone(base), look = { theme: 'auto3d', mode: 'dark', color: 'gris' };
+try { const g = JSON.parse(localStorage.getItem(LLAVE)); if (g) { e = g.e; look = g.look; } } catch { }
+const q = new URLSearchParams(location.search);
+if (q.has('e')) { const x = JSON.parse(q.get('e')); e = { ...base, ...x, v: { ...base.v, ...x.v } }; }
+for (const k of ['theme', 'mode', 'color']) if (q.has(k)) look[k] = q.get(k);
+
+const abrir = () => { radio.src = `/web/index.html?theme=${look.theme}&mode=${look.mode}&color=${look.color}&fx=low`; };
+const mandar = () => { const w = radio.contentWindow; if (w && w.SIM_AUTO) w.SIM_AUTO = { ...structuredClone(e), mando: true }; try { localStorage.setItem(LLAVE, JSON.stringify({ e, look })); } catch { } };
+radio.addEventListener('load', mandar);
+
+const RANGOS = [['velocidad', 'Velocidad', 0, 180, 1, 'km/h'], ['rpm', 'Motor', 0, 7000, 50, 'rpm'], ['volante', 'Volante', -450, 450, 10, '°'], ['temp_motor', 'Temp. motor', 20, 125, 1, '°C'], ['combustible', 'Combustible', 0, 60, 1, 'L'], ['voltaje', 'Batería', 11, 15, .1, 'V']];
+$('#rangos').innerHTML = RANGOS.map(([k, n, a, b, p]) => `<label class="r" for="r-${k}"><span>${n}</span><input type="range" id="r-${k}" min="${a}" max="${b}" step="${p}"><output id="o-${k}"></output></label>`).join('');
+const GRUPOS = {
+  marcha: ['P', 'R', 'N', 'D', 'S'].map(m => [m, () => e.v.marcha === m, () => { e.v.marcha = m; }]),
+  puertas: [['puerta_di', 'Conductor'], ['puerta_dd', 'Copiloto'], ['puerta_ti', 'Trasera izq.'], ['puerta_td', 'Trasera der.'], ['maletera', 'Maletera']].map(bit),
+  luces: [['luz_posicion', 'Posición'], ['luz_baja', 'Bajas'], ['luz_alta', 'Altas'], ['luz_niebla', 'Neblineros'], ['luz_dia', 'De día']].map(bit).concat(
+    [['Izquierda', '← Izquierda'], ['Derecha', 'Derecha →']].map(([d, n]) => [n, () => e.v.direccional === d, () => { e.v.direccional = e.v.direccional === d ? 'Apagada' : d; }]),
+    [['emergencia', 'Emergencia'], ['freno', 'Pisar freno'], ['freno_mano', 'Freno de mano'], ['cinturon', 'Cinturón suelto'], ['seguros', 'Seguros']].map(bit)),
+  fase: [['vivo', 'En vivo'], ['reposo', 'Auto apagado (ACC)'], ['apagado', 'Falta poner ON'], ['buscando', 'Sin adaptador']].map(([f, n]) => [n, () => e.fase === f, () => { e.fase = f; }]),
+  modo: [['dark', 'Noche'], ['light', 'Día']].map(o => ver('mode', o)),
+  color: [['grafito', 'Grafito'], ['gris', 'Gris oscuro'], ['acero', 'Acero']].map(o => ver('color', o)),
+  tema: [['auto3d', 'Auto 3D'], ['cockpit', 'Cockpit'], ['glass', 'Glass'], ['dusk', 'Dusk'], ['home', 'Inicio'], ['terminal', 'Terminal']].map(o => ver('theme', o)),
+};
+function bit([k, n]) { return [n, () => e.v[k] === true, () => { e.v[k] = !e.v[k]; }]; }
+function ver(k, [v, n]) { return [n, () => look[k] === v, () => { if (look[k] !== v) { look[k] = v; abrir(); } }]; }
+for (const [g, l] of Object.entries(GRUPOS)) l.forEach(([n, , f]) => { const b = document.createElement('button'); b.textContent = n; b.onclick = () => { if (!['modo', 'color', 'tema'].includes(g)) parar(); f(); pintar(); }; $('#' + g).append(b); });
+for (const [k] of RANGOS) $('#r-' + k).oninput = x => {
+  parar(); e.v[k] = +x.target.value;
+  if (k === 'velocidad') { e.v.rpm = e.v.velocidad ? Math.round(1100 + e.v.velocidad % 45 * 38) : 780; if (e.v.velocidad && 'PN'.includes(e.v.marcha)) { e.v.marcha = 'D'; e.v.freno_mano = false; } }
+  pintar();
+};
+function pintar() {
+  for (const [g, l] of Object.entries(GRUPOS)) [...$('#' + g).children].forEach((b, i) => b.setAttribute('aria-pressed', l[i][1]()));
+  for (const [k, , , , , u] of RANGOS) { $('#r-' + k).value = e.v[k]; $('#o-' + k).textContent = `${k === 'voltaje' ? e.v[k].toFixed(1) : Math.round(e.v[k])} ${u}`; }
+  mandar();
+}
+
+// Recorrido: subir al carro, salir en reversa, manejar, frenar, bajar y apagar
+let t0 = 0, pulso = 0;
+const PASOS = [[0, { fase: 'buscando' }], [2, { fase: 'vivo', seguros: false, cinturon: true, voltaje: 12.5, rpm: 0 }], [3, { puerta_di: true }], [6, { puerta_di: false }], [8, { rpm: 1200, voltaje: 14.1, cinturon: false }], [9, { luz_posicion: true, luz_baja: true, rpm: 780 }],
+  [11, { freno: true }], [12, { marcha: 'R', freno_mano: false }], [13, { freno: false, meta: 7, volante: -260 }], [17, { meta: 0, freno: true, volante: 0 }], [19, { marcha: 'D', direccional: 'Izquierda' }], [20, { freno: false, meta: 35, volante: 120 }], [23, { volante: 0, direccional: 'Apagada', seguros: true, meta: 60 }],
+  [28, { meta: 95 }], [33, { luz_alta: true }], [36, { luz_alta: false }], [38, { freno: true, meta: 40, direccional: 'Derecha' }], [42, { freno: false, volante: -90 }], [44, { volante: 0, direccional: 'Apagada' }], [46, { freno: true, meta: 0 }], [51, { marcha: 'P', freno_mano: true, freno: false }],
+  [53, { seguros: false, cinturon: true, puerta_di: true, maletera: true }], [57, { puerta_di: false, maletera: false, luz_baja: false, luz_posicion: false }], [59, { rpm: 0, fase: 'reposo', seguros: true }]];
+function parar() { clearInterval(pulso); pulso = 0; $('#demo').setAttribute('aria-pressed', false); $('#demo').textContent = 'Ver recorrido completo'; }
+$('#demo').onclick = () => {
+  if (pulso) return parar();
+  e = structuredClone(base); let i = 0, meta = 0, volante = 0; t0 = performance.now();
+  $('#demo').setAttribute('aria-pressed', true); $('#demo').textContent = 'Detener recorrido';
+  pulso = setInterval(() => {
+    const t = (performance.now() - t0) / 1000;
+    while (i < PASOS.length && PASOS[i][0] <= t) { const { fase, meta: m, volante: w, ...v } = PASOS[i++][1]; if (fase) e.fase = fase; if (m != null) meta = m; if (w != null) volante = w; Object.assign(e.v, v); }
+    const d = meta - e.v.velocidad; e.v.velocidad = Math.max(0, Math.round((e.v.velocidad + Math.sign(d) * Math.min(Math.abs(d), d > 0 ? 1.4 : 2.2)) * 10) / 10);
+    e.v.volante += (volante - e.v.volante) * .2;
+    if (e.v.velocidad) e.v.rpm = Math.round(1100 + e.v.velocidad % 45 * 38 + (d > 1 ? 500 : 0));
+    pintar(); if (t > 63) parar();
+  }, 100);
+};
+
+$('#guardar').onclick = async () => {
+  const texto = $('#nota').value.trim(); if (!texto) { $('#aviso').textContent = 'Escribe primero qué quieres cambiar.'; return; }
+  try { const r = await fetch('/nota', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ texto, estado: { ...look, ...e } }) }); if (!r.ok) throw 0; $('#nota').value = ''; $('#aviso').textContent = 'Nota guardada.'; }
+  catch { $('#aviso').textContent = 'No se pudo guardar. Revisa que el servidor siga abierto.'; }
+};
+const medir = () => { const m = $('main'), k = Math.min(1, (m.clientWidth - 60) / 1280, innerWidth > 900 ? (m.clientHeight - 110) / 800 : 1); $('#marco').style.width = 1280 * k + 'px'; $('#marco').style.height = 800 * k + 'px'; radio.style.transform = `scale(${k})`; $('#pie').textContent = `Pantalla de la radio, 1280 × 800, al ${Math.round(k * 100)} %. Arrastra el carro para girarlo.`; };
+addEventListener('resize', medir); medir();
+new EventSource('/cambios').onmessage = () => abrir();
+abrir(); pintar(); if (q.has('demo')) $('#demo').click();
+}
+</script>
+</body>
+</html>
