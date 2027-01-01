@@ -8,6 +8,11 @@ public final class EnfoquePrueba {
         n++; boolean ok = !dedo && e.lugar.equals(lugar) && e.corrido == corrido || dedo && lugar.equals("dedo"); if (!ok) mal++;
         System.out.printf("%s %-46s %-10s %+d  %s%n", ok ? "ok  " : "MAL ", paso, dedo ? "dedo" : e.lugar, e.corrido, e.porque);
     }
+    private static void giro(String paso, boolean si) {
+        if (e.mirar(d, dedo)) dedo = false;
+        n++; boolean ok = e.gira == si; if (!ok) mal++;
+        System.out.printf("%s %-46s %s%n", ok ? "ok  " : "MAL ", paso, e.gira ? "da vueltas" : "no da vueltas");
+    }
     public static void main(String[] a) {
         d.marcha = "P"; es("enciende en P", "frente", 0);
         d.marcha = "N"; es("de P a N: no cambia", "frente", 0);
@@ -39,6 +44,9 @@ public final class EnfoquePrueba {
         dedo = true; d.puertaDd = true; es("abre otra", "todas", 0);
         d.puertaDi = d.puertaDd = false; es("cierra todo", "frente", 0);
         d.marcha = ""; d.velocidad = 8; es("sin palanca, pero anda", "atras", 0);
+        giro("sin palanca, andando", false); d.velocidad = 0; d.marcha = "P"; giro("en P", true); d.marcha = "N"; giro("de P a N: sigue igual", true);
+        d.marcha = "P"; dedo = true; giro("lo movió con el dedo", false); d.puertaTi = true; giro("puerta abierta", false); d.puertaTi = false; giro("la cierra", true);
+        d.marcha = "D"; giro("en D", false); d.marcha = "N"; giro("de D a N", false);
         System.out.println((n - mal) + " de " + n + " bien"); if (mal > 0) System.exit(1);
     }
 }

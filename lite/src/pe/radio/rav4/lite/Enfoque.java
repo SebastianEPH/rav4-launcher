@@ -4,10 +4,10 @@ package pe.radio.rav4.lite;
  * DESDE DÓNDE SE MIRA EL CARRO DEL INICIO. Todas las reglas están aquí; {@link Carro3D} solo mueve la cámara. Sin Android: se prueba en la computadora con lite/pruebas/enfoque.sh.
  *
  * Manda la primera que se cumpla:
- *   1. PUERTA   algo abierto                         → ese lado, para ver qué es
+ *   1. PUERTA   algo abierto                         → esa puerta; si hay abiertas en los dos lados, de frente y desde arriba
  *   2. RAPIDO   30 km/h o más (hasta bajar de 25)    → de atrás, derecho y alineado con la pista
  *   3. MARCHA   la palanca no está en P              → de atrás, mirando hacia adelante; gira un poco hacia donde se dobla (timón o direccional)
- *   4. PARADO   en P, o no se sabe                   → de frente
+ *   4. PARADO   en P, o no se sabe                   → de frente. En P, a los 3 segundos empieza a dar vueltas, despacio
  *
  * NEUTRO NO CAMBIA NADA (pedido del dueño): en N se queda todo como estaba; cuenta la palanca de antes. Solo una puerta manda también en N.
  *
@@ -31,6 +31,8 @@ final class Enfoque {
     /** Nombre del lugar (ver `lugar`) y grados que se corre hacia un costado. */
     String lugar = "frente"; int corrido;
     String porque = "";
+    /** Estacionado en P y sin que lo haya movido el dedo: da vueltas despacio. Sin datos del carro no, para no gastar. */
+    boolean gira;
     /** La última palanca que no fue N. */
     private String palanca = "";
 
@@ -53,11 +55,12 @@ final class Enfoque {
             int lado = g >= (corrido != 0 ? 3 : 5) ? d.ruedas > 0 ? -1 : 1 : d.izquierda == d.derecha ? 0 : d.izquierda ? -1 : 1;   // emergencia no es doblar
             c = lado * (g >= 14 || g < 3 ? 32 : 18);
             p = "Palanca en " + (palanca.isEmpty() ? "marcha" : palanca) + (lado == 0 ? ": de atrás, mirando adelante" : lado < 0 ? ": dobla a la izquierda" : ": dobla a la derecha");
-        } else { s = PARADO; l = "frente"; p = "En P: de frente"; }
+        } else { s = PARADO; l = "frente"; p = palanca.equals("P") ? "En P: de frente y girando despacio" : "Sin palanca: de frente"; }
 
         boolean otra = s != situacion || s == PUERTA && !l.equals(lugar), mueve = otra || !movido && (!l.equals(lugar) || c != corrido);
         situacion = s; porque = movido && !otra ? "Como lo dejaste con el dedo" : p;
         if (mueve) { lugar = l; corrido = c; }
+        gira = s == PARADO && palanca.equals("P") && (otra || !movido);
         return mueve;
     }
 
@@ -76,10 +79,10 @@ final class Enfoque {
             case "atrasIzq": return new float[]{135, 15, 9.8f};
             case "atrasDer": return new float[]{-135, 15, 9.2f};
             case "maletera": return new float[]{146, 16, 9.6f};
-            case "todas": return new float[]{28, 44, 9.4f};
+            case "todas": return new float[]{0, 40, 11};
             case "arriba": return new float[]{180, 87, 14};
             case "atras": return new float[]{180, 17, 8.2f};
-            default: return new float[]{36, 12, 7.9f};   // de frente, un poco hacia el lado del conductor
+            default: return new float[]{0, 10, 7.9f};   // de frente exacto
         }
     }
 }

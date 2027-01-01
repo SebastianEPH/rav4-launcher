@@ -187,6 +187,18 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
     /** Desde dónde se mira: lo decide {@link Enfoque}. */
     private final Enfoque enfoque = new Enfoque();
     private boolean movido;   // la persona lo giró con el dedo
+    /** Vueltas en P: espera de frente, arranca suave y da una vuelta por minuto, un poco más alto (pedido del dueño: despacio). */
+    private static final float ESPERA = 3, GRADOS = 6, ALTO = 22, LEJOS = 8.6f * 1.3f;
+    private float parado, impulso;
+    private boolean vuelta(float dt) {
+        if (!enfoque.gira || movido || tocando || viaje < 1 || fuera || flotante || modo != LAUNCHER) { parado = impulso = 0; return false; }
+        parado += dt;
+        if (parado < ESPERA) return true;
+        impulso = Math.min(1, impulso + dt / 2);
+        float q = 1 - (float) Math.exp(-dt * 0.5f * impulso);
+        az = az1 = (az + GRADOS * impulso * dt) % 360; el = el1 = el + (ALTO - el) * q; dist = dist1 = dist + (LEJOS - dist) * q;
+        return true;
+    }
     String porque() { return enfoque.porque; }
     private void seguir(Map<String, Object> v, float vel) {
         Enfoque.Datos d = new Enfoque.Datos();
@@ -198,7 +210,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         if (si(v, "emergencia")) d.izquierda = d.derecha = true;
         d.puertaDi = si(v, "puerta_di"); d.puertaDd = si(v, "puerta_dd"); d.puertaTi = si(v, "puerta_ti"); d.puertaTd = si(v, "puerta_td"); d.maletera = si(v, "maletera");
         int antes = enfoque.situacion;
-        if (enfoque.mirar(d, movido)) { movido = false; ir(enfoque.lugar, enfoque.corrido); if (enfoque.situacion == antes) dura = 1.5f; }   // al doblar gira con calma
+        if (enfoque.mirar(d, movido)) { movido = false; ir(enfoque.lugar, enfoque.corrido); if (enfoque.situacion == Enfoque.PARADO) dura = 2.4f; else if (enfoque.situacion == antes && antes != Enfoque.PUERTA) dura = 1.5f; }   // al estacionar y al doblar gira con calma; a una puerta va directo
     }
 
     /** Hacia dónde va corrido el carro en la pantalla (0 = al centro, 1 = pegado a la izquierda) y hacia abajo; cuánto dura el viaje. */
@@ -355,7 +367,8 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
             if (fuera || tocando) return;
             az = 0; el = 4; dist = 7.4f; campo = 26; fondo = 0; lado = 0;
             ir(enfoque.lugar, enfoque.corrido);
-            az1 = 40 - 360; dura = 2.9f; entrando = true;
+            if (az1 > -90) az1 -= 360;   // una vuelta completa, y termina justo donde se va a quedar: de frente si está en P
+            dura = 5; entrando = true;
         }
         requestRender();
     }
@@ -750,6 +763,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
             float h0 = dist0 * tan(campo0), h1 = dist1 * tan(campo1); dist = (h0 + (h1 - h0) * k) / tan(campo);
             s = true;
         }
+        s |= vuelta(dt);
         if (modo == YENDO && viaje >= 1) modo = CAMARA;
         if (modo == CAMARA && aparece < 1 && escena != null && escena.conImagen()) { if (aparece == 0 && alVerse != null) { post(alVerse); alVerse = null; } aparece = Math.min(1, aparece + dt / 0.35f); s = true; }
         if (modo == SALIENDO) { aparece -= dt / 0.2f; if (aparece <= 0) { modo = LAUNCHER; regresar(); } s = true; }

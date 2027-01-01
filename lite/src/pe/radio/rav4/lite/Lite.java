@@ -914,7 +914,7 @@ public class Lite extends Activity {
         if (!autoOn() || isOpen() || camara != null && camara.abierta) { listo(); return; }
         entro = true;
         auto.carro().entrada();
-        int d = 1900;
+        int d = 2600;
         encima.setAlpha(1); encima.setVisibility(View.VISIBLE);
         auto.entrar(d);
         Auto.desde(arriba, 0, -dp(80), d);
