@@ -10,7 +10,7 @@ const SDK = process.env.ANDROID_SDK_ROOT ?? '/opt/homebrew/share/android-command
 const Emulador = grpc.loadPackageDefinition(loader.loadSync(join(SDK, 'emulator/lib/emulator_controller.proto'), { enums: Number })).android.emulation.control.EmulatorController;
 let actual = null;
 function conectar() {
-  const f = readdirSync(DIR).filter(x => /^pid_\d+\.ini$/.test(x)).map(x => Object.fromEntries(readFileSync(join(DIR, x), 'utf8').split('\n').map(l => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]))).find(x => x['port.serial'] === '5554');
+  const f = readdirSync(DIR).filter(x => /^pid_\d+\.ini$/.test(x)).map(x => Object.fromEntries(readFileSync(join(DIR, x), 'utf8').split('\n').map(l => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]))).find(x => x['port.serial'] === (process.env.EMU ?? '5554'));
   if (!f) throw new Error('emulador apagado');
   if (actual?.llave !== f['grpc.token']) { const m = new grpc.Metadata(); m.add('authorization', `Bearer ${f['grpc.token']}`); actual = { llave: f['grpc.token'], m, c: new Emulador(`127.0.0.1:${f['grpc.port']}`, grpc.credentials.createInsecure(), { 'grpc.max_receive_message_length': 3e7 }) }; }
   return actual;

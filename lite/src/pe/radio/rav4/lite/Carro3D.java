@@ -82,7 +82,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         setPreserveEGLContextOnPause(true);
         setRenderer(this);
         setRenderMode(RENDERMODE_WHEN_DIRTY);
-        try { nitidez = ctx.getSharedPreferences("carro3d", Context.MODE_PRIVATE).getFloat("nitidez", 1.5f); } catch (Exception e) { }   // al encender, Android aún no da los datos guardados
+        try { nitidez = ctx.getSharedPreferences("carro3d", Context.MODE_PRIVATE).getFloat("nitidez2", 2f); } catch (Exception e) { }   // al encender, Android aún no da los datos guardados
         new Thread("carro3d") { public void run() { cargar(); } }.start();   // el fondo y los datos ya se ven mientras tanto
     }
 
@@ -210,10 +210,10 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
             case "frente": return new float[]{0, 8, 7.2f};
             case "costado": return new float[]{90, 6, 8.4f};
             case "arriba": return new float[]{180, 87, 14};
-            case "conductor": return new float[]{62, 15, 8.2f};
-            case "copiloto": return new float[]{-62, 15, 8.2f};
-            case "puertasIzq": return new float[]{74, 18, 8.4f};
-            case "puertasDer": return new float[]{-74, 18, 8.4f};
+            case "conductor": return new float[]{88, 14, 7.2f};
+            case "copiloto": return new float[]{-88, 14, 7.2f};
+            case "puertasIzq": return new float[]{96, 15, 7.6f};
+            case "puertasDer": return new float[]{-96, 15, 7.6f};
             case "atrasIzq": return new float[]{135, 15, 9.8f};
             case "atrasDer": return new float[]{-135, 15, 9.2f};
             case "maletera": return new float[]{146, 16, 9.6f};
@@ -642,7 +642,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
     }
 
     // ======================= pausa =======================
-    private float nitidez = 1.5f;
+    private float nitidez = 2f;
     private int lentos;
 
     /** Empieza con la mejor nitidez y la baja un paso si, moviéndose, no llega a unos 24 cuadros por segundo. Queda recordado. */
@@ -650,8 +650,8 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         lentos = sigue && fps > 0 && fps < 24 ? lentos + 1 : 0;
         if (lentos < 3 || nitidez <= 0.8f) return;
         lentos = 0;
-        final float n = nitidez > 1.3f ? 1.25f : nitidez > 1.1f ? 1f : 0.8f;
-        post(new Runnable() { public void run() { ponerNitidez(n); ctx.getSharedPreferences("carro3d", Context.MODE_PRIVATE).edit().putFloat("nitidez", n).apply(); } });
+        final float n = nitidez > 1.6f ? 1.5f : nitidez > 1.3f ? 1.25f : nitidez > 1.1f ? 1f : 0.8f;
+        post(new Runnable() { public void run() { ponerNitidez(n); ctx.getSharedPreferences("carro3d", Context.MODE_PRIVATE).edit().putFloat("nitidez2", n).apply(); } });
     }
 
     private void ponerNitidez(float n) { nitidez = n; if (getWidth() > 0) getHolder().setFixedSize(Math.round(getWidth() * n), Math.round(getHeight() * n)); }

@@ -21,16 +21,16 @@ const luzDe = new Map<unknown, string>(Object.entries(m.luces).map(([k, v]) => [
 
 // ---------- triángulos sueltos: posición y normal en coordenadas del carro ----------
 /** `c`: sombra pintada en cada punto del modelo (los rines la traen). */
-type Tri = { p: number[]; n: number[]; c: number[]; mat: number; nodo: number };
+type Tri = { p: number[]; n: number[]; c: number[]; mat: number; nodo: number; adentro?: boolean };
 const mats: { clave: string; A: number[]; B: number[]; E: number[]; vidrio: boolean }[] = [], tris: Tri[] = [], forros: Tri[] = [], sombra: number[] = [];
 const polarizada = (x: any) => x.type === 'MeshPhysicalMaterial' && x.transparent && x.opacity > 0.3, parabrisas = (x: any, nodo: number) => nodo === 0 && x.opacity < 0.6;
-function material(x: any, nodo: number): number {
+function material(x: any, nodo: number, adentro = false): number {
   const luz = luzDe.get(x) ?? '', dos = x.side === T.DoubleSide, basico = x.type === 'MeshBasicMaterial';
-  const clave = [x.color.getHexString(), x.metalness, x.roughness, x.opacity, x.side, luz, x === m.pintura, polarizada(x) && parabrisas(x, nodo)].join();
+  const clave = [x.color.getHexString(), x.metalness, x.roughness, x.opacity, x.side, luz, x === m.pintura, polarizada(x) && parabrisas(x, nodo), adentro].join();
   let i = mats.findIndex(q => q.clave === clave); if (i >= 0) return i;
   // Lunas polarizadas: casi negras y sin transparencia, así no hay que dibujar lo de adentro. El parabrisas, menos oscuro y con algo más de reflejo
   if (polarizada(x)) return mats.push({ clave, vidrio: false, A: parabrisas(x, nodo) ? [0.016, 0.019, 0.022, 0] : [0.0035, 0.0042, 0.005, 0], B: [0.1, 0, 1, parabrisas(x, nodo) ? 4 : 3], E: [0, 0, 0, -1] }) - 1;
-  const pintura = x === m.pintura, c = pintura ? new T.Color('#383d42') : x.color, e = x.emissive ?? new T.Color(0);
+  const pintura = x === m.pintura, c = pintura ? new T.Color('#383d42') : adentro && x.metalness < 0.1 ? x.color.clone().multiplyScalar(x.roughness > 0.8 ? 3 : 5.5) : x.color, e = x.emissive ?? new T.Color(0);
   i = mats.push({ clave, vidrio: !!x.transparent, A: [c.r, c.g, c.b, pintura ? 0.35 : basico ? 0 : x.metalness],
     B: [basico ? 1 : x.roughness, x.clearcoat ? 1 : 0, x.transparent ? x.opacity : 1, pintura ? 1 : dos ? 2 : 0],
     E: luz ? [e.r * x.userData.brillo, e.g * x.userData.brillo, e.b * x.userData.brillo, LUCES.indexOf(luz)] : [e.r * (x.emissiveIntensity ?? 0), e.g * (x.emissiveIntensity ?? 0), e.b * (x.emissiveIntensity ?? 0), -1] }) - 1;
@@ -40,7 +40,7 @@ const v = new T.Vector3(), w = new T.Vector3();
 m.raiz.traverse((o: any) => {
   // Sin textos (necesitan imagen) ni los hilos del desempañador, que no se ven con la luna polarizada
   if (!o.isMesh || o.material.map || (o.material.type === 'MeshStandardMaterial' && o.material.transparent)) return;
-  for (let q = o; q; q = q.parent) if (q.name === 'interior') return; // adentro va vacío: con las lunas polarizadas no se ve
+  let adentro = false; for (let q = o; q; q = q.parent) adentro ||= q.name === 'interior'; // asientos, timón y tablero: con las lunas polarizadas solo se ven con algo abierto
   let g = o.parent, parte = ''; while (g && !/^(puerta_|maletera|rueda_|porta_llanta)/.test(g.name) && g !== m.raiz) { if (/^(neumatico|mordaza)$/.test(g.name)) parte = g.name; g = g.parent; }
   if (o.name === 'neumatico') parte = 'neumatico';
   const nombre: string = g?.name ?? 'raiz', rueda = nombre.startsWith('rueda_'), cual = nombre.slice(6), nodo = !rueda ? Math.max(0, NODOS.indexOf(nombre)) : parte === 'mordaza' ? (cual[0] === 'd' ? NODOS.indexOf('mordaza_' + cual) : 0) : parte === 'neumatico' ? 8 : 6;
@@ -48,9 +48,9 @@ m.raiz.traverse((o: any) => {
   const M = o.matrixWorld as T.Matrix4, N = new T.Matrix3().getNormalMatrix(M), espejo = M.determinant() < 0;
   const grupos = Array.isArray(o.material) ? geo.groups : [{ start: 0, count: total, materialIndex: 0 }];
   for (const gr of grupos) {
-    const x = Array.isArray(o.material) ? o.material[gr.materialIndex!] : o.material, atras = x.side === T.BackSide, mat = material(x, nodo);
+    const x = Array.isArray(o.material) ? o.material[gr.materialIndex!] : o.material, atras = x.side === T.BackSide, mat = material(x, nodo, adentro);
     for (let i = gr.start; i < Math.min(total, gr.start + gr.count); i += 3) {
-      const t: Tri = { p: [], n: [], c: [], mat, nodo };
+      const t: Tri = { p: [], n: [], c: [], mat, nodo, adentro };
       for (const k of espejo !== atras ? [0, 2, 1] : [0, 1, 2]) {
         const j = idx ? idx.getX(i + k) : i + k;
         v.fromBufferAttribute(pos, j).applyMatrix4(M); w.fromBufferAttribute(nor, j).applyMatrix3(N).normalize(); if (atras) w.negate();
@@ -71,28 +71,28 @@ const vistos = new Set(tris.map(centro)); let solos = 0; for (const f of forros)
 // En la radio un píxel del carro son unos 5 mm: por fuera se admite un error de 1.4 mm, en las ruedas de 0.9, y en el forro de adentro de 12
 await MeshoptSimplifier.ready;
 const antes = tris.length, lotes = new Map<string, Tri[]>();
-for (const t of tris) { const c = [0, 1, 2].map(k => (t.p[k]! + t.p[k + 3]! + t.p[k + 6]!) / 3), dentro = t.nodo === 0 && c[0]! > -1.7 && c[0]! < 0.75 && Math.abs(c[2]!) < 0.66 && c[1]! > 0.45 && c[1]! < 1.5 && !mats[t.mat]!.vidrio, k = [t.nodo, t.mat, dentro].join(); const l = lotes.get(k) ?? []; lotes.set(k, l); l.push(t); }
+for (const t of tris) { const c = [0, 1, 2].map(k => (t.p[k]! + t.p[k + 3]! + t.p[k + 6]!) / 3), dentro = t.nodo === 0 && c[0]! > -1.7 && c[0]! < 0.75 && Math.abs(c[2]!) < 0.66 && c[1]! > 0.45 && c[1]! < 1.5 && !mats[t.mat]!.vidrio, k = [t.nodo, t.mat, !!t.adentro, dentro && !t.adentro].join(); const l = lotes.get(k) ?? []; lotes.set(k, l); l.push(t); }
 tris.length = 0;
 for (const [k, l] of lotes) {
   const dentro = k.endsWith('true'), ids = new Map<string, number>(), P: number[] = [], Q: number[] = [], K: number[] = [], I: number[] = [];
   for (const t of l) for (let i = 0; i < 3; i++) { const p = t.p.slice(i * 3, i * 3 + 3), n = t.n.slice(i * 3, i * 3 + 3), c = [...p.map(x => Math.round(x * 20000)), ...n.map(x => Math.round(x * 50)), Math.round(t.c[i]! * 40)].join(); let j = ids.get(c); if (j === undefined) { j = ids.size; ids.set(c, j); P.push(...p); Q.push(...n); K.push(t.c[i]!); } I.push(j); }
-  const pos = Float32Array.from(P), escala = MeshoptSimplifier.getScale(pos, 3), fino = l[0]!.nodo >= 6, error = dentro ? 0.012 : fino ? 0.0009 : 0.0014, peso = dentro ? 0.1 : fino ? 0.8 : 0.6, AT = new Float32Array(K.length * 4); K.forEach((x, i) => { AT[i * 4] = Q[i * 3]!; AT[i * 4 + 1] = Q[i * 3 + 1]!; AT[i * 4 + 2] = Q[i * 3 + 2]!; AT[i * 4 + 3] = x; });
+  const pos = Float32Array.from(P), escala = MeshoptSimplifier.getScale(pos, 3), fino = l[0]!.nodo >= 6, error = dentro ? 0.012 : l[0]!.adentro ? 0.003 : fino ? 0.0007 : 0.001, peso = dentro ? 0.1 : fino ? 0.8 : 0.6, AT = new Float32Array(K.length * 4); K.forEach((x, i) => { AT[i * 4] = Q[i * 3]!; AT[i * 4 + 1] = Q[i * 3 + 1]!; AT[i * 4 + 2] = Q[i * 3 + 2]!; AT[i * 4 + 3] = x; });
   const [fin] = MeshoptSimplifier.simplifyWithAttributes(Uint32Array.from(I), pos, 3, AT, 4, [peso, peso, peso, 1], null, 0, error / escala, ['Prune']);
-  const { mat, nodo } = l[0]!;
-  for (let i = 0; i < fin.length; i += 3) { const t: Tri = { p: [], n: [], c: [], mat, nodo }; for (const j of fin.subarray(i, i + 3)) { t.p.push(P[j * 3]!, P[j * 3 + 1]!, P[j * 3 + 2]!); t.n.push(Q[j * 3]!, Q[j * 3 + 1]!, Q[j * 3 + 2]!); t.c.push(K[j]!); } tris.push(t); }
+  const { mat, nodo, adentro } = l[0]!;
+  for (let i = 0; i < fin.length; i += 3) { const t: Tri = { p: [], n: [], c: [], mat, nodo, adentro }; for (const j of fin.subarray(i, i + 3)) { t.p.push(P[j * 3]!, P[j * 3 + 1]!, P[j * 3 + 2]!); t.n.push(Q[j * 3]!, Q[j * 3 + 1]!, Q[j * 3 + 2]!); t.c.push(K[j]!); } tris.push(t); }
 }
 console.log(`Simplificado: ${antes} → ${tris.length} triángulos`);
 
 // ---------- vértices compartidos ----------
 const ejes = ['dd', 'di', 'td', 'ti'].map(n => m.ruedas.find(r => r.parent!.name === 'rueda_' + n)!.getWorldPosition(new T.Vector3())), eje = ejes[0]!;
-const verts: number[][] = [], donde = new Map<string, number>(), caras: { ids: number[]; nodo: number; capa: number; ve: Uint32Array }[] = [];
+const verts: number[][] = [], donde = new Map<string, number>(), caras: { ids: number[]; nodo: number; capa: number; ve: Uint32Array; adentro: boolean }[] = [];
 for (const t of tris) {
   const ids = [0, 1, 2].map(k => {
     const P = t.p.slice(k * 3, k * 3 + 3), n = t.n.slice(k * 3, k * 3 + 3), q = P.map(x => Math.round(x * ESCALA)), r = n.map(x => Math.round(x * 2000)), c = [...q, ...r, t.mat, t.nodo, Math.round(t.c[k]! * 100)].join();
-    let i = donde.get(c); if (i === undefined) { i = verts.push([...P, ...n, t.mat, t.nodo, t.c[k]!]) - 1; donde.set(c, i); } return i;
+    let i = donde.get(c); if (i === undefined) { i = verts.push([...P, ...n, t.mat, t.nodo, t.c[k]!, t.adentro ? 1 : 0]) - 1; donde.set(c, i); } return i;
   });
   if (ids[0] === ids[1] || ids[1] === ids[2] || ids[0] === ids[2]) continue;
-  caras.push({ ids, nodo: t.nodo, capa: mats[t.mat]!.vidrio ? 1 : 0, ve: new Uint32Array(3) });
+  caras.push({ ids, nodo: t.nodo, capa: mats[t.mat]!.vidrio ? 1 : 0, ve: new Uint32Array(3), adentro: !!t.adentro });
 }
 
 // ---------- sombra propia: cuánto cielo ve cada punto, mirando el carro desde 96 direcciones ----------
@@ -139,7 +139,7 @@ const bits = (x: number) => { let n = 0; for (; x; x &= x - 1) n++; return n; },
 // Primero se juntan los triángulos que se ven desde los mismos ángulos; los grupos chicos pasan al que menos trabajo de más les agregue
 const iguales = new Map<string, Grupo>();
 for (const c of caras) {
-  if (DE_RUEDA(c.nodo)) c.ve.fill(0xffffffff); else for (const i of c.ids) for (let k = 0; k < 3; k++) c.ve[k]! |= puntoVe[i * 3 + k]!;
+  if (DE_RUEDA(c.nodo)) c.ve.fill(0xffffffff); else if (!c.adentro) for (const i of c.ids) for (let k = 0; k < 3; k++) c.ve[k]! |= puntoVe[i * 3 + k]!;
   const clave = [c.nodo, c.capa, ...c.ve].join('/'), g = iguales.get(clave) ?? { nodo: c.nodo, capa: c.capa, ve: [...c.ve], idx: [] }; iguales.set(clave, g); g.idx.push(...c.ids);
 }
 const porPeso = [...iguales.values()].sort((a, b) => b.idx.length - a.idx.length), grupos: Grupo[] = [];
@@ -183,6 +183,8 @@ for (let l = 0; l < NIVELES; l++) for (let c = 0; c < 6; c++) {
 
 // ---------- archivo ----------
 const vb = Buffer.alloc(verts.length * 16);
+// Luz de cabina: con una puerta abierta se enciende la del techo en el centro, así los asientos no quedan negros sobre negro
+verts.forEach((q, i) => { if (!q[9]) return; const d = [-0.35 - q[0]!, 1.42 - q[1]!, -q[2]!], l = Math.hypot(...d) || 1, f = Math.max(0, (q[3]! * d[0]! + q[4]! * d[1]! + q[5]! * d[2]!) / l); peso[i] = 1; suma[i] = Math.min(1, 0.22 + 0.78 * f * Math.min(1, 0.75 / l)) * (0.55 + 0.45 * Math.min(1, Math.max(0, (q[1]! - 0.35) / 0.5))); });
 verts.forEach((q, i) => { const r = q[7] === 6 || q[7] === 8 ? eje.toArray() : [0, 0, 0]; for (let k = 0; k < 3; k++) { vb.writeInt16LE(Math.round((q[k]! - r[k]!) * ESCALA), i * 16 + k * 2); vb.writeInt16LE(Math.round(q[3 + k]! * 32767), i * 16 + 8 + k * 2); } vb.writeInt16LE(q[6]! + 64 * Math.round(Math.min(1.99, q[8]!) * 255), i * 16 + 6); vb.writeInt16LE(Math.round(32767 * (peso[i] ? suma[i]! / peso[i]! : 1)), i * 16 + 14); });
 const orden = lista.flatMap(g => g.idx), ib = Buffer.alloc(orden.length * 4); orden.forEach((x, i) => ib.writeUInt32LE(x, i * 4));
 const cab: number[] = [0x4f524234, verts.length, orden.length, mats.length, NIVELES, SW, SH, lista.length]; for (const r of ruedaVe) cab.push(...[...r].map(q => q | 0)); for (const g of lista) cab.push(g.nodo, g.capa, g.idx.length, ...g.ve.map(q => q | 0));

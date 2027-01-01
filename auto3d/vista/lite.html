@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Órbita Lite · productiva</title>
+<style>
+* { box-sizing: border-box; margin: 0; }
+body { background: #20262b; color: #eef2f4; font: 15px/1.45 -apple-system, "Segoe UI", sans-serif; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; }
+canvas { width: min(1280px, 100%, calc((100vh - 110px) * 1.6)); aspect-ratio: 1.6; border-radius: 14px; box-shadow: 0 0 0 10px #0c0f11; background: #0c0f11; touch-action: none; cursor: pointer; user-select: none; }
+p { color: #a9b4bb; margin-top: 22px; text-align: center; max-width: 75ch; }
+
+.todo { display: flex; gap: 26px; align-items: flex-start; justify-content: center; width: 100%; }
+.pantalla { flex: 1; min-width: 0; max-width: 1280px; }
+.todo canvas { width: 100%; }
+aside { width: 300px; flex: none; }
+h2 { font-size: 13px; font-weight: 600; color: #a9b4bb; margin: 16px 0 7px; } aside h2:first-child { margin-top: 0; }
+.f { display: flex; flex-wrap: wrap; gap: 7px; }
+button { font: inherit; font-size: 14px; color: #eef2f4; background: #323b42; border: 1px solid #46525a; border-radius: 9px; padding: 8px 12px; cursor: pointer; }
+button:hover { background: #3d484f; } button:focus-visible, input:focus-visible { outline: 2px solid #7fd6ea; outline-offset: 2px; }
+button[aria-pressed=true] { background: #f2b23a; border-color: #f2b23a; color: #1c1f21; }
+label { display: grid; grid-template-columns: 74px 1fr 74px; gap: 8px; align-items: center; font-size: 14px; margin-bottom: 7px; } output { text-align: right; font-variant-numeric: tabular-nums; } input { width: 100%; accent-color: #f2b23a; }
+@media (max-width: 1000px) { .todo { flex-direction: column; align-items: stretch; } aside { width: auto; } body { justify-content: flex-start; } }
+</style>
+</head>
+<body>
+<div class="todo">
+<div class="pantalla"><canvas id="p" width="1280" height="800" aria-label="Pantalla de Órbita Lite"></canvas><p id="t" role="status">Conectando con el emulador</p></div>
+<aside aria-label="Carro simulado">
+  <h2>Dónde estoy</h2><div class="f" id="donde"><button data-otra="0">En Órbita</button><button data-otra="1">En otra app</button></div>
+  <h2>Puertas</h2><div class="f" id="puertas"></div>
+  <h2>Abrir en 5 segundos</h2><div class="f" id="luego"></div>
+  <h2>Palanca</h2><div class="f" id="palanca"></div>
+  <h2>Manejo</h2>
+  <label>Velocidad<input type="range" id="velocidad" min="0" max="140"><output></output></label>
+  <label>Motor<input type="range" id="rpm" min="0" max="6000" step="50"><output></output></label>
+  <label>Volante<input type="range" id="volante" min="-450" max="450" step="10"><output></output></label>
+  <h2>Luces</h2><div class="f" id="luces"></div>
+  <h2>Otros</h2><div class="f" id="otros"></div>
+  <h2>Todo junto</h2><div class="f"><button id="recorrido">Recorrido automático</button><button id="cero">Volver a cero</button></div>
+</aside></div>
+<script>
+{
+const p = document.querySelector('#p'), t = document.querySelector('#t'), x = p.getContext('2d'), OK = 'Órbita Lite productiva, en vivo. Puedes tocar la pantalla y arrastrar el carro.', dormir = ms => new Promise(r => setTimeout(r, ms));
+window.cuadros = 0;
+const L = 1280 * 800 * 4, foto = new ImageData(1280, 800);
+async function video() {
+  const r = await fetch('/video'); if (!r.ok) throw 0;
+  const l = r.body.getReader(); let n = 0;
+  for (;;) {
+    const { done, value } = await l.read(); if (done) return;
+    for (let i = 0; i < value.length;) { const k = Math.min(L - n, value.length - i); foto.data.set(value.subarray(i, i + k), n); n += k; i += k; if (n === L) { n = 0; x.putImageData(foto, 0, 0); window.cuadros++; } }
+  }
+}
+(async () => { for (;;) { try { t.textContent = OK; await video(); } catch { t.textContent = 'El emulador está apagado.'; await dormir(2000); } await dormir(300); } })();
+// El dedo va en tiempo real; si el anterior aún no llegó, solo se manda la última posición
+let abajo = false, va = false, falta = null;
+const mandar = async m => { if (va) { falta = m; return; } va = true; await fetch('/dedo', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(m) }).catch(() => {}); va = false; if (falta) { const f = falta; falta = null; mandar(f); } };
+const en = (e, b) => { const r = p.getBoundingClientRect(), q = (v, m) => Math.min(m - 1, Math.max(0, Math.round(v * m))); return [q((e.clientX - r.left) / r.width, 1280), q((e.clientY - r.top) / r.height, 800), b]; };
+p.onpointerdown = e => { abajo = true; p.setPointerCapture(e.pointerId); mandar(en(e, 1)); };
+p.onpointermove = e => { if (abajo) mandar(en(e, 1)); };
+p.onpointerup = p.onpointercancel = e => { if (abajo) { abajo = false; const f = en(e, 0); setTimeout(() => mandar(f), 40); } };
+}
+{ // ---------- botones de afuera: mandan al carro simulado, la app no sabe que existen ----------
+const $ = q => document.querySelector(q), poner = (ruta, x) => fetch(ruta, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(x) }).catch(() => {});
+let c = {}, cero = {}, pasos = [];
+const pinta = () => { document.querySelectorAll('[data-k]').forEach(x => x.setAttribute('aria-pressed', String(c[x.dataset.k] === (x.dataset.v ?? true))));
+  for (const [k, u] of [['velocidad', 'km/h'], ['rpm', 'rpm'], ['volante', '°']]) { const i = $('#' + k); i.value = c[k]; i.nextElementSibling.value = c[k] + ' ' + u; } };
+const cambia = x => { Object.assign(c, x); pinta(); return poner('/carro', x); };
+const boton = (donde, texto, f, k, v) => { const x = document.createElement('button'); x.textContent = texto; if (k) { x.dataset.k = k; if (v !== undefined) x.dataset.v = v; } x.onclick = f; $(donde).append(x); return x; };
+const P = [['puerta_di', 'Conductor'], ['puerta_dd', 'Copiloto'], ['puerta_ti', 'Trasera izq.'], ['puerta_td', 'Trasera der.'], ['maletera', 'Maletera']], si = k => () => cambia({ [k]: !c[k] });
+for (const [k, t] of P) { boton('#puertas', t, si(k), k); const b = boton('#luego', t, () => { let n = 5; b.disabled = true; const r = setInterval(() => { b.textContent = --n ? `${t}: ${n}` : t; if (!n) { clearInterval(r); b.disabled = false; cambia({ [k]: true }); } }, 1000); b.textContent = `${t}: 5`; }); }
+boton('#puertas', 'Todas', () => { const a = !P.every(([k]) => c[k]); cambia(Object.fromEntries(P.map(([k]) => [k, a]))); });
+for (const m of ['P', 'R', 'N', 'D']) boton('#palanca', m, () => cambia({ marcha: m }), 'marcha', m);
+for (const [k, t] of [['luz_posicion', 'Posición'], ['luz_baja', 'Bajas'], ['luz_alta', 'Altas'], ['luz_niebla', 'Neblineros'], ['emergencia', 'Emergencia']]) boton('#luces', t, si(k), k);
+for (const d of ['Izquierda', 'Derecha']) boton('#luces', 'Direccional ' + d.toLowerCase(), () => cambia({ direccional: c.direccional === d ? 'Apagada' : d }), 'direccional', d);
+for (const [k, t] of [['contacto', 'Contacto'], ['seguros', 'Seguros'], ['cinturon', 'Cinturón suelto'], ['freno_mano', 'Freno de mano'], ['freno', 'Pisar freno'], ['ac', 'Aire']]) boton('#otros', t, si(k), k);
+for (const k of ['velocidad', 'rpm', 'volante']) $('#' + k).oninput = e => cambia({ [k]: +e.target.value });
+document.querySelectorAll('#donde button').forEach(x => x.onclick = () => { poner('/app', { otra: x.dataset.otra === '1' }); document.querySelectorAll('#donde button').forEach(y => y.setAttribute('aria-pressed', String(y === x))); });
+const parar = () => { pasos.forEach(clearTimeout); pasos = []; $('#recorrido').setAttribute('aria-pressed', 'false'); };
+$('#cero').onclick = () => { parar(); cambia({ ...cero }); };
+$('#recorrido').onclick = () => { if (pasos.length) { parar(); return; } $('#recorrido').setAttribute('aria-pressed', 'true');
+  const G = [[0, { ...cero }], [1, { puerta_di: true }], [5, { puerta_di: false, puerta_dd: true }], [9, { puerta_dd: false, puerta_ti: true }], [13, { puerta_ti: false, puerta_td: true }], [17, { puerta_td: false, maletera: true }], [21, { maletera: false }], [23, { luz_baja: true, luz_posicion: true }], [25, { freno: true, freno_mano: false }], [26, { marcha: 'R', freno: false, velocidad: 6, volante: -220 }], [31, { freno: true, velocidad: 0, volante: 0 }], [33, { marcha: 'D', freno: false, direccional: 'Izquierda', velocidad: 25, rpm: 1700 }], [36, { direccional: 'Apagada', velocidad: 60, rpm: 2100 }], [42, { velocidad: 90, rpm: 2400 }], [48, { puerta_dd: true }], [53, { puerta_dd: false }], [55, { freno: true, velocidad: 0, rpm: 780 }], [58, { ...cero }]];
+  pasos = G.map(([t, x]) => setTimeout(() => cambia(x), t * 1000)); pasos.push(setTimeout(parar, 59000)); };
+fetch('/carro').then(r => r.json()).then(x => { c = x; cero = { ...x }; pinta(); });
+}
+</script>
+</body>
+</html>

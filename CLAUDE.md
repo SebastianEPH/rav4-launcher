@@ -301,6 +301,12 @@ Segunda versión pedida por el usuario: **solo el Cockpit (más el tema de prueb
   Auto 3D → Demo → «Probar el aviso de puertas» (abre a los 5 o 15 s y cierra 5 s después). Se oculta sin destruirse: así sale al instante (y destruir su contexto OpenGL tumba el emulador con `-gpu host`).
 - **Puertas al instante** (`Obd.trabajar`): nunca dejar de oír el mensaje 620; los demás se buscan con filtros que también lo dejan pasar y las preguntas van de a una. El registro anota cada minuto la mayor espera.
 
+### Ver la productiva en el navegador, con botones afuera
+http://localhost:4180/lite.html (`npm run vista`; otro puerto con `PUERTO=4181`). La pantalla es la productiva, sin demo; los botones están **fuera** de ella y mueven un carro simulado
+(`auto3d/vista/carro.mjs`, habla como el adaptador en el puerto 35000). Se instala en el emulador `lite/build/OrbitaVista.apk` (`VISTA=1 lite/build.sh`): mismo `lite/src`, solo cambia
+que se conecta a ese carro (`lite/vista`). No se entrega. Nada en la pantalla debe decir simulador ni demo.
+Con `-gpu host` el emulador se cae al salir de Órbita: arrancarlo con `-gpu swiftshader_indirect` (más lento, unos 11 cuadros por segundo; la fluidez real se mide en la radio).
+
 ### Lite en dos versiones: QA y productiva
 `lite/build.sh` genera `OrbitaLite.apk` (productiva: `lite/src` + `lite/prod`) y `OrbitaQA.apk` (`lite/src` + `lite/qa`, con el botón Demo y el probador
 del aviso de puertas). **Nada de demo en `lite/src`**: va en `lite/qa` y se engancha por `Extra`/`Version`; el build falla si se cuela. El CI solo publica la productiva.

@@ -30,6 +30,8 @@ $BT/zipalign -f 4 build/unsigned.apk build/aligned.apk
 $BT/apksigner sign --ks "$KS" --ks-pass pass:android --v1-signing-enabled true --v2-signing-enabled true --out ../$apk build/aligned.apk
 echo "APK listo: $(cd .. && pwd)/$apk"
 }
+# Solo para la vista previa del navegador: igual a la productiva, pero escucha al carro simulado (auto3d/vista/carro.mjs). No se entrega
+if [ -n "$VISTA" ]; then compilar vista lite/build/OrbitaVista.apk "Órbita Lite" "-vista"; exit 0; fi
 compilar qa OrbitaQA.apk "Órbita Lite QA" "-qa"
 compilar prod OrbitaLite.apk "Órbita Lite" ""
 # la productiva no puede llevar nada de pruebas

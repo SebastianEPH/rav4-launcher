@@ -129,7 +129,7 @@ final class Obd implements Runnable {
             final Socket s = new Socket();
             enlace = new Closer() { public void close() throws IOException { s.close(); } };
             s.connect(new InetSocketAddress("10.0.2.2", 35000), 3000);
-            in = s.getInputStream(); out = s.getOutputStream(); nombre = "Simulador";
+            in = s.getInputStream(); out = s.getOutputStream(); nombre = "V-LINK";   // como el adaptador real: la pantalla queda igual a la productiva
         } else {
             BluetoothAdapter bt = BluetoothAdapter.getDefaultAdapter();
             if (bt == null) throw falla("Android no ve ningún Bluetooth en esta radio");
