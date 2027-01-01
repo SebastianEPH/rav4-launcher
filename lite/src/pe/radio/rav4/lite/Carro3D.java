@@ -35,7 +35,7 @@ import javax.microedition.khronos.opengles.GL10;
 final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
     private static final String[] PUERTAS = {"puerta_di", "puerta_dd", "puerta_ti", "puerta_td", "maletera"};
     // luces, en el mismo orden que exportar.ts
-    private static final int BAJA = 0, ALTA = 1, DIA = 2, POSICION = 3, NIEBLA = 4, GIRO_I = 5, GIRO_D = 6, COLA = 7, FRENO = 8, REVERSA = 9, TERCERA = 10, AUX = 11, AUX_BORDE = 12, BARRA = 13, LUCES = 14;
+    private static final int BAJA = 0, ALTA = 1, DIA = 2, POSICION = 3, NIEBLA = 4, GIRO_I = 5, GIRO_D = 6, COLA = 7, FRENO = 8, REVERSA = 9, TERCERA = 10, AUX = 11, AUX_BORDE = 12, BARRA = 13, AUX_FONDO = 14, LUCES = 15;
 
     private final Context ctx;
     // ---- lo que dice el carro (lo escribe la pantalla, lo lee el hilo que dibuja) ----
@@ -166,7 +166,8 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
             float[] q = new float[LUCES];
             q[BAJA] = baja ? 1 : 0; q[ALTA] = si(v, "luz_alta") ? 1 : 0; q[DIA] = si(v, "luz_dia") ? 1 : 0; q[COLA] = pos || baja ? 1 : 0; q[POSICION] = pos || baja || si(v, "luz_dia") ? 1 : 0;   // la luz de día, si la hay, es el mismo bloque blanco
              q[NIEBLA] = si(v, "luz_niebla") ? 1 : 0;
-            q[FRENO] = fr ? 1 : pos || baja ? 0.36f : 0; q[TERCERA] = fr ? 1 : 0; q[REVERSA] = r ? 1 : 0; q[AUX] = q[AUX_BORDE] = q[BARRA] = 1;   // los faros redondos y la barra, siempre encendidos (pedido del dueño)
+            q[FRENO] = fr ? 1 : pos || baja ? 0.36f : 0; q[TERCERA] = fr ? 1 : 0; q[REVERSA] = r ? 1 : 0; q[BARRA] = 1;   // la barra, siempre encendida
+            q[AUX_BORDE] = faros == SIN_FAROS ? 0 : 1; q[AUX] = q[AUX_FONDO] = faros == FUERTES ? 1 : 0;
             for (int i = 0; i < LUCES; i++) if (i != GIRO_I && i != GIRO_D && q[i] != quiere[i]) { quiere[i] = q[i]; cambia = true; }
             float k = reposo ? 0 : r ? -vel : vel;
             Object w = v.get("volante");
@@ -178,6 +179,11 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
             if (cambia) requestRender();
         }
     }
+
+    /** Los tres faros redondos. El carro no avisa cómo van: se dibujan con el contorno, que es como los lleva el dueño. Cuando haya un aparato que lo diga (piensa poner un Arduino), basta con llamar a {@link #ponerFaros}. */
+    static final int SIN_FAROS = 0, CONTORNO = 1, FUERTES = 2;
+    private static volatile int faros = CONTORNO;
+    static void ponerFaros(int modo) { faros = modo; }   // se ve en la próxima lectura del carro
 
     /** Cierra las puertas sin mover la cámara, para que se vea cómo se cierran. */
     void cerrar() { synchronized (this) { java.util.Arrays.fill(metaPuerta, 0); } requestRender(); }
@@ -492,7 +498,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
             + "return mix(e,mix(mix(fa,fb,smoothstep(-.9,.12,q.y)),fc,smoothstep(.12,1.,q.y)),dia);}\n";
     private static final String FF = "#version 300 es\nprecision highp float;in vec2 q;uniform float apaga;out vec4 f;\n" + GRIS + "void main(){f=vec4(fondo(q)*apaga+(fract(sin(dot(gl_FragCoord.xy,vec2(12.99,78.23)))*43758.5)-.5)/255.,1.);}";
     private static final String VP = "#version 300 es\nprecision highp float;layout(location=0) in vec2 a;uniform mat4 mvp;out vec2 p;void main(){p=a*vec2(20.,14.);gl_Position=mvp*vec4(p.x,0.,p.y,1.);}";
-    private static final String FP = "#version 300 es\nprecision highp float;in vec2 p;uniform vec2 pant;uniform float pista,linea,amb,apaga,duro;uniform vec3 suelo,trazo;uniform float l[14];uniform sampler2D som;out vec4 f;\n" + GRIS
+    private static final String FP = "#version 300 es\nprecision highp float;in vec2 p;uniform vec2 pant;uniform float pista,linea,amb,apaga,duro;uniform vec3 suelo,trazo;uniform float l[15];uniform sampler2D som;out vec4 f;\n" + GRIS
             + "float raya(float z,float c){float d=abs(z-c),k=max(fwidth(z),.001);return 1.-smoothstep(.07-k*.5,.07+k*.5,d);}\n"
             + "float charco(vec2 c,vec2 t){vec2 d=(p-c)/t;return exp(-dot(d,d));}\n"
             + "void main(){vec3 x=fondo(gl_FragCoord.xy/pant*2.-1.);float r=length(p),b=1.-smoothstep(2.,8.5,r);x=mix(x,suelo,b*.75*amb);"

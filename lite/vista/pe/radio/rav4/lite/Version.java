@@ -32,6 +32,7 @@ final class Version {
         } });
         a.registerReceiver(new BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) {
             if (i.hasExtra("minuto")) { minuto = i.getIntExtra("minuto", -1); a.colorDeLaHora(); }
+            if (i.hasExtra("faros")) Carro3D.ponerFaros(i.getIntExtra("faros", Carro3D.CONTORNO));
             if (i.hasExtra("colores")) a.colores.abrir();
             if (i.hasExtra("camara")) a.camara360(i.getBooleanExtra("camara", true));
         } }, new IntentFilter("pe.radio.rav4.lite.VISTA"));

@@ -73,6 +73,7 @@ createServer(async (q, r) => {
       let c = ''; for await (const t of q) { c += t; if (c.length > 200) { r.writeHead(413).end(); return; } }
       const x = JSON.parse(c), e = [];
       if (Number.isInteger(x.minuto)) e.push('--ei', 'minuto', String(x.minuto));
+      if ([0, 1, 2].includes(x.faros)) e.push('--ei', 'faros', String(x.faros));
       if (x.colores === true) e.push('--ez', 'colores', 'true');
       if (typeof x.camara === 'boolean') e.push('--ez', 'camara', String(x.camara));
       if (e.length) await adb('shell', 'am', 'broadcast', '-a', 'pe.radio.rav4.lite.VISTA', ...e);

@@ -12,7 +12,7 @@ import { crearCarro } from './src/modelo.ts';
 const nada: any = new Proxy(() => nada, { get: (_, k) => (k === 'width' ? 100 : k === Symbol.toPrimitive ? () => 1 : nada), set: () => true });
 (globalThis as any).document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => nada }) };
 
-const LUCES = ['baja', 'alta', 'dia', 'posicion', 'niebla', 'giroIzq', 'giroDer', 'cola', 'freno', 'reversa', 'tercera', 'auxiliar', 'auxiliarBorde', 'barra'];
+const LUCES = ['baja', 'alta', 'dia', 'posicion', 'niebla', 'giroIzq', 'giroDer', 'cola', 'freno', 'reversa', 'tercera', 'auxiliar', 'auxiliarBorde', 'barra', 'auxiliarFondo'];
 // Cada nodo se mueve distinto: el aro gira y dobla, el neumático y las mordazas de adelante solo doblan, el brazo de la repuesto se abre con la maletera
 const NODOS = ['raiz', 'puerta_di', 'puerta_dd', 'puerta_ti', 'puerta_td', 'maletera', 'aro', 'porta_llanta', 'neumatico', 'mordaza_dd', 'mordaza_di'], DE_RUEDA = (n: number) => n === 6 || n >= 8;
 const ESCALA = 32767 / 3; // metros → enteros de 16 bits
