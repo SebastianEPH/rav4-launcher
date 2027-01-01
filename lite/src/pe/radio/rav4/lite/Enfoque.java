@@ -4,18 +4,19 @@ package pe.radio.rav4.lite;
  * DESDE DÓNDE SE MIRA EL CARRO DEL INICIO. Todas las reglas están aquí; {@link Carro3D} solo mueve la cámara. Sin Android: se prueba en la computadora con lite/pruebas/enfoque.sh.
  *
  * Manda la primera que se cumpla:
- *   1. PUERTA   algo abierto                         → esa puerta; si hay abiertas en los dos lados, de frente y desde arriba
+ *   1. PUERTA   algo abierto y el carro casi quieto  → esa puerta; si hay abiertas en los dos lados, de frente y desde arriba. Desde 5 km/h manda el camino (pedido del dueño)
  *   2. RAPIDO   30 km/h o más (hasta bajar de 25)    → de atrás, derecho y alineado con la pista
  *   3. MARCHA   la palanca no está en P              → de atrás, mirando hacia adelante; gira un poco hacia donde se dobla (timón o direccional)
  *   4. PARADO   en P, o no se sabe                   → de frente. En P, a los 3 segundos empieza a dar vueltas, despacio
  *
  * NEUTRO NO CAMBIA NADA (pedido del dueño): en N se queda todo como estaba; cuenta la palanca de antes. Solo una puerta manda también en N.
  *
- * EL DEDO MANDA: si la persona movió el carro, se queda como lo dejó hasta que cambie la situación (por ejemplo, pasar de P a D).
+ * EL DEDO MANDA: si la persona movió el carro, se queda como lo dejó hasta que cambie la situación (por ejemplo, pasar de P a D)
+ * o hasta llegar a 15 km/h: manejando no se va a poner a acomodarlo, así que vuelve solo a verse de atrás.
  */
 final class Enfoque {
     static final int PARADO = 0, MARCHA = 1, RAPIDO = 2, PUERTA = 3;
-    static final float RAPIDO_DESDE = 30, RAPIDO_HASTA = 25;
+    static final float RAPIDO_DESDE = 30, RAPIDO_HASTA = 25, AVANZA_DESDE = 15, AVANZA_HASTA = 10, PUERTA_HASTA = 5;
 
     /** Lo que dice el carro. */
     static final class Datos {
@@ -28,6 +29,8 @@ final class Enfoque {
     }
 
     int situacion = -1;
+    /** Va por la calle: lo que se haya movido con el dedo antes ya no cuenta. */
+    boolean avanza;
     /** Nombre del lugar (ver `lugar`) y grados que se corre hacia un costado. */
     String lugar = "frente"; int corrido;
     String porque = "";
@@ -42,7 +45,9 @@ final class Enfoque {
         boolean neutro = d.marcha.equals("N");
         if (!neutro) palanca = d.marcha;
         boolean izq = d.puertaDi || d.puertaTi, der = d.puertaDd || d.puertaTd;
-        if (izq || der || d.maletera) {
+        boolean antes = avanza;
+        avanza = d.velocidad >= AVANZA_DESDE || avanza && d.velocidad >= AVANZA_HASTA;
+        if ((izq || der || d.maletera) && d.velocidad < (situacion == PUERTA ? PUERTA_HASTA : 3)) {
             s = PUERTA; p = "Algo está abierto: se mira ese lado";
             l = izq && der ? "todas" : izq ? d.maletera ? "atrasIzq" : d.puertaTi ? "puertasIzq" : "conductor" : der ? d.maletera ? "atrasDer" : d.puertaTd ? "puertasDer" : "copiloto" : "maletera";
         } else if (neutro && situacion >= 0 && situacion != PUERTA) {
@@ -57,7 +62,7 @@ final class Enfoque {
             p = "Palanca en " + (palanca.isEmpty() ? "marcha" : palanca) + (lado == 0 ? ": de atrás, mirando adelante" : lado < 0 ? ": dobla a la izquierda" : ": dobla a la derecha");
         } else { s = PARADO; l = "frente"; p = palanca.equals("P") ? "En P: de frente y girando despacio" : "Sin palanca: de frente"; }
 
-        boolean otra = s != situacion || s == PUERTA && !l.equals(lugar), mueve = otra || !movido && (!l.equals(lugar) || c != corrido);
+        boolean otra = s != situacion || avanza && !antes && movido || s == PUERTA && !l.equals(lugar), mueve = otra || !movido && (!l.equals(lugar) || c != corrido);
         situacion = s; porque = movido && !otra ? "Como lo dejaste con el dedo" : p;
         if (mueve) { lugar = l; corrido = c; }
         gira = s == PARADO && palanca.equals("P") && (otra || !movido);

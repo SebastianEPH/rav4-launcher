@@ -332,6 +332,7 @@ Segunda versión pedida por el usuario: **solo el Cockpit (más el tema de prueb
   3B1 es impar y no entra en la escucha de medio bus: se busca aparte cada 5 s.
 - **Mantener 3 segundos el espacio vacío encima del carro abre ZLINK** (CarPlay), sin ninguna señal ni animación (`Carro3D.encima`). Arrastrar ahí sigue girando el carro.
 - **Desde dónde se ve el carro del inicio**: todo en `Enfoque.java` (sin Android, pruebas en `lite/pruebas/enfoque.sh`). En P de frente exacto y, a los 3 s, da vueltas muy despacio (una por minuto, `Carro3D.vuelta`); en N no cambia nada (cuenta la palanca de antes); en R o D de atrás, girando hacia donde dobla; desde 30 km/h derecho; una puerta, directo a esa puerta; en los dos lados, de frente y desde arriba. La entrada al encender termina de frente.
+  **Avanzando manda el camino** (pedido del dueño: a 34 km/h se quedó mirando la puerta del copiloto): desde 5 km/h una puerta abierta ya no cambia la vista (queda el aviso rojo), y al llegar a 15 se olvida lo que se movió con el dedo o lo que quedó de la cámara.
   Si él lo mueve con el dedo **se queda ahí** hasta que cambie la situación (antes volvía solo a los 12 s y le molestaba). Esta RAV4 manda el timón siempre en 0: ahí vale la direccional.
 - **Apariencia** (`Tono.java`): los colores se escriben para el tema oscuro y `Tono.c` los traduce (`Tono.Pincel`, `Tono.letra`). Hay 5 oscuros y 3 claros; el dueño elige uno de día y uno de noche en Ajustes de Órbita → Colores (`Colores.java`; de fábrica, Contraste y Grafito, que es el que pidió).
   Cambian solos por la hora: 6:30 AM y 6:00 PM (`Horario.java`, pruebas en `lite/pruebas/horario.sh`). En la vista previa se puede ver de día o de noche sin esperar (`Version.minuto`).
@@ -386,7 +387,7 @@ Actualizar el suyo una sola vez, al terminar. La página tiene las reglas de la 
 ### Lite en dos versiones: QA y productiva
 - **La QA sirve sin el carro**: siempre usa un carro de ejemplo (`Qa.java`) que se maneja con el botón «Demo», visible también sobre la cámara: palanca, velocidad, timón, puertas, luces, cinturones, aire y recorridos,
   al instante o a los 5/10 s (para ir a CarPlay). La cámara 360 muestra una foto (`lite/360qa`) y la graba. Las fotos son de la casa del dueño: se meten solo al compilar en su Mac y **ese APK no se publica ni se comparte**.
-  Versión: siempre un número mayor que la última entregada al dueño (`VERSION_CODE=182 VERSION_NAME=1.3.82 lite/build.sh`). Entregada al dueño: productiva 1.3.101.8 (versionCode 201, 01-01-2027, en su USB); la publicada es la 1.3.101. La próxima debe ser mayor, también la publicada.
+  Versión: siempre un número mayor que la última entregada al dueño (`VERSION_CODE=182 VERSION_NAME=1.3.82 lite/build.sh`). Entregada al dueño: productiva 1.3.101.9 (versionCode 201, 01-01-2027, en su USB); la publicada es la 1.3.101. La próxima debe ser mayor, también la publicada.
 `lite/build.sh` genera `OrbitaLite.apk` (productiva: `lite/src` + `lite/prod`) y `OrbitaQA.apk` (`lite/src` + `lite/qa`, con el botón Demo y el probador
 del aviso de puertas). **Nada de demo en `lite/src`**: va en `lite/qa` y se engancha por `Extra`/`Version`; el build falla si se cuela. El CI solo publica la productiva.
 El aviso se oculta en reversa (palanca R u orden de la radio) y pita si el carro va a más de 5 km/h.

@@ -47,6 +47,23 @@ public final class EnfoquePrueba {
         giro("sin palanca, andando", false); d.velocidad = 0; d.marcha = "P"; giro("en P", true); d.marcha = "N"; giro("de P a N: sigue igual", true);
         d.marcha = "P"; dedo = true; giro("lo movió con el dedo", false); d.puertaTi = true; giro("puerta abierta", false); d.puertaTi = false; giro("la cierra", true);
         d.marcha = "D"; giro("en D", false); d.marcha = "N"; giro("de D a N", false);
+        // manejando
+        d = new Enfoque.Datos(); e = new Enfoque(); dedo = false;
+        d.marcha = "P"; d.puertaDd = true; es("estacionado, abre el copiloto", "copiloto", 0);
+        d.marcha = "D"; es("en D, todavía quieto: sigue la puerta", "copiloto", 0);
+        d.velocidad = 4; es("rueda a 4: sigue la puerta", "copiloto", 0);
+        d.velocidad = 6; es("avanza con la puerta abierta: de atrás", "atras", 0);
+        d.velocidad = 34; es("a 34", "atras", 0);
+        d.velocidad = 4; es("frena a 4: todavía de atrás", "atras", 0);
+        d.velocidad = 0; es("se detiene: vuelve a la puerta", "copiloto", 0);
+        d.puertaDd = false; es("la cierra", "atras", 0);
+        dedo = true; es("en D parado, lo mueve con el dedo", "dedo", 0);
+        d.velocidad = 12; es("a 12 sigue como lo dejó", "dedo", 0);
+        d.velocidad = 15; es("a 15 se acomoda solo", "atras", 0);
+        d.velocidad = 11; dedo = true; es("lo mueve andando a 11: se queda", "dedo", 0);
+        d.velocidad = 16; es("a 16, sin haber bajado de 10: se queda", "dedo", 0);
+        d.velocidad = 5; es("casi se detiene", "dedo", 0);
+        d.velocidad = 18; es("vuelve a avanzar: se acomoda", "atras", 0);
         System.out.println((n - mal) + " de " + n + " bien"); if (mal > 0) System.exit(1);
     }
 }

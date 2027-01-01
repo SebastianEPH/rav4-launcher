@@ -404,7 +404,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         if (enSitio) {
             enSitio = false;
             float[] s = escena == null ? null : escena.sitioAhora();
-            if (s != null) {   // se queda como lo dejó; si lo giró, manda el dedo hasta que cambie la situación
+            if (s != null && Math.abs(kmh) < Enfoque.AVANZA_DESDE) {   // se queda como lo dejó (en la calle no: vuelve a verse de atrás); si lo giró, manda el dedo hasta que cambie la situación
                 movido |= Math.abs(s[0] - az) > 1 || Math.abs(s[1] - el) > 1 || Math.abs(s[2] - dist) > 0.1f;
                 az = s[0] % 360; el = s[1]; dist = s[2];
                 if (movido || enfoque.gira) { az1 = az; el1 = el; dist1 = dist; campo1 = campo; lado1 = lado; bajo1 = bajo; viaje = 1; return; }
