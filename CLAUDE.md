@@ -314,7 +314,8 @@ Segunda versión pedida por el usuario: **solo el Cockpit (más el tema de prueb
 - **Cinturones** (`Tablero.asientos`): abajo a la derecha, solo si alguien va sin cinturón. Conductor: mensaje 620 (no hay sensor de ocupación: se supone que está si el contacto está puesto
   y su puerta cerrada). Copiloto sentado y su cinturón: 3B1, bytes 3 bits 3-2 y 1-0 (1 = sí, 2 = no; el 2 se vio en el carro, **el 1 falta confirmarlo**). Atrás no hay señales.
   3B1 es impar y no entra en la escucha de medio bus: se busca aparte cada 5 s.
-- **Aire** (`Clima.java`, franja de arriba): confirmados en el carro A/C (3B0), compresor (380 byte 0 bit **7**, no 6), ventilador y temperatura exterior (380). Sin confirmar: nivel, recirculación y
+- Sin botones de vista: la cámara va sola y el carro se gira con el dedo.
+- **Aire** (`Clima.java`, abajo a la derecha): confirmados en el carro A/C (3B0), compresor (380 byte 0 bit **7**, no 6), ventilador y temperatura exterior (380). Sin confirmar: nivel, recirculación y
   desempañador delantero (381). El carro no dio la temperatura elegida ni la de cabina.
 
 ### Ver la productiva en el navegador, con botones afuera

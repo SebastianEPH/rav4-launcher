@@ -9,7 +9,7 @@ import android.view.View;
 
 import java.util.Map;
 
-/** Franja de arriba con el aire acondicionado. Solo muestra lo que el carro manda: un dato que no llegó queda con raya o no aparece. */
+/** Franja de abajo a la derecha con el aire acondicionado. Solo muestra lo que el carro manda: un dato que no llegó queda con raya o no aparece. */
 final class Clima extends View {
     private static final int TXT = 0xFFF2F5F7, DIM = 0x8AE2EAF0, FRIO = 0xFF64D2FF, AMBAR = 0xFFFFB020;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -40,7 +40,7 @@ final class Clima extends View {
     @Override protected void onDraw(Canvas c) {
         String[] nombre = {"A/C", "Ventilador", "Desempañador", "Aire"};
         int n = dato[3] == null ? 3 : 4;
-        float paso = 168 * u, x = (getWidth() - n * paso) / 2, y = getHeight() / 2f;
+        float paso = 168 * u, x = getWidth() - n * paso, y = getHeight() / 2f;
         for (int i = 0; i < n; i++, x += paso) {
             if (dato[i] == null) continue;
             icono(c, i, x + 18 * u, y, color[i]);

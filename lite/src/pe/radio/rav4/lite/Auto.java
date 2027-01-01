@@ -41,7 +41,6 @@ final class Auto extends LinearLayout {
     private final Clima clima;
     private final Carro3D carro3d;
     private final Tablero tablero;
-    private final LinearLayout vistas;
     private final FrameLayout escena;
     private final View pista;   // el fondo del Cockpit
     private boolean activo;
@@ -66,9 +65,7 @@ final class Auto extends LinearLayout {
         detalle.setPadding(0, dp(4), 0, 0);
         ts.addView(estado);
         ts.addView(detalle);
-        top.addView(ts, new LayoutParams(dp(300), -2));
-        clima = new Clima(a);
-        top.addView(clima, new LayoutParams(0, -1, 1f));
+        top.addView(ts, new LayoutParams(0, -2, 1f));
         if (act.extra != null) act.extra.montar(act, this, top);
         icono = new IconoObd(a);
         icono.setOnClickListener(new OnClickListener() { public void onClick(View v) { elegir(); } });
@@ -83,42 +80,15 @@ final class Auto extends LinearLayout {
         tablero = new Tablero(a);
         tablero.carro = carro3d;
         escena.addView(tablero, new FrameLayout.LayoutParams(-1, -1));
-        vistas = new LinearLayout(a);
-        vistas.setPadding(dp(5), dp(5), dp(5), dp(5));
-        GradientDrawable vf = new GradientDrawable();
-        vf.setColor(0x1FFFFFFF);
-        vf.setCornerRadius(dp(19));
-        vistas.setBackground(vf);
-        String[] nombres = {"Automática", "Diagonal", "Frente", "Costado", "Atrás", "Arriba"};
-        for (int i = 0; i < nombres.length; i++) {
-            final int n = i;
-            TextView t = txt(nombres[i], 16, DIM, false);
-            t.setGravity(Gravity.CENTER);
-            t.setPadding(dp(16), 0, dp(16), 0);
-            t.setOnClickListener(new OnClickListener() { public void onClick(View v) { elegirVista(n); } });
-            vistas.addView(t, new LayoutParams(-2, dp(50)));
-        }
-        escena.addView(vistas, new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.RIGHT));
+        clima = new Clima(a);
+        escena.addView(clima, new FrameLayout.LayoutParams(dp(680), dp(58), Gravity.BOTTOM | Gravity.RIGHT));
         addView(escena, new LayoutParams(-1, 0, 1f));
-        elegirVista(0);
 
         acomodar();
     }
 
     /** Cambió una puerta: se dibuja ya, sin esperar el turno. Lo llama el hilo del adaptador. */
     void ya() { h.removeCallbacks(pinta); if (viendo) h.post(pinta); }
-
-    private void elegirVista(int n) {
-        for (int i = 0; i < vistas.getChildCount(); i++) {
-            TextView t = (TextView) vistas.getChildAt(i);
-            GradientDrawable g = new GradientDrawable();
-            g.setColor(i == n ? 0xFFF2F5F7 : 0);
-            g.setCornerRadius(dp(15));
-            t.setBackground(g);
-            t.setTextColor(i == n ? 0xFF0B1014 : DIM);
-        }
-        carro3d.vista(Carro3D.VISTAS[n]);
-    }
 
     /** El carro 3D tapa la carretera del Cockpit: solo se dibuja uno de los dos. */
     private void acomodar() {

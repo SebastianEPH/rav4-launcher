@@ -31,7 +31,6 @@ import javax.microedition.khronos.opengles.GL10;
  * Solo dibuja cuando algo cambia; quieto no gasta.
  */
 final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
-    static final String[] VISTAS = {"auto", "inicio", "frente", "costado", "manejo", "arriba"};
     private static final String[] PUERTAS = {"puerta_di", "puerta_dd", "puerta_ti", "puerta_td", "maletera"};
     // luces, en el mismo orden que exportar.ts
     private static final int BAJA = 0, ALTA = 1, DIA = 2, POSICION = 3, NIEBLA = 4, GIRO_I = 5, GIRO_D = 6, COLA = 7, FRENO = 8, REVERSA = 9, TERCERA = 10, AUX = 11, AUX_BORDE = 12, BARRA = 13, LUCES = 14;
