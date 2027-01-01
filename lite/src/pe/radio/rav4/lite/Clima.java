@@ -16,6 +16,7 @@ final class Clima extends View {
     private static final int MIN = 50, MAX = 126;
     private int motor = SIN;
     private static final int SIN = -999;
+    private static final float GRANDE = 1.1f;
     private final Paint p = new Tono.Pincel();
     private final Path path = new Path();
     private final Typeface medio = Typeface.create("sans-serif-medium", Typeface.NORMAL);
@@ -27,13 +28,13 @@ final class Clima extends View {
     Clima(Context c) { super(c); u = getResources().getDisplayMetrics().density; }
 
     void poner(Map<String, Object> v, boolean vivo) {
-        Object ac = v.get("ac"), vent = v.get("ventilador"), ext = v.get("exterior"), niv = v.get("vent_nivel");
+        Object ac = v.get("ac"), vent = v.get("ventilador"), cab = v.get("cabina"), niv = v.get("vent_nivel");
         boolean sopla = Boolean.TRUE.equals(vent), frio = Boolean.TRUE.equals(v.get("compresor"));
         boolean rec = Boolean.TRUE.equals(v.get("recirculacion")), afuera = Boolean.TRUE.equals(v.get("aire_afuera"));
         int n = niv instanceof Integer ? (Integer) niv : 0;
         celda(0, !vivo || ac == null ? "—" : frio ? "Enfriando" : Boolean.TRUE.equals(ac) ? "Encendido" : "Apagado", vivo && (frio || Boolean.TRUE.equals(ac)), FRIO);
         celda(1, !vivo || vent == null ? "—" : !sopla ? "Apagado" : n > 0 ? "Nivel " + n : "Encendido", vivo && sopla, FRIO);
-        celda(2, vivo && ext instanceof Number ? Math.round(((Number) ext).floatValue()) + " °C" : "—", false, DIM);
+        celda(2, vivo && cab instanceof Number ? Math.round(((Number) cab).floatValue()) + " °C" : null, false, DIM);
         celda(3, vivo && (rec || afuera) ? rec ? "Recirculando" : "De afuera" : null, rec, FRIO);
         Object tm = v.get("temp_motor");
         motor = vivo && tm instanceof Number ? Math.round(((Number) tm).floatValue()) : SIN;
@@ -44,12 +45,14 @@ final class Clima extends View {
     private void celda(int i, String s, boolean on, int c) { dato[i] = s; color[i] = on ? c : DIM; }
 
     @Override protected void onDraw(Canvas c) {
-        String[] nombre = {"A/C", "Ventilador", "Afuera", "Aire"};
-        int n = dato[3] == null ? 3 : 4;
+        String[] nombre = {"A/C", "Ventilador", "Cabina", "Aire"};
+        int n = 0;
+        for (String s : dato) if (s != null) n++;
         float paso = 122 * u, x = getWidth() - n * paso, y = getHeight() - 29 * u;
         float d = getWidth() - 6 * u;   // alineado con la lista de la derecha
+        c.save(); c.scale(GRANDE, GRANDE, d, y);   // crece hacia arriba y a la izquierda: el borde y la línea de los testigos no se mueven
         c.save(); c.scale(1.25f, 1.25f, d, getHeight() - 78 * u); motor(c, d - 100 * u, d); c.restore();
-        for (int i = 0; i < n; i++, x += paso) {
+        for (int i = 0; i < dato.length; i++) {
             if (dato[i] == null) continue;
             icono(c, i, x + 12 * u, y, color[i]);
             p.setStyle(Paint.Style.FILL); p.setTextAlign(Paint.Align.LEFT);
@@ -57,7 +60,9 @@ final class Clima extends View {
             c.drawText(nombre[i], x + 29 * u, y - 4 * u, p);
             p.setTypeface(medio); p.setTextSize(14 * u); p.setColor(color[i] == DIM ? 0xB3F2F5F7 : TXT);
             c.drawText(dato[i], x + 29 * u, y + 12 * u, p);
+            x += paso;
         }
+        c.restore();
     }
 
     /** Igual que el del tablero de la RAV4: C y H arriba en las puntas, el símbolo al medio, una base con los extremos levantados y un bloque que se mueve encima. */

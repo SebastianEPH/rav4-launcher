@@ -567,7 +567,7 @@ final class Obd implements Runnable {
         } else if (id.equals("380") && n >= 2) {   // en esta RAV4 el compresor es el bit 7; el 6, de otras Toyota, no cambia
             v.put("compresor", bit(b, 0, 7)); v.put("ventilador", bit(b, 1, 7));
             if (n >= 7) v.put("exterior", Math.round((byte) b[6] * 6.25f) / 10f);
-        } else if (id.equals("3B0") && n >= 6) { v.put("ac", bit(b, 5, 3)); v.put("desemp_tras", bit(b, 0, 7)); }
+        } else if (id.equals("3B0") && n >= 6) { v.put("ac", bit(b, 5, 3)); v.put("desemp_tras", bit(b, 0, 7)); if (b[1] != 0) v.put("cabina", (b[1] & 255) * 0.25f - 6.5f); else v.remove("cabina"); }   // 0 = sin dato: es lo que manda este carro
         else if (id.equals("381") && n >= 3) {
             v.put("ac_auto", bit(b, 1, 7)); v.put("desempanador", bit(b, 1, 5)); v.put("aire_afuera", bit(b, 1, 1));
             v.put("recirculacion", bit(b, 1, 2)); v.put("vent_nivel", b[2] & 15);

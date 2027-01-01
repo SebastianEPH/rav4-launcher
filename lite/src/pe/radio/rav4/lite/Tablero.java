@@ -46,6 +46,28 @@ final class Tablero extends View {
         return (float) Math.pow(1 - k, 3);
     }
 
+    private final int[] lugar = new int[2];
+    private final RectF donde = new RectF();   // el logo en la pantalla
+    private float seVe = 1, quiere = 1;
+    private long cuadro, tapado;
+    /** Milisegundos que el logo espera, ya sin el carro encima, para volver a salir. */
+    private static final int VUELVE = 2500;
+    private final Runnable vigila = new Runnable() { public void run() {
+        postDelayed(this, 100);
+        if (carro == null || donde.isEmpty() || !isShown()) return;
+        long t = SystemClock.uptimeMillis();
+        float m = 8 * u;
+        if (carro.tapa(donde.left - m, donde.top, donde.right + m, donde.bottom + m)) tapado = t;
+        float q = tapado != 0 && t - tapado < VUELVE ? 0 : 1;
+        if (q != quiere) { quiere = q; invalidate(); }
+    } };
+    @Override protected void onDetachedFromWindow() { removeCallbacks(vigila); super.onDetachedFromWindow(); }
+    /** El logo y las direccionales van más arriba que esta vista: que nadie los recorte. */
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        removeCallbacks(vigila); post(vigila);
+        for (android.view.ViewParent q = getParent(); q instanceof android.view.ViewGroup; q = q.getParent()) { ((android.view.ViewGroup) q).setClipChildren(false); ((android.view.ViewGroup) q).setClipToPadding(false); }
+    }
     private final Bitmap logo;   // solo la forma: el color se le pone al dibujar
 
     Tablero(Context c) { super(c); u = getResources().getDisplayMetrics().density; p.setFilterBitmap(true); logo = BitmapFactory.decodeResource(getResources(), R.drawable.logo).extractAlpha(); }
@@ -98,13 +120,24 @@ final class Tablero extends View {
         c.restore();
 
         // el logo que sale al encender la radio, del color de las letras: negro en los estilos claros, blanco en los oscuros
-        r.set(w * 0.45f - 115 * u, 19 * u, w * 0.45f + 115 * u, 19 * u + 230 * u * logo.getHeight() / logo.getWidth());
+        // pegado al borde de la pantalla, a la altura de la hora (más abajo estorbaba): se sale hacia arriba de esta vista
+        getLocationInWindow(lugar);
+        float ly = 14 * u - lugar[1], lh = 230 * u * logo.getHeight() / logo.getWidth();
+        r.set(w * 0.45f - 115 * u, ly, w * 0.45f + 115 * u, ly + lh);
         r.offset(0, -falta(0) * 90 * u);
-        p.setColor(TXT); c.drawBitmap(logo, null, r, p);
+        donde.set(r); donde.offset(lugar[0], lugar[1]);
+        if (seVe != quiere) {
+            long t = SystemClock.uptimeMillis();
+            float paso = cuadro == 0 ? 0.016f : Math.min(0.1f, (t - cuadro) / 1000f);
+            cuadro = t;
+            seVe = quiere > seVe ? Math.min(1, seVe + paso / 0.7f) : Math.max(0, seVe - paso / 0.25f);   // se va rápido y vuelve con calma
+            postInvalidateOnAnimation();
+        } else cuadro = 0;
+        if (seVe > 0) { p.setColor(TXT); p.setAlpha(Math.round(p.getAlpha() * seVe)); c.drawBitmap(logo, null, r, p); }
 
         // direccionales
         if (gira() && SystemClock.uptimeMillis() % 720 < 380) for (int s = -1; s <= 1; s += 2)
-            if (si("emergencia") || (s < 0 ? "Izquierda" : "Derecha").equals(v.get("direccional"))) flecha(c, w * 0.45f + s * 176 * u, 38 * u, s);   // a los lados del logo
+            if (si("emergencia") || (s < 0 ? "Izquierda" : "Derecha").equals(v.get("direccional"))) flecha(c, w * 0.45f + s * 176 * u, ly + lh / 2, s);   // a los lados del logo
 
         // datos
         float x0 = w - 244 * u, x1 = w - 6 * u, y = 46 * u;

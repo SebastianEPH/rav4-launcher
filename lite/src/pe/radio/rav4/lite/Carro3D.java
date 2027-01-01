@@ -444,9 +444,28 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         getLocationOnScreen(o);
         if (getWidth() == 0) return false;
         float x = (e.getRawX() - o[0]) / getWidth() * 2 - 1, y = 1 - (e.getRawY() - o[1]) / getHeight() * 2;
-        float[] m = PV.clone(), a = new float[4], b = new float[4], px = new float[8], py = new float[8];
+        return enCaja(PV.clone(), ENTERO, x, y);
+    }
+
+    // cajas que encierran partes del carro, en metros: atrás, adelante, abajo, arriba y medio ancho
+    private static final float[] ENTERO = {-2.45f, 2.25f, 0.05f, 1.6f, 0.92f}, CUERPO = {-2.6f, 2.3f, 0.05f, 1.1f, 0.95f}, CABINA = {-2.3f, 0.7f, 1.1f, 1.82f, 0.72f}, PORTON = {-3.3f, -1.7f, 1.1f, 2.2f, 0.75f};
+
+    /** ¿El carro pasa por ese recuadro de la pantalla? En píxeles, desde arriba a la izquierda. */
+    boolean tapa(float x0, float y0, float x1, float y1) {
+        if (getWidth() == 0 || datos == null) return false;
+        float[] m = PV.clone();
+        boolean porton = metaPuerta[4] > 0;
+        for (int i = 0; i <= 8; i++) for (int j = 0; j <= 2; j++) {
+            float x = (x0 + (x1 - x0) * i / 8) / getWidth() * 2 - 1, y = 1 - (y0 + (y1 - y0) * j / 2) / getHeight() * 2;
+            if (enCaja(m, CUERPO, x, y) || enCaja(m, CABINA, x, y) || porton && enCaja(m, PORTON, x, y)) return true;
+        }
+        return false;
+    }
+
+    private static boolean enCaja(float[] m, float[] caja, float x, float y) {
+        float[] a = new float[4], b = new float[4], px = new float[8], py = new float[8];
         for (int i = 0; i < 8; i++) {
-            a[0] = (i & 1) == 0 ? -2.45f : 2.25f; a[1] = (i & 2) == 0 ? 0.05f : 1.6f; a[2] = (i & 4) == 0 ? -0.92f : 0.92f; a[3] = 1;
+            a[0] = caja[i & 1]; a[1] = (i & 2) == 0 ? caja[2] : caja[3]; a[2] = (i & 4) == 0 ? -caja[4] : caja[4]; a[3] = 1;
             Matrix.multiplyMV(b, 0, m, 0, a, 0);
             if (b[3] <= 0) return false;
             px[i] = b[0] / b[3]; py[i] = b[1] / b[3];

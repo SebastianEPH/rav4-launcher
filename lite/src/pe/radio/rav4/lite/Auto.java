@@ -71,7 +71,7 @@ final class Auto extends LinearLayout {
         tablero.carro = carro3d;
         escena.addView(tablero, new FrameLayout.LayoutParams(-1, -1));
         clima = new Clima(a);
-        escena.addView(clima, new FrameLayout.LayoutParams(dp(496), dp(140), Gravity.BOTTOM | Gravity.RIGHT));
+        escena.addView(clima, new FrameLayout.LayoutParams(dp(546), dp(154), Gravity.BOTTOM | Gravity.RIGHT));
         addView(escena, new LayoutParams(-1, 0, 1f));
 
         acomodar();
