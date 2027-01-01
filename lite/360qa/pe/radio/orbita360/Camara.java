@@ -8,7 +8,6 @@ import android.graphics.Paint;
 import android.graphics.RectF;
 import android.os.Handler;
 import android.os.HandlerThread;
-import android.util.Log;
 import android.view.Surface;
 
 import java.io.ByteArrayOutputStream;
@@ -16,6 +15,7 @@ import java.io.InputStream;
 
 /** Solo QA: en vez de la cámara de la radio entrega una foto guardada, para probar sin el carro. No toca la cámara real ni guarda la calibración. */
 final class Camara {
+    static final boolean GRABA = false;   // no prueba el codificador de la radio: así un fallo de grabación no ensucia la prueba de la cámara
     interface Aviso { void camara(boolean viva, String error); }
 
     private final Servicio s;
@@ -30,7 +30,7 @@ final class Camara {
     Camara(Context c, Surface pantalla, Surface video, Aviso aviso) {
         s = (Servicio) c;
         this.pantalla = pantalla; this.video = video; this.aviso = aviso;
-        if (s.cal == null) try { s.cal = new Calibracion(new String(leer("vista360/calibracion.json"), "UTF-8")); } catch (Exception e) { Log.w("Camara", "calibración de prueba", e); }
+        if (s.cal == null) try { s.cal = new Calibracion(new String(leer("vista360/calibracion.json"), "UTF-8")); } catch (Exception e) { Registro.falla("calibración de ejemplo", e); }
         hilo.start(); h = new Handler(hilo.getLooper());
     }
 
@@ -51,7 +51,7 @@ final class Camara {
 
     private final Runnable cuadro = new Runnable() { public void run() {
         if (!quiere) return;
-        if (imagen == null) try { byte[] d = leer("vista360/camaras.jpg"); imagen = BitmapFactory.decodeByteArray(d, 0, d.length); } catch (Exception e) { Log.w("Camara", "foto de prueba", e); }
+        if (imagen == null) try { byte[] d = leer("vista360/camaras.jpg"); imagen = BitmapFactory.decodeByteArray(d, 0, d.length); } catch (Exception e) { Registro.falla("foto de ejemplo", e); }
         if (imagen == null) { aviso.camara(false, "Esta versión de prueba no trae fotos"); return; }
         h.postDelayed(this, 66);
         if (!viva) { viva = true; aviso.camara(true, null); }
@@ -62,9 +62,9 @@ final class Camara {
     private void pintar(Surface x) {
         if (x == null || !x.isValid()) return;
         try {
-            Canvas c = x.lockHardwareCanvas();
+            Canvas c = x.lockCanvas(null);   // no lockHardwareCanvas: ese usa el hilo que dibuja toda la interfaz, y si la imagen no se consume lo deja trabado (pantalla en negro)
             c.drawBitmap(imagen, null, new RectF(0, 0, c.getWidth(), c.getHeight()), suave);
             x.unlockCanvasAndPost(c);
-        } catch (RuntimeException e) { Log.w("Camara", "cuadro", e); }
+        } catch (RuntimeException e) { Registro.falla("foto de ejemplo", e); }
     }
 }

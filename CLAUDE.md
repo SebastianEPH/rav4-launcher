@@ -321,17 +321,17 @@ Segunda versión pedida por el usuario: **solo el Cockpit (más el tema de prueb
   desempañador delantero (381). El carro no dio la temperatura elegida ni la de cabina.
 
 ### Cámara 360 dentro del launcher (Órbita 360)
-- El código vive en `../orbita-360` (repositorio público aparte): aquí solo va el commit que se usa (`lite/orbita360.commit`) y `lite/build.sh` lo trae; toma **lo ya commiteado** allá. No copiar su código.
-- Corre en la misma app, en el proceso `:camara`: si falla, el launcher sigue. `Camara360.java` le manda palanca, direccionales, emergencia, puertas y velocidad leídas por el OBD2;
-  `lite/360/…/Puente.java` las recibe con el mismo formato que los avisos de la radio. Ella decide qué abrir y devuelve la app que estaba.
-- Con la 360 en pantalla no sale el aviso de puertas (`Proceso.java` avisa cuándo se ve); al salir, si sigue algo abierto, vuelve.
-- **Al ir despacio** (pedido del dueño; menú de la 360 → Ajustes): en D por debajo de 7 km/h abre la cámara y se va recién al pasar de 25. Si se cierra a mano no vuelve hasta tomar velocidad o pasar por P.
-  La cuenta está dos veces y debe ser igual: `Servicio.medirLento` (decide) y `Camara360.medirLento` (anima).
+- **Es una sola app** (pedido del dueño): misma pantalla (`Lite`), mismo proceso, mismo dibujo 3D y **un solo carro** (`Carro3D`, con su placa). No volver a separarla en otra actividad ni proceso.
+  - `Carro3D.onDrawFrame`: modos LAUNCHER → YENDO (gira y se va al costado) → CAMARA (`Escena.dibujar` alrededor del mismo carro; las cámaras aparecen cuando llega el primer cuadro) → SALIENDO.
+  - `Camara360.java`: abre, cierra y cuenta a `Servicio` lo que dice el carro. Desde otra app pasa `Lite` adelante y al terminar la devuelve (`moveTaskToBack`). Tocar el carro va siempre al launcher.
+  - El código de la cámara está en `../orbita-360` (público); aquí solo el commit (`lite/orbita360.commit`) y `lite/build.sh` toma **lo ya commiteado** allá. `Principal`, `EscenaVista`, `Carro` y `Act` de allá no se compilan aquí.
+- **Nunca pintar la imagen simulada con `lockHardwareCanvas`**: usa el hilo que dibuja la interfaz y la traba (fue la pantalla negra de la 1.3.81 QA). Al probar, comprobar que **se ve la imagen** («cámaras a la vista» en el registro), no solo que abre.
+- **registro.txt** (`Registro`): en `Android/data/pe.radio.rav4.lite/files/` de la radio y del USB. Tiempos, GPU, tamaños reales de las cámaras, fallas y cierres. Es lo primero que hay que pedir si algo falla en la radio.
+- **Al ir despacio** (menú de la 360 → Ajustes): en D por debajo de 7 km/h abre y se va recién al pasar de 25. Si se cierra a mano no vuelve hasta tomar velocidad o pasar por P.
 - «Ver la cámara completa» (menú → Vistas, encendida): cada cámara entera con los bordes redondos; apagada recorta los lados.
-- **Paso animado** (pedido del dueño): desde el launcher los datos se retiran, el carro gira y se va al costado visto desde arriba (`Carro3D.ir360`, calza con el carro de la 360) y la cámara entra con
-  fundido (`lite/res/anim`). ~1 s en total; desde otra app abre directo. Si la cámara no está lista no se anima, y si no abre en 3.5 s todo vuelve.
-- R cuenta solo si dura 0.4 s (de P a D se pasa por R). Arranca sola recién después de abrirla una vez a mano con el ícono de la izquierda y que dé imagen; mientras tanto manda la de fábrica.
-- Falta: probarla en la radio (la app original tiene la cámara tomada, no pueden estar las dos), compilar la productiva con ella y decidir la Completa. Lite pasa a necesitar Android 8.
+- Con la 360 en pantalla no sale el aviso de puertas. R cuenta solo si dura 0.25 s (de P a D se pasa por R).
+- Arranca sola recién después de abrirla una vez a mano y que dé imagen; mientras tanto manda la de fábrica. Tras 3 fallos del codificador deja de grabar, para no cortar la imagen.
+- Falta: la cámara real en la radio (la app original la tiene tomada, no pueden estar las dos) y decidir la Completa. Lite necesita Android 8.
 - Vista previa: las fotos y la calibración se ponen a mano en el emulador (`…/files/vista/camaras.png` y `/sdcard/Orbita360/calibracion.json`, desde `../orbita-360/vista/datos`). Nunca subirlas.
 
 ### Ver la productiva en el navegador, con botones afuera
@@ -341,9 +341,9 @@ que se conecta a ese carro (`lite/vista`). No se entrega. Nada en la pantalla de
 Con `-gpu host` el emulador se cae al salir de Órbita: arrancarlo con `-gpu swiftshader_indirect` (más lento, unos 11 cuadros por segundo; la fluidez real se mide en la radio).
 
 ### Lite en dos versiones: QA y productiva
-- **La QA sirve sin el carro**: siempre usa datos de ejemplo (`Qa.mano`) y la cámara 360 muestra una foto (`lite/360qa`, no toca la cámara real). Las fotos son de la casa del dueño: se meten solo al compilar
-  en su Mac y **ese APK no se publica ni se comparte**. Para instalarla encima de la publicada: `VERSION_CODE=<100+n> VERSION_NAME=1.3.<n> lite/build.sh` con el número del último Release.
-- Tocar el carro en la vista de arriba de la 360 vuelve al launcher.
+- **La QA sirve sin el carro**: siempre usa un carro de ejemplo (`Qa.java`) que se maneja con el botón «Demo», visible también sobre la cámara: palanca, velocidad, timón, puertas, luces, cinturones, aire y recorridos,
+  al instante o a los 5/10 s (para ir a CarPlay). La cámara 360 muestra una foto (`lite/360qa`) y no graba. Las fotos son de la casa del dueño: se meten solo al compilar en su Mac y **ese APK no se publica ni se comparte**.
+  Versión: siempre un número mayor que la última entregada al dueño (`VERSION_CODE=182 VERSION_NAME=1.3.82 lite/build.sh`). En la radio van 1.3.80 y 1.3.81 QA: la próxima publicada debe ser mayor.
 `lite/build.sh` genera `OrbitaLite.apk` (productiva: `lite/src` + `lite/prod`) y `OrbitaQA.apk` (`lite/src` + `lite/qa`, con el botón Demo y el probador
 del aviso de puertas). **Nada de demo en `lite/src`**: va en `lite/qa` y se engancha por `Extra`/`Version`; el build falla si se cuela. El CI solo publica la productiva.
 El aviso se oculta en reversa (palanca R u orden de la radio) y pita si el carro va a más de 5 km/h.

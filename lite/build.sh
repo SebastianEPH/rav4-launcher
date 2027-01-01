@@ -20,7 +20,7 @@ O360=../../orbita-360
 if [ -z "$CI" ] && [ -d $O360/.git ]; then git -C $O360 rev-parse HEAD > orbita360.commit
 else O360=build/orbita360.git; git clone -q https://github.com/SebastianEPH/orbita-360 $O360; fi
 mkdir -p build/360 && git -C $O360 archive "$(cat orbita360.commit)" app | tar -x -C build/360
-rm build/360/app/src/pe/radio/orbita360/Act.java   # el actualizador es el del launcher (360/)
+rm build/360/app/src/pe/radio/orbita360/{Act,Principal,EscenaVista,Carro}.java   # el actualizador es el del launcher (360/)
 # La QA lleva fotos y calibración de ejemplo para ver la cámara 360 sin el carro. Son de la casa del dueño: solo están en su Mac y ese APK no se publica
 F=../../orbita-360/vista/datos
 if [ -z "$CI" ] && [ -f $F/camaras.png ]; then mkdir -p build/fotos/vista360 && sips -s format jpeg -s formatOptions 88 $F/camaras.png --out build/fotos/vista360/camaras.jpg >/dev/null && cp $F/calibracion.json build/fotos/vista360/; fi

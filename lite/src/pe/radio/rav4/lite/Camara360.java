@@ -1,147 +1,142 @@
 package pe.radio.rav4.lite;
 
-import android.app.Activity;
-import android.content.BroadcastReceiver;
-import android.content.Context;
 import android.content.Intent;
-import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.SystemClock;
+import android.view.View;
+import android.widget.FrameLayout;
 
 import java.util.Map;
 
+import pe.radio.orbita360.Escena;
+import pe.radio.orbita360.Registro;
+import pe.radio.orbita360.Servicio;
+import pe.radio.orbita360.Vista360;
+
 /**
- * Une el launcher con Órbita 360 (../orbita-360), que va dentro de esta misma app en un proceso aparte: si la cámara falla, el launcher sigue.
- * Le manda la palanca, direccionales, puertas y velocidad leídas del carro; ella decide qué vista abrir y cuándo devolver la app que estaba.
+ * La cámara 360 dentro del launcher: misma app, misma pantalla y mismo dibujo 3D. El carro es uno solo ({@link Carro3D}): al abrirla gira y se va al costado, y las cámaras
+ * aparecen a su alrededor. El código de la cámara está en ../orbita-360 (Servicio, Escena, Vista360).
  */
-final class Camara360 {
-    private static final int APAGADA = 10, LISTA = 12;   // los de pe.radio.orbita360.Puente
-    private final Activity act;
+final class Camara360 implements Vista360.Anfitrion {
+    private final Lite act;
     private final SharedPreferences prefs;
     private final Handler h;
+    private final Carro3D carro;
+    private final Vista360 vista;
+    private final FrameLayout raiz;
     private String enviado = "";
-    private long latido, desdeR, mal;
-    private boolean activa;
-    /** La cámara 360 está en pantalla. */
-    boolean viendo;
-    private final BroadcastReceiver rx = new BroadcastReceiver() {
-        public void onReceive(Context c, Intent i) { viendo = i.getBooleanExtra("si", false); if (viendo) manual = false; else enviado = ""; ((Lite) act).revisarPuertas(); }
-    };
+    private long latido, desdeR, pedida;
+    private boolean activa, enMenu, devolver, arrancada;
+    /** La cámara manda en la pantalla (desde que el carro empieza a girar hasta que vuelve). */
+    boolean abierta;
 
-    Camara360(Activity a, SharedPreferences p, Handler h) { act = a; prefs = p; this.h = h; activa = Version.QA || p.getBoolean("camara360", false); a.registerReceiver(rx, new IntentFilter("pe.radio.orbita360.VIENDO")); }
-
-    void soltar() { try { act.unregisterReceiver(rx); } catch (Exception e) { } }
-
-    private Intent servicio() { return new Intent().setClassName(act, "pe.radio.orbita360.Servicio"); }
+    Camara360(Lite a, SharedPreferences p, Handler h, Carro3D c, FrameLayout raiz) {
+        act = a; prefs = p; this.h = h; carro = c; this.raiz = raiz;
+        activa = Version.QA || p.getBoolean("camara360", false);
+        Escena e = c.escena360();
+        vista = new Vista360(a, e, this, false);
+        vista.setVisibility(View.GONE);
+        raiz.addView(vista, new FrameLayout.LayoutParams(-1, -1));
+        Servicio.abridor = new Servicio.Abridor() { public void abrir() { delCarro(); } };
+    }
 
     /** Arranca con la radio solo si ya funcionó alguna vez abriéndola a mano: mientras tanto manda la cámara de fábrica. */
     void iniciar() {
-        if (!activa || act.checkSelfPermission("android.permission.CAMERA") != PackageManager.PERMISSION_GRANTED) return;
-        try { act.startForegroundService(servicio()); } catch (Exception e) { }
+        if (activa && act.checkSelfPermission("android.permission.CAMERA") == PackageManager.PERMISSION_GRANTED) encender();
+    }
+    private void encender() { arrancada = true; try { Servicio.iniciar(act); } catch (Exception e) { Registro.falla("no arrancó el servicio de la cámara", e); } }
+
+    // ======================= abrir y cerrar =======================
+    void aMano() { activa = true; if (!arrancada) encender(); abrir(false, true); }
+
+    /** El carro la pide. Si se está en otra app, el launcher pasa adelante ya con la cámara puesta y al terminar devuelve esa app. */
+    private void delCarro() {
+        if (abierta) return;
+        if (act.seVe()) { abrir(true, true); return; }
+        devolver = true;
+        abrir(true, false);
+        act.startActivity(new Intent(act, Lite.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("camara360", true));
     }
 
-    // ======================= el paso de una pantalla a la otra =======================
-    private static final int PASO = 650;   // ms que dura el viaje del carro antes de pedir la cámara
-    private boolean lista;
-    private Bundle gustos;   // qué abre la cámara sola, según sus propios ajustes
-    private long saliendo;
-
-    private boolean abriria(boolean r, boolean dir, boolean em, float kmh) {
-        if (gustos == null) return false;
-        int hasta = gustos.getInt("hasta");
-        return r ? gustos.getBoolean("reversa") : dir ? gustos.getBoolean("direccional") && (hasta == 0 || kmh < hasta) : em && gustos.getBoolean("emergencia") || lento && gustos.getBoolean("lento");
+    private void abrir(final boolean porCarro, boolean animada) {
+        if (abierta) return;
+        abierta = true;
+        pedida = SystemClock.elapsedRealtime();
+        Registro.anotar("se abre la cámara" + (porCarro ? " (la pidió el carro)" : " a mano") + (animada ? "" : " desde otra app"));
+        act.esconder(true, animada);
+        vista.animate().cancel();
+        vista.setAlpha(0); vista.setVisibility(View.VISIBLE);
+        vista.animate().alpha(1).setStartDelay(animada ? 450 : 0).setDuration(250).start();
+        vista.arrancar(porCarro);   // la imagen se va pidiendo mientras el carro gira
+        carro.ir360(animada ? 0.6f : 0, new Runnable() { public void run() {
+            Registro.anotar("cámaras a la vista a los " + (SystemClock.elapsedRealtime() - pedida) + " ms");
+            if (!prefs.getBoolean("camara360", false)) prefs.edit().putBoolean("camara360", true).apply();
+        } });
     }
 
-    private boolean lento;
-    /** Misma cuenta que hace la cámara (Servicio.medirLento), para animar el paso a tiempo. `vel` null = el carro no la está diciendo. */
-    private void medirLento(String marcha, Object vel, float kmh) {
-        if (gustos == null || marcha.equals("P") || kmh > gustos.getInt("lento_cierra")) lento = false;
-        else if ((marcha.equals("D") || marcha.equals("S")) && vel != null && Math.round(kmh) < gustos.getInt("lento_abre")) lento = true;
+    /** Terminó la maniobra, se tocó el carro o se pulsó atrás. */
+    @Override public void salir() {
+        if (!abierta) return;
+        boolean otra = devolver && act.seVe();
+        cerrar(!otra);
+        if (otra) act.moveTaskToBack(true);
     }
 
-    private final Runnable seguir = new Runnable() { public void run() { ((Lite) act).revisarPuertas(); } };
-    /** Si la cámara no llegó a abrirse, todo vuelve a su sitio. */
-    private final Runnable rendirse = new Runnable() { public void run() { if (!viendo) deshacer(); } };
-
-    private boolean empezar() {
-        if (!((Lite) act).ir360(gustos != null && gustos.getBoolean("derecha"), PASO / 1000f)) return false;
-        saliendo = SystemClock.elapsedRealtime();
-        h.removeCallbacks(rendirse);
-        h.postDelayed(rendirse, 3500);
-        return true;
+    private void cerrar(boolean animada) {
+        abierta = false; devolver = false; enMenu = false;
+        vista.parar();
+        vista.animate().cancel();
+        if (animada) vista.animate().alpha(0).setStartDelay(0).setDuration(180).withEndAction(new Runnable() { public void run() { if (!abierta) vista.setVisibility(View.GONE); } }).start();
+        else vista.setVisibility(View.GONE);
+        carro.volver360(animada);
+        act.esconder(false, animada);
+        Registro.anotar("se cierra la cámara · " + carro.resumen().replace('\n', ' '));
     }
 
-    private void deshacer() { h.removeCallbacks(rendirse); manual = false; if (saliendo == 0) return; saliendo = 0; ((Lite) act).volver360(); }
+    @Override public void tocarCarro() { alLauncher(); }
 
-    /** El launcher vuelve a estar delante. */
-    void volvio() { if (saliendo != 0 && SystemClock.elapsedRealtime() - saliendo > PASO + 300) { h.removeCallbacks(regreso); h.postDelayed(regreso, 300); } }
-    private final Runnable regreso = new Runnable() { public void run() { if (((Lite) act).seVe()) deshacer(); } };   // espera a que la cámara termine de desvanecerse, para que se vea todo el camino
+    /** Tocar el carro o el botón de inicio: al launcher, aunque se viniera de otra app. */
+    void alLauncher() { devolver = false; salir(); }
 
-    void aMano() { manual = true; if (empezar()) h.postDelayed(new Runnable() { public void run() { abrir(); } }, PASO); else abrir(); }
+    @Override public void alMenu() { enMenu = true; }
 
-    void abrir() {
-        activa = true; mal = 0;
-        try { act.startActivity(new Intent().setClassName(act, "pe.radio.orbita360.Principal").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception e) { }
-    }
+    // ======================= ciclo de la pantalla =======================
+    void seVe() { if (abierta) vista.arrancar(false); if (enMenu) { enMenu = false; vista.alVolver(); } }
+    void noSeVe() { if (!abierta) return; if (enMenu) vista.parar(); else cerrar(false); }
+    void permisos() { if (arrancada) vista.permisos(); else iniciar(); }
+    void soltar() { Servicio.abridor = null; if (abierta) cerrar(false); vista.soltar(); raiz.removeView(vista); }
 
-    /** `v` = datos del carro, o null si no están llegando. Se puede llamar seguido: solo manda lo que cambia. */
-    void avisar(Map<String, Object> v, boolean reversa, float kmh, final boolean launcherAlFrente) {
+    // ======================= lo que dice el carro =======================
+    /** `v` = datos del carro, o null si no están llegando. Se puede llamar seguido: solo cuenta lo que cambia. */
+    void avisar(Map<String, Object> v, boolean reversa, float kmh) {
         if (!activa) return;
         long t = SystemClock.elapsedRealtime();
         // al mover la palanca de P a D se pasa por R un instante: cuenta solo si se queda
         if (!reversa) desdeR = 0;
-        else if (desdeR == 0) { desdeR = t; h.postDelayed(new Runnable() { public void run() { ((Lite) act).revisarPuertas(); } }, 420); }
-        boolean r = reversa && t - desdeR >= 400;
+        else if (desdeR == 0) { desdeR = t; h.postDelayed(new Runnable() { public void run() { act.revisarPuertas(); } }, 270); }
+        boolean r = reversa && t - desdeR >= 250;
         Object m = v == null ? null : v.get("marcha");
         String marcha = r ? "R" : m == null || "R".equals(m) || "–".equals(m) ? "N" : m.toString();
         Object d = v == null ? null : v.get("direccional");
-        boolean em = si(v, "emergencia"), dir = !em && ("Izquierda".equals(d) || "Derecha".equals(d));
-        Object vel = v == null ? null : v.get("velocidad");
-        medirLento(marcha, vel, kmh);
-        if (lista && !viendo) {
-            boolean quiere = abriria(reversa && t - desdeR >= 180, dir, em, kmh);
-            if (reversa && t - desdeR < 180) h.postDelayed(seguir, 200);
-            if (quiere && saliendo == 0 && !enviadoAbre && launcherAlFrente && empezar()) h.postDelayed(seguir, PASO + 10);
-            if (!quiere && saliendo != 0 && !enviadoAbre && !aManoVa(t)) deshacer();   // se arrepintió a medio camino
-            if (quiere && saliendo != 0 && t - saliendo < PASO) return;   // el carro todavía va en camino
-            enviadoAbre = quiere;
-        }
+        boolean em = si(v, "emergencia");
         Bundle b = new Bundle();
+        if (v != null && v.get("velocidad") != null) b.putString("speed", "{\"current_speed\":" + Math.round(kmh) + "}");
         b.putString("gear_box", "{\"mode\":\"" + marcha + "\"}");
         b.putString("light", "{\"turn_left\":\"" + (!em && "Izquierda".equals(d) ? "on" : "off") + "\",\"turn_right\":\"" + (!em && "Derecha".equals(d) ? "on" : "off") + "\"}");
         b.putString("double_flash", "{\"double_flash\":" + (em ? 1 : 0) + "}");
         b.putString("door", "{\"front_left\":" + uno(v, "puerta_di") + ",\"front_right\":" + uno(v, "puerta_dd") + ",\"back_left\":" + uno(v, "puerta_ti") + ",\"back_right\":" + uno(v, "puerta_td") + ",\"luggage\":" + uno(v, "maletera") + "}");
-        if (vel != null) b.putString("speed", "{\"current_speed\":" + Math.round(kmh) + "}");
         Object g = v == null ? null : v.get("volante");   // esta RAV4 manda siempre 0: en ese caso no se pisa el ángulo que dé la radio
         if (g instanceof Number && (((Number) g).intValue() != 0 || enviado.contains("steering"))) b.putString("steering_wheel", "{\"angle\":" + -((Number) g).intValue() + "}");
         StringBuilder s = new StringBuilder();
         for (String k : new java.util.TreeSet<String>(b.keySet())) s.append(k).append(b.getString(k));
-        final String todo = s.toString();
+        String todo = s.toString();
         if (todo.equals(enviado) && t - latido < 5000) return;
-        enviado = todo; latido = t;
-        act.sendOrderedBroadcast(new Intent().setClassName(act, "pe.radio.orbita360.Puente").addFlags(Intent.FLAG_RECEIVER_FOREGROUND).putExtras(b), null, new BroadcastReceiver() {
-            public void onReceive(Context c, Intent i) { Bundle g = getResultExtras(false); if (g != null && g.containsKey("reversa")) gustos = g; respuesta(getResultCode(), launcherAlFrente); }
-        }, h, 0, null, null);
-    }
-
-    private void respuesta(int e, boolean launcherAlFrente) {
-        long t = SystemClock.elapsedRealtime();
-        lista = e == LISTA;
-        if (e == LISTA) { mal = 0; if (!prefs.getBoolean("camara360", false)) prefs.edit().putBoolean("camara360", true).apply(); return; }
-        enviado = "";   // en cuanto haya imagen se le repite todo
+        if (Servicio.contar(b)) enviado = todo; else enviado = "";   // en cuanto esté lista se le repite todo
         latido = t;
-        if (e == APAGADA) viendo = false;   // se cerró de golpe y no alcanzó a avisar
-        if (e == APAGADA || !launcherAlFrente) { mal = 0; return; }
-        if (mal == 0) mal = t;
-        else if (t - mal > 40000) { mal = 0; activa = false; act.stopService(servicio()); }   // no consigue imagen: suelta la cámara para la app de fábrica, hasta el próximo arranque
     }
-
-    private boolean enviadoAbre;
-    private boolean aManoVa(long t) { return manual && t - saliendo < 3000; }
-    private boolean manual;
 
     private static boolean si(Map<String, Object> v, String k) { return v != null && Boolean.TRUE.equals(v.get(k)); }
     private static int uno(Map<String, Object> v, String k) { return si(v, k) ? 1 : 0; }

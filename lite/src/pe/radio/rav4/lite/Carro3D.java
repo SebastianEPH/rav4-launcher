@@ -14,6 +14,8 @@ import android.os.SystemClock;
 import android.util.Log;
 import android.view.MotionEvent;
 
+import pe.radio.orbita360.Escena;
+
 import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -233,24 +235,82 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         }
     }
 
-    /** Hacia dónde va corrido el carro en la pantalla (0 = al centro, 1 = pegado a la izquierda), cuánto dura el viaje y si está yendo a la cámara 360. */
-    private float lado = 0.055f, lado0 = 0.055f, lado1 = 0.055f, dura = 0.9f;
-    private boolean fuera;
+    /** Hacia dónde va corrido el carro en la pantalla (0 = al centro, 1 = pegado a la izquierda) y hacia abajo; cuánto dura el viaje. */
+    private float lado = 0.055f, lado0 = 0.055f, lado1 = 0.055f, bajo = 0.005f, bajo0 = 0.005f, bajo1 = 0.005f, dura = 0.9f;
+    /** Cuánto se ve el fondo con la pista: se apaga al llegar a la cámara 360. */
+    private float fondo = 1, fondo0 = 1, fondo1 = 1;
 
-    /** Lo lleva a como se ve en la cámara 360: desde arriba, con el frente hacia arriba y en el tercio de un costado. */
-    void ir360(boolean derecha, float segundos) {
-        synchronized (this) {
-            fuera = true; tocando = false; soltarEn = 0;
-            ir("arriba");
-            el1 = 89; dist1 = 21.5f; campo1 = 26; lado1 = derecha ? -0.333f : 0.333f; dura = segundos;
-        }
+    // ======================= cámara 360: se dibuja aquí mismo, alrededor de este mismo carro =======================
+    private static final int LAUNCHER = 0, YENDO = 1, CAMARA = 2, SALIENDO = 3;
+    private volatile int modo = LAUNCHER;
+    private boolean fuera;
+    private float aparece;   // las cámaras, de 0 a 1
+    private Escena escena;
+    private boolean escenaNueva;
+    private Runnable alVerse;
+    private final float[] pv360 = new float[16], ojo360 = new float[3];
+
+    Escena escena360() {
+        if (escena != null) return escena;
+        final Escena e = new Escena(new Escena.Lienzo() {
+            public void pedir() { if (modo != LAUNCHER) requestRender(); }
+            public void encolar(Runnable r) { queueEvent(r); }
+        }, new Escena.Coche() {
+            public void nuevoContexto() { }
+            public boolean mover(boolean[] p, boolean i, boolean d, boolean em, boolean r, float kmh, float ruedas, float dt, long t) { return false; }   // ya lo mueve el launcher
+            public void dibujar(float[] pv, float[] o) { carro360(pv, o); }
+        });
+        queueEvent(new Runnable() { public void run() { escenaNueva = true; escena = e; } });
+        return e;
     }
 
-    /** De vuelta de la cámara 360: regresa a su sitio. */
-    void volver360() { synchronized (this) { if (!fuera) return; fuera = false; peso = 0; ir("inicio"); } }
+    /** El carro de siempre, mirado desde donde lo pide la cámara 360. */
+    private void carro360(float[] pv, float[] o) {
+        Datos d = datos;
+        if (d == null || !subido) return;
+        System.arraycopy(PV, 0, pv360, 0, 16); System.arraycopy(ojo, 0, ojo360, 0, 3);
+        float az9 = az, el9 = el;
+        System.arraycopy(pv, 0, PV, 0, 16); System.arraycopy(o, 0, ojo, 0, 3);
+        az = (float) Math.toDegrees(Math.atan2(-o[2], o[0])); el = (float) Math.toDegrees(Math.atan2(o[1] - 0.72f, Math.hypot(o[0], o[2])));
+        GLES30.glEnable(GLES30.GL_DEPTH_TEST); GLES30.glDepthFunc(GLES30.GL_LEQUAL); GLES30.glDepthMask(true); GLES30.glDisable(GLES30.GL_BLEND);
+        preparar(d);
+        capa(d, 0);
+        GLES30.glDepthMask(false);
+        GLES30.glEnable(GLES30.GL_BLEND);
+        GLES30.glBlendFuncSeparate(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA, GLES30.GL_ONE, GLES30.GL_ONE_MINUS_SRC_ALPHA);
+        capa(d, 1);
+        placas(d);
+        GLES30.glDepthMask(true); GLES30.glDisable(GLES30.GL_BLEND); GLES30.glDisable(GLES30.GL_DEPTH_TEST);
+        GLES30.glBindVertexArray(0);
+        az = az9; el = el9;
+        System.arraycopy(pv360, 0, PV, 0, 16); System.arraycopy(ojo360, 0, ojo, 0, 3);
+    }
+
+    /** Gira el carro hasta verlo desde arriba, en el tercio de un costado, y ahí aparecen las cámaras. Con 0 segundos va directo. */
+    void ir360(float segundos, Runnable alVerse) {
+        synchronized (this) {
+            fuera = true; tocando = false; soltarEn = 0; aparece = 0; this.alVerse = alVerse;
+            ir("arriba");
+            el1 = 89.5f; campo1 = 6; dist1 = 4.65f / (float) Math.tan(Math.toRadians(3)); lado1 = escena != null && escena.alaDerecha() ? -1 / 3f : 1 / 3f; bajo1 = 0; fondo1 = 0; dura = Math.max(0.01f, segundos);
+            modo = YENDO;
+            if (segundos == 0) { viaje = 1; az = az1; el = el1; dist = dist1; campo = campo1; lado = lado1; bajo = 0; fondo = 0; modo = CAMARA; }
+        }
+        requestRender();
+    }
+
+    /** Las cámaras se apagan y el carro regresa a su sitio. */
+    void volver360(boolean animada) {
+        synchronized (this) {
+            if (!fuera) return;
+            if (animada) modo = modo == YENDO ? LAUNCHER : SALIENDO;
+            if (!animada || modo == LAUNCHER) { modo = LAUNCHER; regresar(); if (!animada) { viaje = 1; az = az1; el = el1; dist = dist1; campo = campo1; lado = lado1; bajo = bajo1; fondo = 1; } }
+        }
+        requestRender();
+    }
+    private void regresar() { fuera = false; aparece = 0; peso = 0; ir("inicio"); }
 
     private void ir(String v) {
-        lado0 = lado; lado1 = 0.055f; dura = 0.9f;
+        lado0 = lado; lado1 = 0.055f; bajo0 = bajo; bajo1 = 0.005f; fondo0 = fondo; fondo1 = 1; dura = 0.9f;
         actual = v; espera = null;
         float[] l = lugar(v);
         az0 = az; el0 = el; dist0 = dist; campo0 = campo;
@@ -311,9 +371,9 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
     // Fondo y piso
     private static final String VF = "#version 300 es\nprecision highp float;layout(location=0) in vec2 a;out vec2 q;void main(){q=a;gl_Position=vec4(a,.9999,1.);}";
     private static final String GRIS = "vec3 fondo(vec2 q){float r=length((q-vec2(0.,.08))/vec2(1.42,1.5));return mix(mix(vec3(.149,.192,.227),vec3(.078,.106,.129),smoothstep(0.,.42,r)),vec3(.043,.063,.078),smoothstep(.42,.78,r));}\n";
-    private static final String FF = "#version 300 es\nprecision highp float;in vec2 q;out vec4 f;\n" + GRIS + "void main(){f=vec4(fondo(q)+(fract(sin(dot(gl_FragCoord.xy,vec2(12.99,78.23)))*43758.5)-.5)/255.,1.);}";
+    private static final String FF = "#version 300 es\nprecision highp float;in vec2 q;uniform float apaga;out vec4 f;\n" + GRIS + "void main(){f=vec4(fondo(q)*apaga+(fract(sin(dot(gl_FragCoord.xy,vec2(12.99,78.23)))*43758.5)-.5)/255.,1.);}";
     private static final String VP = "#version 300 es\nprecision highp float;layout(location=0) in vec2 a;uniform mat4 mvp;out vec2 p;void main(){p=a*vec2(20.,14.);gl_Position=mvp*vec4(p.x,0.,p.y,1.);}";
-    private static final String FP = "#version 300 es\nprecision highp float;in vec2 p;uniform vec2 pant;uniform float pista,linea,amb;uniform float l[14];uniform sampler2D som;out vec4 f;\n" + GRIS
+    private static final String FP = "#version 300 es\nprecision highp float;in vec2 p;uniform vec2 pant;uniform float pista,linea,amb,apaga;uniform float l[14];uniform sampler2D som;out vec4 f;\n" + GRIS
             + "float raya(float z,float c){float d=abs(z-c),k=max(fwidth(z),.001);return 1.-smoothstep(.07-k*.5,.07+k*.5,d);}\n"
             + "float charco(vec2 c,vec2 t){vec2 d=(p-c)/t;return exp(-dot(d,d));}\n"
             + "void main(){vec3 x=fondo(gl_FragCoord.xy/pant*2.-1.);float r=length(p),b=1.-smoothstep(2.,8.5,r);x=mix(x,vec3(.178,.212,.238),b*.75*amb);"
@@ -323,7 +383,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
             + "float ad=smoothstep(1.6,3.6,p.x);float h=l[0]*(charco(vec2(4.3,.75),vec2(1.7,.8))+charco(vec2(4.3,-.75),vec2(1.7,.8)))*.34+l[1]*(charco(vec2(6.6,.7),vec2(3.,1.))+charco(vec2(6.6,-.7),vec2(3.,1.)))*.4+l[4]*charco(vec2(3.1,0.),vec2(.8,1.3))*.18;"
             + "x+=h*ad*vec3(.82,.9,1.)*(1.+m*.5);x+=vec3(1.,.07,.04)*(l[8]*charco(vec2(-2.95,0.),vec2(.75,1.))*.42);x+=l[9]*charco(vec2(-3.,0.),vec2(.8,.9))*.26;"
             + "x+=vec3(1.,.5,.06)*.3*(l[6]*(charco(vec2(2.4,1.35),vec2(.6))+charco(vec2(-2.5,1.35),vec2(.6)))+l[5]*(charco(vec2(2.4,-1.35),vec2(.6))+charco(vec2(-2.5,-1.35),vec2(.6))));"
-            + "f=vec4(x,1.-smoothstep(9.,13.5,r));}";
+            + "f=vec4(x*apaga,1.-smoothstep(9.,13.5,r));}";
     private static final String VD = "#version 300 es\nprecision highp float;layout(location=0) in vec2 a;uniform mat4 pv;uniform vec3 c;uniform vec2 t;out vec2 q;void main(){q=a;vec4 p=pv*vec4(c,1.);p.xy+=a*t;gl_Position=p;}";
     private static final String FD = "#version 300 es\nprecision mediump float;in vec2 q;uniform vec4 col;out vec4 f;void main(){float r=length(q);float a=r<.14?mix(1.,.55,r/.14):r<.4?mix(.55,.12,(r-.14)/.26):mix(.12,0.,clamp((r-.4)/.6,0.,1.));f=vec4(col.rgb*a*col.a,1.);}";
 
@@ -338,6 +398,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
             GLES30.glGetIntegerv(GLES30.GL_SAMPLES, ms, 0);
             conSuavizado = ms[0] > 1;
             fbo = 0;   // el contexto es nuevo: lo anterior ya no existe
+            escenaNueva = escena != null;
             gpu += " · suavizado " + (conSuavizado ? "de pantalla" : "propio");
             prog = programa(VS, FS); progFondo = programa(VF, FF); progPiso = programa(VP, FP); progDestello = programa(VD, FD); progPlaca = programa(VL, FL);
             int[] n = new int[1];
@@ -456,12 +517,18 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         long t = SystemClock.uptimeMillis();
         if (prog == 0 || progDestello == 0) { GLES30.glClearColor(.05f, .07f, .09f, 1); GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT); return; }
         boolean sigue, corre;
-        synchronized (this) { sigue = mover(antes == 0 || t - antes > 200 ? 0.016f : (t - antes) / 1000f, t); corre = viaje < 1 || tocando; }
+        synchronized (this) { sigue = mover(antes == 0 || t - antes > 200 ? 0.016f : (t - antes) / 1000f, t); corre = viaje < 1 || tocando || modo != LAUNCHER; }
         antes = t;
         Datos d = datos;
         if (d != null && !subido) subir(d);
+        Escena e360 = escena;
+        if (e360 != null && escenaNueva) try { escenaNueva = false; long t9 = SystemClock.elapsedRealtime(); e360.nuevoContexto(); pe.radio.orbita360.Registro.anotar("cámara 360 preparada en " + (SystemClock.elapsedRealtime() - t9) + " ms · " + gpu); } catch (RuntimeException x) { escena = null; pe.radio.orbita360.Registro.falla("esta GPU no pudo preparar la cámara 360", x); }
+        boolean en360 = e360 != null && escena != null && modo >= CAMARA;
+        if (en360 || e360 != null && escena != null && modo == YENDO) sigue |= e360.avanzar(t);   // mientras gira ya va recibiendo la imagen
 
         if (fbo != 0) GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo);
+        if (en360) { triangulos = 0; e360.dibujar(ancho, alto, aparece); GLES30.glDepthMask(true); }
+        else {
         if (flotante) GLES30.glClearColor(0, 0, 0, 0); else GLES30.glClearColor(.05f, .07f, .09f, 1);
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT | GLES30.GL_DEPTH_BUFFER_BIT);
         camara();
@@ -474,7 +541,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         if (subido) { preparar(d); capa(d, 0); }
         GLES30.glBindVertexArray(vaoPlano);
         GLES30.glDepthMask(false);
-        if (!flotante) { GLES30.glUseProgram(progFondo); GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4); }
+        if (!flotante) { GLES30.glUseProgram(progFondo); GLES30.glUniform1f(u(progFondo, "apaga"), fondo); GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4); }
         if (subido) {
             if (!flotante) piso();
             GLES30.glEnable(GLES30.GL_BLEND);
@@ -488,6 +555,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
             dibujados = triangulos;
             if (msPrimero < 0) { msPrimero = SystemClock.elapsedRealtime() - nacio; Log.i("Carro3D", "primer cuadro con el carro a los " + msPrimero + " ms (lectura " + msCarga + " ms) · " + gpu); }
         }
+        }
         GLES30.glBindVertexArray(0);
         if (fbo != 0) {
             GLES30.glInvalidateFramebuffer(GLES30.GL_FRAMEBUFFER, 1, new int[]{GLES30.GL_DEPTH_ATTACHMENT}, 0);
@@ -496,7 +564,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
             GLES30.glBlitFramebuffer(0, 0, ancho, alto, 0, 0, ancho, alto, GLES30.GL_COLOR_BUFFER_BIT, GLES30.GL_NEAREST);
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0);
         }
-        if (error.isEmpty()) { int e = GLES30.glGetError(); if (e != 0) { error = "OpenGL " + e; Log.e("Carro3D", error); } }
+        if (error.isEmpty()) { int e = GLES30.glGetError(); if (e != 0) { if (en360) { pe.radio.orbita360.Registro.anotar("OpenGL " + e + " en la cámara 360"); } else { error = "OpenGL " + e; Log.e("Carro3D", error); } } }
 
         cuadros++;
         if (t - cuadrosT > 1000) { fps = cuadrosT == 0 || t - cuadrosT > 2000 ? 0 : (int) (cuadros * 1000L / (t - cuadrosT)); cuadros = 0; cuadrosT = t; medirFluidez(sigue && !soloPulso); }
@@ -523,10 +591,16 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         if (viaje < 1) {
             viaje = Math.min(1, viaje + dt / dura);
             float k = fuera ? viaje * viaje * (3 - 2 * viaje) : 1 - (float) Math.pow(1 - viaje, 3);
-            lado = lado0 + (lado1 - lado0) * k;
-            az = az0 + (az1 - az0) * k; el = el0 + (el1 - el0) * k; dist = dist0 + (dist1 - dist0) * k; campo = campo0 + (campo1 - campo0) * k;
+            lado = lado0 + (lado1 - lado0) * k; bajo = bajo0 + (bajo1 - bajo0) * k;
+            float kf = fondo1 < fondo0 ? Math.max(0, viaje * 2 - 1) : Math.min(1, viaje * 2); fondo = fondo0 + (fondo1 - fondo0) * kf;
+            az = az0 + (az1 - az0) * k; el = el0 + (el1 - el0) * k; campo = campo0 + (campo1 - campo0) * k;
+            // se interpola el tamaño con que se ve, no la distancia: la cámara 360 mira desde muy lejos, casi sin perspectiva
+            float h0 = dist0 * tan(campo0), h1 = dist1 * tan(campo1); dist = (h0 + (h1 - h0) * k) / tan(campo);
             s = true;
         }
+        if (modo == YENDO && viaje >= 1) modo = CAMARA;
+        if (modo == CAMARA && aparece < 1 && escena != null && escena.conImagen()) { if (aparece == 0 && alVerse != null) { post(alVerse); alVerse = null; } aparece = Math.min(1, aparece + dt / 0.35f); s = true; }
+        if (modo == SALIENDO) { aparece -= dt / 0.2f; if (aparece <= 0) { modo = LAUNCHER; regresar(); } s = true; }
         boolean abierta = false;
         for (float a : abre) abierta |= a > 0;
         soloPulso = abierta && !s;
@@ -534,11 +608,13 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         return s || abierta;
     }
 
+    private static float tan(float campo) { return (float) Math.tan(Math.toRadians(campo / 2)); }
+
     private void camara() {
         double a = Math.toRadians(az), e = Math.toRadians(el);
         ojo[0] = (float) (Math.cos(a) * Math.cos(e) * dist) - 0.02f; ojo[1] = Math.max(0.12f, (float) (Math.sin(e) * dist) + 0.72f); ojo[2] = (float) (-Math.sin(a) * Math.cos(e) * dist);
-        float n = 1, al = (float) Math.tan(Math.toRadians(campo / 2)) * n, an = al * ancho / alto, cx = flotante ? 0 : an * 2 * lado, cy = -al * 2 * 0.005f;   // el carro va un poco a la izquierda: a la derecha están los datos
-        Matrix.frustumM(P, 0, -an + cx, an + cx, -al - cy, al - cy, n, 60);
+        float n = Math.max(1, dist - 30), al = (float) Math.tan(Math.toRadians(campo / 2)) * n, an = al * ancho / alto, cx = flotante ? 0 : an * 2 * lado, cy = -al * 2 * bajo;   // el carro va un poco a la izquierda: a la derecha están los datos
+        Matrix.frustumM(P, 0, -an + cx, an + cx, -al - cy, al - cy, n, 130);
         Matrix.setLookAtM(V, 0, ojo[0], ojo[1], ojo[2], -0.02f, 0.72f, 0, 0, 1, 0);
         Matrix.multiplyMM(PV, 0, P, 0, V, 0);
     }
@@ -554,6 +630,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         GLES30.glUniform1f(u(progPiso, "pista"), pista);
         GLES30.glUniform1f(u(progPiso, "linea"), movil);
         GLES30.glUniform1f(u(progPiso, "amb"), tenue);
+        GLES30.glUniform1f(u(progPiso, "apaga"), fondo);
         GLES30.glUniform1fv(u(progPiso, "l"), LUCES, brillo, 0);
         GLES30.glUniform1i(u(progPiso, "som"), 0);
         GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4);

@@ -128,7 +128,7 @@ public class Lite extends Activity {
         immersive();
         brightGuard();
         if (auto != null) auto.ver(true);
-        if (camara != null) camara.volvio();
+        if (camara != null) camara.seVe();
         if (userReady) Config.leer(this, prefs);   // por si se editó el archivo
     }
 
@@ -136,6 +136,7 @@ public class Lite extends Activity {
     protected void onStop() {
         super.onStop();
         visible = false;
+        if (camara != null) camara.noSeVe();
         h.post(puertasTick);   // si quedó una puerta abierta, avisa encima de la app que se abrió
         if (auto != null) auto.ver(false);   // deja de dibujar, pero la conexión con el adaptador sigue
     }
@@ -155,11 +156,13 @@ public class Lite extends Activity {
     @Override
     protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
+        if (i.getBooleanExtra("camara360", false)) return;   // viene a mostrar la cámara
+        if (camara != null && camara.abierta) camara.alLauncher();
         closeDrawer();   // botón Inicio con el cajón abierto: vuelve al Cockpit
     }
 
     @Override
-    public void onBackPressed() { closeDrawer(); }
+    public void onBackPressed() { if (camara != null && camara.abierta) camara.salir(); else closeDrawer(); }
 
     // ======================= arranque temprano (directBootAware) =======================
     /** La radio abre el launcher antes de que Android desbloquee los datos del usuario; hasta entonces no hay prefs normales ni lista de apps. */
@@ -189,10 +192,20 @@ public class Lite extends Activity {
         userReady = true;
         Config.leer(this, prefs);
         loadApps();
-        camara = new Camara360(this, prefs, h);
-        camara.iniciar();
+        desbloqueado = true;
+        armarCamara();
         // permisos: se piden una sola vez, un rato después de arrancar para no frenar la primera pantalla
         h.postDelayed(new Runnable() { public void run() { askPermissionsOnce(); } }, 2500);
+    }
+
+    private boolean desbloqueado;
+    void camara360(boolean abrir) { if (camara == null) return; if (abrir) camara.aMano(); else camara.alLauncher(); }
+    /** La cámara 360 se engancha al carro 3D en cuanto existen los dos. */
+    private void armarCamara() {
+        if (camara != null || auto == null || !desbloqueado || Build.VERSION.SDK_INT < 26) return;
+        pe.radio.orbita360.Registro.iniciar(this);
+        camara = new Camara360(this, prefs, h, auto.carro(), root);
+        camara.iniciar();
     }
 
     private void startServices() {
@@ -248,7 +261,7 @@ public class Lite extends Activity {
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
         Config.leer(this, prefs);
-        if (camara != null) camara.iniciar();
+        if (camara != null) camara.permisos();
         if (code == 1) h.postDelayed(new Runnable() { public void run() { askPermissionsOnce(); } }, 800);
     }
 
@@ -343,6 +356,7 @@ public class Lite extends Activity {
             LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(0, -1, 1f);
             l.leftMargin = dp(12);
             row.addView(auto, l);
+            armarCamara();
         }
         gaugeView.setVisibility(on ? View.GONE : View.VISIBLE);
         rightView.setVisibility(on ? View.GONE : View.VISIBLE);
@@ -751,7 +765,7 @@ public class Lite extends Activity {
                 enCarro = !isOpen() && autoOn() && auto.enCarro(downX, downY);
                 break;
             case MotionEvent.ACTION_MOVE:
-                if (!swiping && !enCarro && barra == null) {
+                if (!swiping && !enCarro && barra == null && (camara == null || !camara.abierta)) {
                     float dx = e.getX() - downX, dy = e.getY() - downY;
                     if (Math.abs(dx) > dp(40) && Math.abs(dx) > Math.abs(dy) * 1.5f) {
                         swiping = true;   // a partir de aquí es un gesto: se cancela el toque en la vista de abajo
@@ -827,25 +841,18 @@ public class Lite extends Activity {
     private Camara360 camara;
     private View encima, columna;   // todo lo que va sobre el carro; la columna de íconos
 
-    /** Paso a la cámara 360: los datos se retiran y el carro se va al costado, visto desde arriba. false = no hay qué animar. */
-    boolean ir360(boolean derecha, float s) {
-        if (!visible || isOpen() || !autoOn()) return false;
-        cerrarBarra.run();
+    /** Los datos y los íconos se retiran para dejar sitio a la cámara 360, o vuelven. */
+    void esconder(final boolean si, boolean animado) {
+        if (barra != null) cerrarBarra.run();
+        if (si && isOpen()) closeDrawer();
         encima.animate().cancel(); columna.animate().cancel();
-        encima.animate().alpha(0).setStartDelay(0).setDuration(280).start();
-        columna.animate().translationX(-dp(90)).setStartDelay(0).setDuration(320).start();
-        auto.ir360(derecha, s);
-        return true;
+        encima.setVisibility(View.VISIBLE);
+        int d = animado ? 260 : 0, e = animado && !si ? 650 : 0;
+        encima.animate().alpha(si ? 0 : 1).setStartDelay(e).setDuration(d).withEndAction(new Runnable() { public void run() { if (si) encima.setVisibility(View.INVISIBLE); } }).start();
+        columna.animate().translationX(si ? -dp(90) : 0).setStartDelay(e).setDuration(d).start();
     }
 
     boolean seVe() { return visible; }
-
-    void volver360() {
-        encima.animate().cancel(); columna.animate().cancel();
-        encima.animate().alpha(1).setStartDelay(450).setDuration(350).start();
-        columna.animate().translationX(0).setStartDelay(450).setDuration(350).start();
-        if (auto != null) auto.volver360();
-    }
 
     private boolean enReversa() { return reversaRadio || "R".equals(dato("marcha")); }
     private final BroadcastReceiver reversaRx = new BroadcastReceiver() {
@@ -857,8 +864,8 @@ public class Lite extends Activity {
             h.removeCallbacks(this);
             if (aviso == null) aviso = new Aviso(Lite.this);
             Map<String, Object> otro = extra == null ? null : extra.puertas();
-            if (camara != null) { if (otro != null) camara.avisar(otro, "R".equals(otro.get("marcha")), ((Number) otro.get("velocidad")).floatValue(), visible); else camara.avisar(vivo() ? obd.v : null, enReversa(), curKmh, visible); }
-            aviso.actualizar(otro != null ? otro : vivo() ? obd.v : null, otro != null ? ((Number) otro.get("velocidad")).floatValue() : curKmh, (camara != null && camara.viendo) || (extra == null || !extra.siempre()) && (visible || (otro != null ? "R".equals(otro.get("marcha")) : enReversa())));
+            if (camara != null) { if (otro != null) camara.avisar(otro, "R".equals(otro.get("marcha")), ((Number) otro.get("velocidad")).floatValue()); else camara.avisar(vivo() ? obd.v : null, enReversa(), curKmh); }
+            aviso.actualizar(otro != null ? otro : vivo() ? obd.v : null, otro != null ? ((Number) otro.get("velocidad")).floatValue() : curKmh, (camara != null && camara.abierta) || (extra == null || !extra.siempre()) && (visible || (otro != null ? "R".equals(otro.get("marcha")) : enReversa())));
             h.postDelayed(this, otro != null ? 100 : 500);   // con el carro real no espera: el adaptador lo llama apenas cambia una puerta
         }
     };
