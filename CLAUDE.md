@@ -320,7 +320,10 @@ Segunda versión pedida por el usuario: **solo el Cockpit (más el tema de prueb
   y su puerta cerrada). Copiloto sentado y su cinturón: 3B1, bytes 3 bits 3-2 y 1-0 (1 = sí, 2 = no; el 2 se vio en el carro, **el 1 falta confirmarlo**). Atrás no hay señales.
   3B1 es impar y no entra en la escucha de medio bus: se busca aparte cada 5 s.
 - **Mantener 3 segundos el espacio vacío encima del carro abre ZLINK** (CarPlay), sin ninguna señal ni animación (`Carro3D.encima`). Arrastrar ahí sigue girando el carro.
-- Sin botones de vista: la cámara va sola y el carro se gira con el dedo.
+- **Desde dónde se ve el carro del inicio**: todo en `Enfoque.java` (sin Android, pruebas en `lite/pruebas/enfoque.sh`). En P de frente; en otra marcha de atrás, girando hacia donde dobla; desde 30 km/h derecho; algo abierto, ese lado.
+  Si él lo mueve con el dedo **se queda ahí** hasta que cambie la situación (antes volvía solo a los 12 s y le molestaba). Esta RAV4 manda el timón siempre en 0: ahí vale la direccional.
+- **Apariencia** (`Tono.java`): los colores se escriben para el tema oscuro y `Tono.c` los traduce (`Tono.Pincel`, `Tono.letra`). Hay 5 oscuros y 3 claros; **por ahora solo se cambian desde la vista previa**: falta que el dueño elija cuál va de día y cuál de noche.
+- **Luces de atrás** (en `../rav4-model`): posición y freno, solo la zona roja de afuera; reversa, la blanca; direccional, la ámbar. La carcasa, el rojo del portón y el reflector de abajo son adorno.
 - **Temperatura del motor** (`Clima.motor`, encima del aire, pegada a la derecha): simple, como el indicador del tablero (pedido del dueño): C y H arriba, símbolo al medio, base con extremos levantados y un bloque encima, igual que en su foto; sin número ni zonas de colores. Nunca cambia de color (pedido del dueño).
 - **Aire** (`Clima.java`, abajo a la derecha): A/C, ventilador y temperatura de afuera; **sin desempañador** (el dueño pidió quitarlo). confirmados en el carro A/C (3B0), compresor (380 byte 0 bit **7**, no 6), ventilador y temperatura exterior (380). Sin confirmar: nivel, recirculación y
   desempañador delantero (381). El carro no dio la temperatura elegida ni la de cabina.
@@ -355,6 +358,9 @@ http://localhost:4180/lite.html (`npm run vista`; otro puerto con `PUERTO=4181`)
 (`auto3d/vista/carro.mjs`, habla como el adaptador en el puerto 35000). Se instala en el emulador `lite/build/OrbitaVista.apk` (`VISTA=1 lite/build.sh`): mismo `lite/src`, solo cambia
 que se conecta a ese carro (`lite/vista`). No se entrega. Nada en la pantalla debe decir simulador ni demo.
 Con `-gpu host` el emulador se cae al salir de Órbita: arrancarlo con `-gpu swiftshader_indirect` (más lento, unos 11 cuadros por segundo; la fluidez real se mide en la radio).
+
+**El emulador 5554 y el puerto 4181 son los que mira el dueño**: no instalar ni probar ahí mientras trabaja (se le cerraba la app y creyó que fallaba). Para probar: otro emulador y `EMU=5582 PUERTO=4182 PUERTO_OBD=35001`, desviando en ese emulador el puerto 35000 al 35001.
+Actualizar el suyo una sola vez, al terminar. La página tiene las reglas de la cámara y del carro en vivo; las imágenes de la cámara salen de `../orbita-360/vista/datos/escenas` (no se suben).
 
 ### Lite en dos versiones: QA y productiva
 - **La QA sirve sin el carro**: siempre usa un carro de ejemplo (`Qa.java`) que se maneja con el botón «Demo», visible también sobre la cámara: palanca, velocidad, timón, puertas, luces, cinturones, aire y recorridos,

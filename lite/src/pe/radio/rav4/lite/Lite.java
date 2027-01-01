@@ -205,6 +205,7 @@ public class Lite extends Activity {
         if (camara != null || auto == null || !desbloqueado || Build.VERSION.SDK_INT < 26) return;
         pe.radio.orbita360.Registro.iniciar(this);
         camara = new Camara360(this, prefs, h, auto.carro(), root);
+        Version.iniciar(this);
         camara.iniciar();
     }
 
@@ -462,7 +463,7 @@ public class Lite extends Activity {
         TextView t = new TextView(this);
         t.setText(s);
         t.setTextSize(sp);
-        t.setTextColor(color);
+        Tono.letra(t, color);
         if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setIncludeFontPadding(false);
         return t;
@@ -657,9 +658,26 @@ public class Lite extends Activity {
         }
     }
 
+    private void fondoApps() {
+        float[] e = Tono.escena();
+        drawer.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, Tono.estilo != Tono.OSCURO ? new int[]{rgb(e, 6), rgb(e, 3)} : new int[]{0xFF0B1014, 0xFF1A2228}));
+    }
+    private static int rgb(float[] e, int i) { return 0xFF000000 | Math.round(e[i] * 255) << 16 | Math.round(e[i + 1] * 255) << 8 | Math.round(e[i + 2] * 255); }
+
+    /** Por qué el carro se ve desde donde se ve. */
+    String porqueCarro() { return auto == null ? "" : auto.carro().porque(); }
+
+    /** Cambia los colores de toda la pantalla al momento. */
+    void apariencia(int tono) {
+        Tono.poner(tono, root);
+        fondoApps();
+        if (isOpen()) bindPage();
+        if (auto != null) auto.carro().requestRender();
+    }
+
     private View buildDrawer() {
         drawer = new FrameLayout(this);
-        drawer.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFF0B1014, 0xFF1A2228}));
+        fondoApps();
         drawer.setVisibility(View.GONE);
         drawer.setClickable(true);
         LinearLayout col = new LinearLayout(this);
@@ -683,7 +701,6 @@ public class Lite extends Activity {
                 l.setSingleLine(true);
                 l.setEllipsize(TextUtils.TruncateAt.END);
                 l.setGravity(Gravity.CENTER);
-                l.setShadowLayer(dp(3), 0, dp(1), 0xCC000000);   // etiqueta sin fondo, con sombra
                 l.setPadding(dp(4), dp(12), dp(4), 0);
                 t.addView(l, new LinearLayout.LayoutParams(-1, -2));
                 tiles.add(t);
@@ -711,7 +728,9 @@ public class Lite extends Activity {
             final App a = list.get(idx);
             t.setVisibility(View.VISIBLE);
             ((ImageView) t.getChildAt(0)).setImageDrawable(a.icon);
-            ((TextView) t.getChildAt(1)).setText(a.label);
+            TextView l = (TextView) t.getChildAt(1);
+            l.setText(a.label);
+            l.setShadowLayer(Tono.claro() ? 0 : dp(3), 0, dp(1), 0xCC000000);   // etiqueta sin fondo; sobre oscuro, con sombra
             t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { launch(a); } });
             t.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) {
                 if (!a.cls.isEmpty()) try {
@@ -727,7 +746,7 @@ public class Lite extends Activity {
             View d = new View(this);
             GradientDrawable g = new GradientDrawable();
             g.setShape(GradientDrawable.OVAL);
-            g.setColor(i == page ? Gfx.ACC : 0x44FFFFFF);
+            g.setColor(Tono.c(i == page ? Gfx.ACC : 0x44FFFFFF));
             d.setBackground(g);
             LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(dp(9), dp(9));
             l.leftMargin = l.rightMargin = dp(5);

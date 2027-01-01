@@ -1,0 +1,36 @@
+package pe.radio.rav4.lite;
+
+/** Desde dónde se mira el carro del inicio, paso a paso. Correr con lite/pruebas/enfoque.sh */
+public final class EnfoquePrueba {
+    private static Enfoque e = new Enfoque(); private static Enfoque.Datos d = new Enfoque.Datos(); private static boolean dedo; private static int mal, n;
+    private static void es(String paso, String lugar, int corrido) {
+        if (e.mirar(d, dedo)) dedo = false;
+        n++; boolean ok = !dedo && e.lugar.equals(lugar) && e.corrido == corrido || dedo && lugar.equals("dedo"); if (!ok) mal++;
+        System.out.printf("%s %-46s %-10s %+d  %s%n", ok ? "ok  " : "MAL ", paso, dedo ? "dedo" : e.lugar, e.corrido, e.porque);
+    }
+    public static void main(String[] a) {
+        d.marcha = "P"; es("enciende en P", "frente", 0);
+        d.marcha = "N"; es("pasa a N", "atras", 0);
+        d.marcha = "R"; es("R", "atras", 0);
+        d.marcha = "D"; es("D", "atras", 0);
+        d.velocidad = 12; d.ruedas = -8; es("dobla un poco a la derecha", "atras", 18);
+        d.ruedas = -20; es("dobla mucho a la derecha", "atras", 32);
+        d.ruedas = 20; es("dobla a la izquierda", "atras", -32);
+        d.ruedas = 0; es("endereza", "atras", 0);
+        d.derecha = true; es("timón en 0 y direccional derecha", "atras", 32);
+        d.velocidad = 31; es("a 31: derecho aunque siga la direccional", "atras", 0);
+        d.velocidad = 27; es("a 27 sigue derecho", "atras", 0);
+        d.velocidad = 24; es("a 24 vuelve a girar", "atras", 32);
+        d.izquierda = true; es("emergencia: las dos, no dobla", "atras", 0);
+        d.izquierda = d.derecha = false; dedo = true; es("lo mueve con el dedo: se queda", "dedo", 0);
+        d.ruedas = 20; es("dobla: sigue como lo dejó", "dedo", 0);
+        d.velocidad = 32; es("pasa de 30: se alinea", "atras", 0);
+        d.velocidad = 0; d.ruedas = 0; d.marcha = "P"; es("estaciona", "frente", 0);
+        dedo = true; es("lo mueve en P: se queda", "dedo", 0);
+        d.puertaDi = true; es("abre su puerta", "conductor", 0);
+        dedo = true; d.puertaDd = true; es("abre otra", "todas", 0);
+        d.puertaDi = d.puertaDd = false; es("cierra todo", "frente", 0);
+        d.marcha = ""; d.velocidad = 8; es("sin palanca, pero anda", "atras", 0);
+        System.out.println((n - mal) + " de " + n + " bien"); if (mal > 0) System.exit(1);
+    }
+}

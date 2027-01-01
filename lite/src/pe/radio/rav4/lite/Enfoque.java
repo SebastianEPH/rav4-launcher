@@ -1,0 +1,77 @@
+package pe.radio.rav4.lite;
+
+/**
+ * DESDE DÓNDE SE MIRA EL CARRO DEL INICIO. Todas las reglas están aquí; {@link Carro3D} solo mueve la cámara. Sin Android: se prueba en la computadora con lite/pruebas/enfoque.sh.
+ *
+ * Manda la primera que se cumpla:
+ *   1. PUERTA   algo abierto                         → ese lado, para ver qué es
+ *   2. RAPIDO   30 km/h o más (hasta bajar de 25)    → de atrás, derecho y alineado con la pista
+ *   3. MARCHA   la palanca no está en P              → de atrás, mirando hacia adelante; gira un poco hacia donde se dobla (timón o direccional)
+ *   4. PARADO   en P, o no se sabe                   → de frente
+ *
+ * EL DEDO MANDA: si la persona movió el carro, se queda como lo dejó hasta que cambie la situación (por ejemplo, pasar de P a D).
+ */
+final class Enfoque {
+    static final int PARADO = 0, MARCHA = 1, RAPIDO = 2, PUERTA = 3;
+    static final float RAPIDO_DESDE = 30, RAPIDO_HASTA = 25;
+
+    /** Lo que dice el carro. */
+    static final class Datos {
+        String marcha = "";
+        float velocidad;
+        /** Grados que doblan las ruedas; positivo = izquierda. Esta RAV4 manda siempre 0: ahí vale la direccional. */
+        float ruedas;
+        boolean izquierda, derecha, freno;
+        boolean puertaDi, puertaDd, puertaTi, puertaTd, maletera;
+    }
+
+    int situacion = -1;
+    /** Nombre del lugar (ver `lugar`) y grados que se corre hacia un costado. */
+    String lugar = "frente"; int corrido;
+    String porque = "";
+
+    /** Devuelve si hay que mover la cámara. `movido`: la persona la dejó en otro lado. */
+    boolean mirar(Datos d, boolean movido) {
+        int s; String l; int c = 0; String p;
+        boolean izq = d.puertaDi || d.puertaTi, der = d.puertaDd || d.puertaTd;
+        if (izq || der || d.maletera) {
+            s = PUERTA; p = "Algo está abierto: se mira ese lado";
+            l = izq && der ? "todas" : izq ? d.maletera ? "atrasIzq" : d.puertaTi ? "puertasIzq" : "conductor" : der ? d.maletera ? "atrasDer" : d.puertaTd ? "puertasDer" : "copiloto" : "maletera";
+        } else if (d.velocidad >= RAPIDO_DESDE || situacion == RAPIDO && d.velocidad >= RAPIDO_HASTA) {
+            s = RAPIDO; l = "atras"; p = "A " + Math.round(d.velocidad) + " km/h: de atrás, derecho";
+        } else if (d.marcha.isEmpty() ? d.velocidad > 2 || d.freno : !d.marcha.equals("P")) {
+            s = MARCHA; l = "atras";
+            float g = Math.abs(d.ruedas);
+            int lado = g >= (corrido != 0 ? 3 : 5) ? d.ruedas > 0 ? -1 : 1 : d.izquierda == d.derecha ? 0 : d.izquierda ? -1 : 1;   // emergencia no es doblar
+            c = lado * (g >= 14 || g < 3 ? 32 : 18);
+            p = "Palanca en " + (d.marcha.isEmpty() ? "marcha" : d.marcha) + (lado == 0 ? ": de atrás, mirando adelante" : lado < 0 ? ": dobla a la izquierda" : ": dobla a la derecha");
+        } else { s = PARADO; l = "frente"; p = "En P: de frente"; }
+
+        boolean otra = s != situacion || s == PUERTA && !l.equals(lugar), mueve = otra || !movido && (!l.equals(lugar) || c != corrido);
+        situacion = s; porque = movido && !otra ? "Como lo dejaste con el dedo" : p;
+        if (mueve) { lugar = l; corrido = c; }
+        return mueve;
+    }
+
+    /** Ángulo (0 = de frente, 90 = costado izquierdo, 180 = de atrás), altura y distancia. */
+    static float[] donde(String lugar, int corrido) {
+        float[] r = base(lugar);
+        r[0] += corrido;
+        return r;
+    }
+    private static float[] base(String l) {
+        switch (l) {
+            case "conductor": return new float[]{88, 14, 7.2f};
+            case "copiloto": return new float[]{-88, 14, 7.2f};
+            case "puertasIzq": return new float[]{96, 15, 7.6f};
+            case "puertasDer": return new float[]{-96, 15, 7.6f};
+            case "atrasIzq": return new float[]{135, 15, 9.8f};
+            case "atrasDer": return new float[]{-135, 15, 9.2f};
+            case "maletera": return new float[]{146, 16, 9.6f};
+            case "todas": return new float[]{28, 44, 9.4f};
+            case "arriba": return new float[]{180, 87, 14};
+            case "atras": return new float[]{180, 17, 8.2f};
+            default: return new float[]{36, 12, 7.9f};   // de frente, un poco hacia el lado del conductor
+        }
+    }
+}

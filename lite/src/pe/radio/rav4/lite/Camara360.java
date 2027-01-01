@@ -133,7 +133,7 @@ final class Camara360 implements Vista360.Anfitrion {
     // ======================= informe en el USB =======================
     private java.io.File destino;
     private TextView letrero;
-    private static final String[] FOTOS = {"vista_adelante", "vista_atras", "vista_izquierda", "vista_derecha", "vista_ancho", "vista_cerca"};
+    private static final String[] FOTOS = {"vista_adelante", "vista_atras", "vista_izquierda", "vista_derecha", "vista_llantas", "vista_3d"};
 
     /** Botón «Guardar informe»: abre la cámara, saca una foto de cada vista y junta registros, ajustes y calibración en una carpeta del USB. */
     void informe() {
@@ -195,7 +195,8 @@ final class Camara360 implements Vista360.Anfitrion {
         boolean em = si(v, "emergencia");
         Bundle b = new Bundle();
         if (v != null && v.get("velocidad") != null) b.putString("speed", "{\"current_speed\":" + Math.round(kmh) + "}");
-        b.putString("gear_box", "{\"mode\":\"" + marcha + "\"}");
+        b.putString("gear_box", "{\"mode\":\"" + marcha + "\",\"palanca\":\"" + (m == null || "–".equals(m) ? "" : m) + "\"}");
+        if (v != null && v.get("freno_mano") instanceof Boolean) b.putString("hand_brake", "{\"on\":" + v.get("freno_mano") + "}");
         b.putString("light", "{\"turn_left\":\"" + (!em && "Izquierda".equals(d) ? "on" : "off") + "\",\"turn_right\":\"" + (!em && "Derecha".equals(d) ? "on" : "off") + "\"}");
         b.putString("double_flash", "{\"double_flash\":" + (em ? 1 : 0) + "}");
         b.putString("door", "{\"front_left\":" + uno(v, "puerta_di") + ",\"front_right\":" + uno(v, "puerta_dd") + ",\"back_left\":" + uno(v, "puerta_ti") + ",\"back_right\":" + uno(v, "puerta_td") + ",\"luggage\":" + uno(v, "maletera") + "}");

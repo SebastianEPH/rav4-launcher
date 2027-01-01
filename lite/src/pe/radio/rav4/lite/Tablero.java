@@ -21,7 +21,7 @@ final class Tablero extends View {
     private static final int TXT = 0xFFF2F5F7, DIM = 0x9EE2EAF0, RAYA = 0x24FFFFFF, VERDE = 0xFF30D158, ROJO = 0xFFFF5A4D, AMBAR = 0xFFFFB020;
     private static final String[] PUERTAS = {"puerta_di", "Conductor", "puerta_dd", "Copiloto", "puerta_ti", "Trasera izquierda", "puerta_td", "Trasera derecha", "maletera", "Maletera"};
     private static final String[] TESTIGOS = {"luz_posicion", "luz_baja", "luz_alta", "luz_niebla", "emergencia", "freno_mano", "cinturon", "seguros"};
-    private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint p = new Tono.Pincel();
     private final Typeface medio = Typeface.create("sans-serif-medium", Typeface.NORMAL);
     private final Path path = new Path();
     private final RectF r = new RectF();
@@ -83,6 +83,7 @@ final class Tablero extends View {
         p.setLetterSpacing(0);
         texto(c, "km/h", 18 * u, 140 * u, 19, DIM, false, I);
         String[] g = {"P", "R", "N", "D", "S"};
+        if (Tono.claro()) { p.setColor(0xA0101418); r.set(10 * u, 158 * u, 228 * u, 212 * u); c.drawRoundRect(r, 14 * u, 14 * u, p); }   // base clara: el carro, oscuro, pasa por detrás
         for (int i = 0; i < 5; i++) {
             float x = (34 + i * 42) * u;
             boolean on = vivo && g[i].equals(v.get("marcha"));
@@ -133,7 +134,7 @@ final class Tablero extends View {
             float m = p.measureText(s) / 2 + 22 * u;
             boolean grave = vel > 5;
             p.setColor(grave ? 0xFFE5322A : AMBAR); r.set(cx - m, by - 24 * u, cx + m, by + 24 * u); c.drawRoundRect(r, 16 * u, 16 * u, p);
-            texto(c, s, cx, by + 7 * u, 20, grave ? 0xFFFFFFFF : 0xFF1C1200, true, M);
+            texto(c, s, cx, by + 7 * u, 20, grave ? Tono.BLANCO : 0xFF1C1200, true, M);
         } else if (aviso.length() > 0) texto(c, aviso, cx, by + 7 * u, 18, DIM, false, M);
 
         panel(c);
@@ -162,7 +163,7 @@ final class Tablero extends View {
         float av = alerta ? k : 1 - k;
         if (sinAntes == 0 || av == 0) return;
         c.save();
-        c.translate(getWidth() - 244 * u, 340 * u);
+        c.translate(getWidth() - 244 * u, 288 * u);
         c.saveLayerAlpha(0, 0, ancho, alto, Math.round(255 * av));
         p.setStyle(Paint.Style.FILL); p.setColor(0xCC0E1418);
         r.set(0, 0, ancho, alto); c.drawRoundRect(r, 22 * u, 22 * u, p);

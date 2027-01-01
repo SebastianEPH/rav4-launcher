@@ -48,10 +48,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
     // ---- cámara ----
     private float az = 40, el = 13, dist = 10.3f, campo = 26;
     private float az0, el0, dist0, campo0, az1, el1, dist1, campo1, viaje = 1;
-    private String actual = "inicio", espera;
-    private boolean auto = true, tocando;
-    private int peso;
-    private long volver, soltarEn;
+    private boolean tocando;
     private float tx, ty, pinza;
     // ---- dibujo ----
     private volatile Datos datos;
@@ -168,14 +165,14 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
             boolean gi = em || "Izquierda".equals(v.get("direccional")), gd = em || "Derecha".equals(v.get("direccional"));
             float[] q = new float[LUCES];
             q[BAJA] = baja ? 1 : 0; q[ALTA] = si(v, "luz_alta") ? 1 : 0; q[DIA] = si(v, "luz_dia") ? 1 : 0; q[POSICION] = q[COLA] = pos || baja ? 1 : 0; q[NIEBLA] = si(v, "luz_niebla") ? 1 : 0;
-            q[FRENO] = fr ? 1 : pos || baja ? 0.17f : 0; q[TERCERA] = fr ? 1 : 0; q[REVERSA] = r ? 1 : 0; q[AUX] = q[AUX_BORDE] = si(v, "luz_auxiliar") ? 1 : 0; q[BARRA] = si(v, "luz_barra") ? 1 : 0;
+            q[FRENO] = fr ? 1 : pos || baja ? 0.36f : 0; q[TERCERA] = fr ? 1 : 0; q[REVERSA] = r ? 1 : 0; q[AUX] = q[AUX_BORDE] = si(v, "luz_auxiliar") ? 1 : 0; q[BARRA] = si(v, "luz_barra") ? 1 : 0;
             for (int i = 0; i < LUCES; i++) if (i != GIRO_I && i != GIRO_D && q[i] != quiere[i]) { quiere[i] = q[i]; cambia = true; }
             float k = reposo ? 0 : r ? -vel : vel;
             Object w = v.get("volante");
             float g = w instanceof Number ? Math.max(-34, Math.min(34, ((Number) w).floatValue() / 14.8f)) : 0;
             cambia |= gi != giroI || gd != giroD || (k == 0) != (kmh == 0) || Math.abs(g - metaGuia) > 0.1f || reposo != apagado;
             giroI = gi; giroD = gd; kmh = k; metaGuia = g; apagado = reposo;
-            if (auto && !fuera && !tocando && soltarEn == 0) seguir(v, vel);
+            if (!fuera && !tocando) seguir(v, vel);
             if (!Config.placa.equals(placaVista)) { placaVista = Config.placa; cambia = true; }
             if (cambia) requestRender();
         }
@@ -187,52 +184,21 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
     /** Pone la cámara en su sitio de una vez, sin el viaje. */
     void saltar() { synchronized (this) { viaje = 1; az = az1; el = el1; dist = dist1; campo = campo1; } requestRender(); }
 
-    /** Elige la cámara según lo que pasa: igual que auto3d/src/camara.ts. */
+    /** Desde dónde se mira: lo decide {@link Enfoque}. */
+    private final Enfoque enfoque = new Enfoque();
+    private boolean movido;   // la persona lo giró con el dedo
+    String porque() { return enfoque.porque; }
     private void seguir(Map<String, Object> v, float vel) {
-        boolean di = si(v, "puerta_di"), dd = si(v, "puerta_dd"), ti = si(v, "puerta_ti"), td = si(v, "puerta_td"), m = si(v, "maletera");
-        String a; int p = 2;
-        if ((di || ti) && (dd || td)) a = "todas";
-        else if (di || ti) a = m ? "atrasIzq" : ti ? "puertasIzq" : "conductor";
-        else if (dd || td) a = m ? "atrasDer" : td ? "puertasDer" : "copiloto";
-        else if (m) a = "maletera";
-        else {
-            Object g = v.get("marcha");
-            boolean maneja = si(v, "freno") || vel > 2 || (g != null && !g.equals("P") && !g.equals("–"));
-            a = maneja ? "manejo" : "inicio"; p = maneja ? 1 : 0;
-        }
-        long t = SystemClock.uptimeMillis();
-        if (a.equals(actual)) { espera = null; peso = p; return; }
-        if (p > peso || (p == 2 && peso == 2)) { peso = p; ir(a); return; }   // a lo importante va enseguida; para volver, espera
-        if (!a.equals(espera)) { espera = a; volver = t + 2500; }
-        else if (t >= volver) { peso = p; ir(a); }
-    }
-
-    /** Vista fija, o "auto" para que la cámara busque sola lo que está pasando. */
-    void vista(String v) {
-        synchronized (this) {
-            auto = v.equals("auto"); soltarEn = 0; espera = null; peso = 0;
-            if (!auto) ir(v); else { peso = -1; actual = ""; }
-        }
-        requestRender();
-    }
-
-    /** Lado, altura y distancia de cada vista. */
-    private static float[] lugar(String v) {
-        switch (v) {
-            case "frente": return new float[]{0, 8, 7.2f};
-            case "costado": return new float[]{90, 6, 8.4f};
-            case "arriba": return new float[]{180, 87, 14};
-            case "conductor": return new float[]{88, 14, 7.2f};
-            case "copiloto": return new float[]{-88, 14, 7.2f};
-            case "puertasIzq": return new float[]{96, 15, 7.6f};
-            case "puertasDer": return new float[]{-96, 15, 7.6f};
-            case "atrasIzq": return new float[]{135, 15, 9.8f};
-            case "atrasDer": return new float[]{-135, 15, 9.2f};
-            case "maletera": return new float[]{146, 16, 9.6f};
-            case "todas": return new float[]{28, 44, 9.4f};
-            case "manejo": return new float[]{157, 21, 8.2f};
-            default: return new float[]{40, 13, 7.9f};
-        }
+        Enfoque.Datos d = new Enfoque.Datos();
+        Object m = v.get("marcha"), w = v.get("volante");
+        d.marcha = m == null || "–".equals(m) ? "" : m.toString();
+        d.velocidad = vel; d.freno = si(v, "freno");
+        d.ruedas = w instanceof Number ? ((Number) w).floatValue() / 14.8f : 0;
+        d.izquierda = "Izquierda".equals(v.get("direccional")); d.derecha = "Derecha".equals(v.get("direccional"));
+        if (si(v, "emergencia")) d.izquierda = d.derecha = true;
+        d.puertaDi = si(v, "puerta_di"); d.puertaDd = si(v, "puerta_dd"); d.puertaTi = si(v, "puerta_ti"); d.puertaTd = si(v, "puerta_td"); d.maletera = si(v, "maletera");
+        int antes = enfoque.situacion;
+        if (enfoque.mirar(d, movido)) { movido = false; ir(enfoque.lugar, enfoque.corrido); if (enfoque.situacion == antes) dura = 1.5f; }   // al doblar gira con calma
     }
 
     /** Hacia dónde va corrido el carro en la pantalla (0 = al centro, 1 = pegado a la izquierda) y hacia abajo; cuánto dura el viaje. */
@@ -358,7 +324,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
     /** Gira el carro hasta verlo desde arriba, en el tercio de un costado, y ahí aparecen las cámaras. Con 0 segundos va directo. */
     void ir360(float segundos, Runnable alVerse) {
         synchronized (this) {
-            fuera = true; tocando = false; soltarEn = 0; aparece = 0; this.alVerse = alVerse;
+            fuera = true; tocando = false; aparece = 0; this.alVerse = alVerse;
             ir("arriba");
             el1 = 89.5f; campo1 = 6; dist1 = 4.65f / (float) Math.tan(Math.toRadians(3)); lado1 = escena != null && escena.alaDerecha() ? -1 / 3f : 1 / 3f; bajo1 = 0; fondo1 = 0; dura = Math.max(0.01f, segundos);
             modo = YENDO;
@@ -376,7 +342,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         }
         requestRender();
     }
-    private void regresar() { fuera = false; aparece = 0; peso = 0; ir("inicio"); }
+    private void regresar() { fuera = false; aparece = 0; movido = false; ir(enfoque.lugar, enfoque.corrido); }
 
     // ======================= entrada al encender la radio =======================
     private boolean entrando;
@@ -388,18 +354,17 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         synchronized (this) {
             if (fuera || tocando) return;
             az = 0; el = 4; dist = 7.4f; campo = 26; fondo = 0; lado = 0;
-            peso = 0;
-            ir("inicio");
+            ir(enfoque.lugar, enfoque.corrido);
             az1 = 40 - 360; dura = 2.9f; entrando = true;
         }
         requestRender();
     }
 
-    private void ir(String v) {
+    private void ir(String v) { ir(v, 0); }
+    private void ir(String v, int corrido) {
         entrando = false;
         lado0 = lado; lado1 = 0.055f; bajo0 = bajo; bajo1 = 0.005f; fondo0 = fondo; fondo1 = 1; dura = 0.9f;
-        actual = v; espera = null;
-        float[] l = lugar(v);
+        float[] l = Enfoque.donde(v, corrido);
         az0 = az; el0 = el; dist0 = dist; campo0 = campo;
         az1 = az + (((l[0] - az) % 360 + 540) % 360 - 180);   // por el camino corto
         el1 = l[1]; dist1 = v.equals("arriba") ? l[2] : l[2] * (flotante ? 0.86f : 1.3f); campo1 = v.equals("arriba") ? 32.7f : 26;
@@ -415,7 +380,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
     private final Runnable mantenido = new Runnable() { public void run() {
         if (!arriba || fuera) return;
         arriba = false;
-        synchronized (Carro3D.this) { tocando = false; tx = Float.NaN; soltarEn = 0; }
+        synchronized (Carro3D.this) { tocando = false; tx = Float.NaN; }
         if (alMantenerArriba != null) alMantenerArriba.run();
     } };
     private float dx, dy;
@@ -459,7 +424,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         // con el carro andando el dedo tiembla: se perdona más que en el toque corto
         if (arriba && (ac == MotionEvent.ACTION_UP || ac == MotionEvent.ACTION_CANCEL || ac == MotionEvent.ACTION_POINTER_DOWN || Math.hypot(e.getX() - dx, e.getY() - dy) > 30 * getResources().getDisplayMetrics().density)) { arriba = false; removeCallbacks(mantenido); }
         if (ac == MotionEvent.ACTION_UP && corto && e.getEventTime() - e.getDownTime() < 280 && alTocar != null) {
-            synchronized (this) { tocando = false; soltarEn = 0; }
+            synchronized (this) { tocando = false; }
             alTocar.run();
             return true;
         }
@@ -467,28 +432,23 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
             if (fuera) return true;
             int n = e.getPointerCount();
             switch (e.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN: tocando = true; viaje = 1; soltarEn = 0; tx = e.getX(); ty = e.getY(); break;
+                case MotionEvent.ACTION_DOWN: tocando = true; viaje = 1; tx = e.getX(); ty = e.getY(); break;
                 case MotionEvent.ACTION_POINTER_DOWN: case MotionEvent.ACTION_POINTER_UP: pinza = 0; tx = Float.NaN; break;
                 case MotionEvent.ACTION_MOVE:
                     if (arriba) { tx = e.getX(); ty = e.getY(); break; }
+                    if (Math.hypot(e.getX() - dx, e.getY() - dy) > 10 * getResources().getDisplayMetrics().density) movido = true;
                     if (n > 1) { float d = (float) Math.hypot(e.getX(0) - e.getX(1), e.getY(0) - e.getY(1)); if (pinza > 0 && d > 0) dist = Math.max(5, Math.min(16, dist * pinza / d)); pinza = d; tx = Float.NaN; }
                     else { if (!Float.isNaN(tx)) { az -= (e.getX() - tx) * 0.32f; el = Math.max(2, Math.min(88, el + (e.getY() - ty) * 0.25f)); } tx = e.getX(); ty = e.getY(); }
                     requestRender();
                     break;
-                case MotionEvent.ACTION_UP: case MotionEvent.ACTION_CANCEL: tocando = false; pinza = 0; soltarEn = SystemClock.uptimeMillis() + 12000; postDelayed(regreso, 12050); break;
+                case MotionEvent.ACTION_UP: case MotionEvent.ACTION_CANCEL:
+                    tocando = false; pinza = 0;
+                    if (!movido && Math.abs(az - az1) > 1) ir(enfoque.lugar, enfoque.corrido);   // solo la tocó mientras viajaba: termina de llegar
+                    break;
             }
         }
         return true;
     }
-
-    /** A los 12 s de soltar el carro, la cámara vuelve a su sitio. */
-    private final Runnable regreso = new Runnable() { public void run() {
-        synchronized (Carro3D.this) {
-            if (tocando || soltarEn == 0 || SystemClock.uptimeMillis() < soltarEn) return;
-            soltarEn = 0;
-            if (auto) { peso = -1; actual = ""; } else ir(actual);
-        }
-    } };
 
     // ======================= OpenGL =======================
     private static final String LUZ = "vec3 tono(vec3 c){c*=1./.6;c=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777)*c;c=(c*(c+.0245786)-.000090537)/(c*(.983729*c+.4329510)+.238081);"
@@ -511,16 +471,18 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
             + "x+=e;float al2=d.z;if(al2<.99){float g=dot(env(R,.1),vec3(.33))*(.04+.96*pow(1.-nv,5.));al2=clamp(al2+g*.35,0.,1.);}f=vec4(tono(x),al2);}";
     // Fondo y piso
     private static final String VF = "#version 300 es\nprecision highp float;layout(location=0) in vec2 a;out vec2 q;void main(){q=a;gl_Position=vec4(a,.9999,1.);}";
-    private static final String GRIS = "vec3 fondo(vec2 q){float r=length((q-vec2(0.,.08))/vec2(1.42,1.5));return mix(mix(vec3(.149,.192,.227),vec3(.078,.106,.129),smoothstep(0.,.42,r)),vec3(.043,.063,.078),smoothstep(.42,.78,r));}\n";
+    /** Los colores llegan de {@link Tono#escena}. `dia`: 0 = luz de estudio, redonda; 1 = cielo, de arriba hacia abajo. */
+    private static final String GRIS = "uniform vec3 fa,fb,fc;uniform float dia;vec3 fondo(vec2 q){float r=length((q-vec2(0.,.08))/vec2(1.42,1.5));vec3 e=mix(mix(fa,fb,smoothstep(0.,.42,r)),fc,smoothstep(.42,.78,r));"
+            + "return mix(e,mix(mix(fa,fb,smoothstep(-.9,.12,q.y)),fc,smoothstep(.12,1.,q.y)),dia);}\n";
     private static final String FF = "#version 300 es\nprecision highp float;in vec2 q;uniform float apaga;out vec4 f;\n" + GRIS + "void main(){f=vec4(fondo(q)*apaga+(fract(sin(dot(gl_FragCoord.xy,vec2(12.99,78.23)))*43758.5)-.5)/255.,1.);}";
     private static final String VP = "#version 300 es\nprecision highp float;layout(location=0) in vec2 a;uniform mat4 mvp;out vec2 p;void main(){p=a*vec2(20.,14.);gl_Position=mvp*vec4(p.x,0.,p.y,1.);}";
-    private static final String FP = "#version 300 es\nprecision highp float;in vec2 p;uniform vec2 pant;uniform float pista,linea,amb,apaga;uniform float l[14];uniform sampler2D som;out vec4 f;\n" + GRIS
+    private static final String FP = "#version 300 es\nprecision highp float;in vec2 p;uniform vec2 pant;uniform float pista,linea,amb,apaga,duro;uniform vec3 suelo,trazo;uniform float l[14];uniform sampler2D som;out vec4 f;\n" + GRIS
             + "float raya(float z,float c){float d=abs(z-c),k=max(fwidth(z),.001);return 1.-smoothstep(.07-k*.5,.07+k*.5,d);}\n"
             + "float charco(vec2 c,vec2 t){vec2 d=(p-c)/t;return exp(-dot(d,d));}\n"
-            + "void main(){vec3 x=fondo(gl_FragCoord.xy/pant*2.-1.);float r=length(p),b=1.-smoothstep(2.,8.5,r);x=mix(x,vec3(.178,.212,.238),b*.75*amb);"
-            + "vec2 t=p/vec2(8.,5.)+.5;vec2 s=all(lessThan(abs(t-.5),vec2(.5)))?texture(som,t).rg:vec2(1.);x*=mix(1.,s.r,.92)*mix(1.,s.g,.42);"
+            + "void main(){vec3 x=fondo(gl_FragCoord.xy/pant*2.-1.);float r=length(p),b=1.-smoothstep(2.,8.5,r);x=mix(x,suelo,b*.75*amb);"
+            + "vec2 t=p/vec2(8.,5.)+.5;vec2 s=all(lessThan(abs(t-.5),vec2(.5)))?texture(som,t).rg:vec2(1.);x*=mix(1.,s.r,.92*duro)*mix(1.,s.g,.42*duro*duro*duro);"
             + "float u=fract((p.x+pista)/6.),k=max(fwidth(p.x)/6.,.002),tr=smoothstep(0.,k,u)*(1.-smoothstep(.47-k,.47,u));if(k>.4)tr=.47;"
-            + "float m=max(max(raya(p.y,-3.2),raya(p.y,3.2)),max(raya(p.y,-1.9),raya(p.y,1.9))*tr)*(1.-smoothstep(6.,16.,abs(p.x)));x=mix(x,vec3(.62,.66,.69),m*linea*mix(.35,1.,s.r));"
+            + "float m=max(max(raya(p.y,-3.2),raya(p.y,3.2)),max(raya(p.y,-1.9),raya(p.y,1.9))*tr)*(1.-smoothstep(6.,16.,abs(p.x)));x=mix(x,trazo,m*linea*mix(.35,1.,s.r));"
             + "float ad=smoothstep(1.6,3.6,p.x);float h=l[0]*(charco(vec2(4.3,.75),vec2(1.7,.8))+charco(vec2(4.3,-.75),vec2(1.7,.8)))*.34+l[1]*(charco(vec2(6.6,.7),vec2(3.,1.))+charco(vec2(6.6,-.7),vec2(3.,1.)))*.4+l[4]*charco(vec2(3.1,0.),vec2(.8,1.3))*.18;"
             + "x+=h*ad*vec3(.82,.9,1.)*(1.+m*.5);x+=vec3(1.,.07,.04)*(l[8]*charco(vec2(-2.95,0.),vec2(.75,1.))*.42);x+=l[9]*charco(vec2(-3.,0.),vec2(.8,.9))*.26;"
             + "x+=vec3(1.,.5,.06)*.3*(l[6]*(charco(vec2(2.4,1.35),vec2(.6))+charco(vec2(-2.5,1.35),vec2(.6)))+l[5]*(charco(vec2(2.4,-1.35),vec2(.6))+charco(vec2(-2.5,-1.35),vec2(.6))));"
@@ -723,7 +685,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         if (subido) { preparar(d); capa(d, 0); }
         GLES30.glBindVertexArray(vaoPlano);
         GLES30.glDepthMask(false);
-        if (!flotante) { GLES30.glUseProgram(progFondo); GLES30.glUniform1f(u(progFondo, "apaga"), fondo); GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4); }
+        if (!flotante) { GLES30.glUseProgram(progFondo); colores(progFondo); GLES30.glUniform1f(u(progFondo, "apaga"), fondo); GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4); }
         if (subido) {
             if (!flotante) piso();
             GLES30.glEnable(GLES30.GL_BLEND);
@@ -810,6 +772,12 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         Matrix.multiplyMM(PV, 0, P, 0, V, 0);
     }
 
+    private void colores(int prog) {
+        float[] e = Tono.escena();
+        GLES30.glUniform3f(u(prog, "fa"), e[0], e[1], e[2]); GLES30.glUniform3f(u(prog, "fb"), e[3], e[4], e[5]); GLES30.glUniform3f(u(prog, "fc"), e[6], e[7], e[8]);
+        GLES30.glUniform1f(u(prog, "dia"), Tono.horizonte() ? 1 : 0);
+    }
+
     private void piso() {
         GLES30.glUseProgram(progPiso);
         GLES30.glEnable(GLES30.GL_BLEND);
@@ -822,6 +790,11 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         GLES30.glUniform1f(u(progPiso, "linea"), movil);
         GLES30.glUniform1f(u(progPiso, "amb"), tenue);
         GLES30.glUniform1f(u(progPiso, "apaga"), fondo);
+        colores(progPiso);
+        float[] e = Tono.escena();
+        GLES30.glUniform3f(u(progPiso, "suelo"), e[9], e[10], e[11]);
+        GLES30.glUniform3f(u(progPiso, "trazo"), e[12], e[13], e[14]);
+        GLES30.glUniform1f(u(progPiso, "duro"), Tono.claro() ? .72f : 1);
         GLES30.glUniform1fv(u(progPiso, "l"), LUCES, brillo, 0);
         GLES30.glUniform1i(u(progPiso, "som"), 0);
         GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4);

@@ -27,4 +27,4 @@ createServer(s => {
       s.write((o === 'ATZ' ? 'ELM327 v2.3' : o === 'ATRV' ? (carro.rpm > 0 ? '14.1V' : '12.5V') : o === '0105' ? '41 05 ' + h(carro.temp_motor + 40) : o === '2129' ? '61 29 44' : o === '2122' ? '61 22 80' : 'OK') + '\r\r>');
     }
   });
-}).on('error', e => console.log('Carro simulado apagado: ' + e.message)).listen(35000, '127.0.0.1');
+}).on('error', e => console.log('Carro simulado apagado: ' + e.message)).listen(Number(process.env.PUERTO_OBD ?? 35000), '127.0.0.1');

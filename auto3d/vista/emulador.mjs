@@ -9,8 +9,10 @@ import loader from '@grpc/proto-loader';
 const SDK = process.env.ANDROID_SDK_ROOT ?? '/opt/homebrew/share/android-commandlinetools', DIR = join(homedir(), 'Library/Caches/TemporaryItems/avd/running');
 const Emulador = grpc.loadPackageDefinition(loader.loadSync(join(SDK, 'emulator/lib/emulator_controller.proto'), { enums: Number })).android.emulation.control.EmulatorController;
 let actual = null;
+/** Si un emulador se cierra de golpe deja su ficha: sin esto se hablaba con uno que ya no existe y la pantalla salía negra. */
+const vive = x => { try { process.kill(Number(x.match(/\d+/)[0]), 0); return true; } catch { return false; } };
 function conectar() {
-  const f = readdirSync(DIR).filter(x => /^pid_\d+\.ini$/.test(x)).map(x => Object.fromEntries(readFileSync(join(DIR, x), 'utf8').split('\n').map(l => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]))).find(x => x['port.serial'] === (process.env.EMU ?? '5554'));
+  const f = readdirSync(DIR).filter(x => /^pid_\d+\.ini$/.test(x)).filter(vive).map(x => Object.fromEntries(readFileSync(join(DIR, x), 'utf8').split('\n').map(l => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]))).find(x => x['port.serial'] === (process.env.EMU ?? '5554'));
   if (!f) throw new Error('emulador apagado');
   if (actual?.llave !== f['grpc.token']) { const m = new grpc.Metadata(); m.add('authorization', `Bearer ${f['grpc.token']}`); actual = { llave: f['grpc.token'], m, c: new Emulador(`127.0.0.1:${f['grpc.port']}`, grpc.credentials.createInsecure(), { 'grpc.max_receive_message_length': 3e7 }) }; }
   return actual;

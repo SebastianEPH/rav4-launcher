@@ -172,7 +172,7 @@ final class Auto extends LinearLayout {
 
     private static void poner(TextView t, String s, int color) {
         if (!s.contentEquals(t.getText())) t.setText(s);
-        if (t.getCurrentTextColor() != color) t.setTextColor(color);
+        if (t.getCurrentTextColor() != Tono.c(color)) Tono.letra(t, color);
     }
 
     TextView boton(String s, OnClickListener f) {
@@ -194,7 +194,7 @@ final class Auto extends LinearLayout {
         TextView t = new TextView(act);
         t.setText(s);
         t.setTextSize(sp);
-        t.setTextColor(color);
+        Tono.letra(t, color);
         if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setIncludeFontPadding(false);
         return t;
@@ -214,7 +214,7 @@ final class Auto extends LinearLayout {
 
     /** Conector OBD2 (16 pines). El color dice cómo va la conexión; al tocarlo se elige el adaptador. */
     private static final class IconoObd extends View {
-        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint p = new Tono.Pincel();
         private final Path path = new Path();
         private int color = AMBAR;
 

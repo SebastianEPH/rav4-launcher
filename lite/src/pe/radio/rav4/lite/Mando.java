@@ -16,7 +16,7 @@ final class Mando extends View {
 
     interface Cambio { void poner(float valor, boolean fin); }
 
-    private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint p = new Tono.Pincel();
     private final Path path = new Path();
     private final RectF r = new RectF();
     private final float u;

@@ -16,7 +16,7 @@ final class Clima extends View {
     private static final int MIN = 50, MAX = 126;
     private int motor = SIN;
     private static final int SIN = -999;
-    private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint p = new Tono.Pincel();
     private final Path path = new Path();
     private final Typeface medio = Typeface.create("sans-serif-medium", Typeface.NORMAL);
     private final float u;

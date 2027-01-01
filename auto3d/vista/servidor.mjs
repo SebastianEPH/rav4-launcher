@@ -1,7 +1,7 @@
 // Vista previa del launcher en el navegador: npm run vista → http://localhost:4180
 // Muestra los archivos reales de assets/web, recarga sola al cambiarlos y guarda las notas en vista/notas.md.
 import { createServer } from 'node:http';
-import { appendFile, readFile } from 'node:fs/promises';
+import { appendFile, readdir, readFile } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { watch } from 'node:fs';
 import { extname, join, normalize, sep } from 'node:path';
@@ -12,6 +12,7 @@ import { carro } from './carro.mjs';
 
 const AQUI = fileURLToPath(new URL('.', import.meta.url)), WEB = fileURLToPath(new URL('../../assets/web/', import.meta.url));
 const PUERTO = Number(process.env.PUERTO ?? 4180), TIPOS = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+const ESCENAS = fileURLToPath(new URL('../../../orbita-360/vista/datos/escenas/', import.meta.url));
 const ADB = `${process.env.ANDROID_SDK_ROOT ?? '/opt/homebrew/share/android-commandlinetools'}/platform-tools/adb`;
 const adb = (...a) => new Promise((si, no) => execFile(ADB, ['-s', `emulator-${process.env.EMU ?? 5554}`, ...a], { encoding: 'buffer', maxBuffer: 2e7, timeout: 15000 }, (e, d) => (e ? no(e) : si(d))));
 const oyentes = new Set();
@@ -54,6 +55,19 @@ createServer(async (q, r) => {
         const x = JSON.parse(c); for (const k of Object.keys(carro)) if (typeof x[k] === typeof carro[k]) carro[k] = x[k];
       }
       r.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(carro)); return;
+    }
+    // Apariencia, abrir la cámara y con qué imágenes. Las fotos son de la casa del dueño: viven en ../orbita-360/vista/datos/escenas, que no se sube
+    if (url.pathname === '/escenas') { const l = (await readdir(ESCENAS).catch(() => [])).filter(n => /^[\w -]+\.png$/.test(n)).sort(); r.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(l)); return; }
+    if (url.pathname === '/reglas') { const d = await adb('exec-out', 'cat', '/sdcard/Android/data/pe.radio.rav4.lite/files/vista/reglas.json'); r.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(d); return; }
+    if (url.pathname === '/vista' && q.method === 'POST') {
+      if (!/^application\/json/.test(q.headers['content-type'] ?? '')) { r.writeHead(415).end(); return; }
+      let c = ''; for await (const t of q) { c += t; if (c.length > 200) { r.writeHead(413).end(); return; } }
+      const x = JSON.parse(c), e = [];
+      if (Number.isInteger(x.tono)) e.push('--ei', 'tono', String(x.tono));
+      if (typeof x.camara === 'boolean') e.push('--ez', 'camara', String(x.camara));
+      if (e.length) await adb('shell', 'am', 'broadcast', '-a', 'pe.radio.rav4.lite.VISTA', ...e);
+      if (typeof x.escena === 'string' && (await readdir(ESCENAS)).includes(x.escena)) { const d = '/sdcard/Android/data/pe.radio.rav4.lite/files/vista/camaras.png'; await adb('push', join(ESCENAS, x.escena), d); await adb('shell', 'touch', d); }
+      r.writeHead(204).end(); return;
     }
     if (url.pathname === '/app' && q.method === 'POST') {
       if (!/^application\/json/.test(q.headers['content-type'] ?? '')) { r.writeHead(415).end(); return; }

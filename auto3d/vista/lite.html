@@ -5,43 +5,51 @@
 <title>Órbita Lite · productiva</title>
 <style>
 * { box-sizing: border-box; margin: 0; }
-body { background: #20262b; color: #eef2f4; font: 15px/1.45 -apple-system, "Segoe UI", sans-serif; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; }
-canvas { width: min(1280px, 100%, calc((100vh - 110px) * 1.6)); aspect-ratio: 1.6; border-radius: 14px; box-shadow: 0 0 0 10px #0c0f11; background: #0c0f11; touch-action: none; cursor: pointer; user-select: none; }
-p { color: #a9b4bb; margin-top: 22px; text-align: center; max-width: 75ch; }
-
-.todo { display: flex; gap: 26px; align-items: flex-start; justify-content: center; width: 100%; }
-.pantalla { flex: 1; min-width: 0; max-width: 1280px; }
-.todo canvas { width: 100%; }
-aside { width: 300px; flex: none; }
-h2 { font-size: 13px; font-weight: 600; color: #a9b4bb; margin: 16px 0 7px; } aside h2:first-child { margin-top: 0; }
-.f { display: flex; flex-wrap: wrap; gap: 7px; }
-button { font: inherit; font-size: 14px; color: #eef2f4; background: #323b42; border: 1px solid #46525a; border-radius: 9px; padding: 8px 12px; cursor: pointer; }
-button:hover { background: #3d484f; } button:focus-visible, input:focus-visible { outline: 2px solid #7fd6ea; outline-offset: 2px; }
+body { background: #1b2025; color: #eef2f4; font: 15px/1.45 -apple-system, "Segoe UI", sans-serif; padding: 18px; }
+main { max-width: 1680px; margin: 0 auto; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr) 340px; align-items: start; }
+.pantalla { text-align: center; }
+canvas { width: min(100%, calc((100vh - 250px) * 1.6)); min-width: min(100%, 640px); aspect-ratio: 1.6; border-radius: 14px; border: 8px solid #0c0f11; background: #0c0f11; touch-action: none; cursor: pointer; user-select: none; }
+#t { color: #a9b4bb; font-size: 13px; margin-top: 6px; }
+#ahora { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; text-align: left; } #ahora div { background: #252c32; border-radius: 10px; padding: 8px 14px; font-weight: 600; min-height: 56px; } #ahora small { display: block; color: #f2b23a; font-weight: 600; }
+.abajo { grid-column: 1 / -1; columns: 290px; column-gap: 16px; } .abajo section { break-inside: avoid; margin-bottom: 16px; }
+section { background: #252c32; border-radius: 14px; padding: 14px 16px 16px; }
+h2 { font-size: 16px; margin-bottom: 10px; } h3 { font-size: 13px; font-weight: 600; color: #a9b4bb; margin: 14px 0 7px; } h2 + h3 { margin-top: 0; }
+.f { display: flex; flex-wrap: wrap; gap: 7px; } .f + .f { margin-top: 7px; }
+button { font: inherit; font-size: 14px; color: #eef2f4; background: #364048; border: 1px solid #4b5862; border-radius: 9px; padding: 8px 12px; cursor: pointer; }
+button:hover { background: #42505a; } button:focus-visible, input:focus-visible { outline: 2px solid #7fd6ea; outline-offset: 2px; }
 button[aria-pressed=true] { background: #f2b23a; border-color: #f2b23a; color: #1c1f21; }
-label { display: grid; grid-template-columns: 74px 1fr 74px; gap: 8px; align-items: center; font-size: 14px; margin-bottom: 7px; } output { text-align: right; font-variant-numeric: tabular-nums; } input { width: 100%; accent-color: #f2b23a; }
-@media (max-width: 1000px) { .todo { flex-direction: column; align-items: stretch; } aside { width: auto; } body { justify-content: flex-start; } }
+#palanca button { flex: 1; font-size: 18px; font-weight: 700; padding: 10px 0; }
+label { display: grid; grid-template-columns: 84px 1fr 68px; gap: 8px; align-items: center; font-size: 14px; margin-bottom: 8px; } output { text-align: right; font-variant-numeric: tabular-nums; } input { width: 100%; accent-color: #f2b23a; }
+ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; font-size: 14px; } li { padding: 5px 8px; border-radius: 6px; color: #b4bdc3; } li[aria-current] { background: #f2b23a; color: #1c1f21; font-weight: 600; } li small { display: block; font-weight: 400; opacity: .85; }
+@media (max-width: 1000px) { main { grid-template-columns: 1fr; } #ahora { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
-<div class="todo">
-<div class="pantalla"><canvas id="p" width="1280" height="800" aria-label="Pantalla de Órbita Lite"></canvas><p id="t" role="status">Conectando con el emulador</p></div>
-<aside aria-label="Carro simulado">
-  <h2>Cámara 360</h2><div class="f" id="maniobra"></div>
-  <h2>Dónde estoy</h2><div class="f" id="donde"><button data-otra="0">En Órbita</button><button data-otra="1">En otra app</button></div>
-  <h2>Puertas</h2><div class="f" id="puertas"></div>
-  <h2>Abrir en 5 segundos</h2><div class="f" id="luego"></div>
-  <h2>Palanca</h2><div class="f" id="palanca"></div>
-  <h2>Manejo</h2>
+<main>
+<div class="pantalla"><canvas id="p" width="1280" height="800" aria-label="Pantalla de Órbita Lite"></canvas><p id="t" role="status">Conectando con el emulador</p>
+  <div id="ahora"><div><small>Cámara 360</small><span id="porque" role="status"></span></div><div><small>Carro del inicio</small><span id="porqueCarro" role="status"></span></div></div></div>
+<section aria-label="Manejar">
+  <h2>Manejar</h2>
+  <h3>Palanca</h3><div class="f" id="palanca"></div>
+  <h3>Frenos</h3><div class="f" id="frenos"></div>
+  <h3>Velocidad y timón</h3>
   <label>Velocidad<input type="range" id="velocidad" min="0" max="140"><output></output></label>
-  <label>Motor<input type="range" id="rpm" min="0" max="6000" step="50"><output></output></label>
-  <label>Temperatura<input type="range" id="temp_motor" min="10" max="125"><output></output></label>
-  <label>Volante<input type="range" id="volante" min="-450" max="450" step="10"><output></output></label>
-  <h2>Luces</h2><div class="f" id="luces"></div>
-  <h2>Asientos</h2><div class="f" id="asientos"></div>
-  <h2>Aire acondicionado</h2><div class="f" id="aire"></div>
-  <h2>Otros</h2><div class="f" id="otros"></div>
-  <h2>Todo junto</h2><div class="f"><button id="recorrido">Recorrido automático</button><button id="cero">Volver a cero</button></div>
-</aside></div>
+  <label>Timón<input type="range" id="volante" min="-450" max="450" step="10"><output></output></label>
+  <label>Revoluciones<input type="range" id="rpm" min="0" max="6000" step="50"><output></output></label>
+  <h3>Direccionales</h3><div class="f" id="giro"></div>
+  <h3>Salir de la cochera</h3><div class="f"><button id="cochera">Empezar, paso a paso</button></div>
+  <h3>Recorridos que se manejan solos</h3><div class="f" id="recorridos"></div>
+  <div class="f"><button id="recorrido">Probar todo</button><button id="cero">Volver a cero</button></div>
+</section>
+<div class="abajo">
+  <section><h2>Reglas de la cámara 360</h2><ol id="lista"></ol></section>
+  <section><h2>Reglas del carro del inicio</h2><ol id="listaCarro"><li data-r="abierto">1. Algo abierto<small>Mira ese lado</small></li><li data-r="km/h">2. A 30 km/h o más<small>De atrás, derecho; hasta bajar de 25</small></li><li data-r="Palanca">3. La palanca no está en P<small>De atrás, mirando adelante; gira hacia donde dobla</small></li><li data-r="En P">4. En P<small>De frente</small></li><li data-r="dedo">Si lo mueves con el dedo<small>Se queda ahí hasta que cambie la situación</small></li></ol></section>
+  <section><h2>Cámara 360</h2><div class="f" id="maniobra"></div><h3>Imágenes</h3><div class="f" id="escenas"></div><h3>Dónde estoy</h3><div class="f" id="donde"><button data-otra="0">En Órbita</button><button data-otra="1">En otra app</button></div></section>
+  <section><h2>Colores</h2><h3>Oscuros</h3><div class="f tono" id="oscuros"></div><h3>Claros</h3><div class="f tono" id="claros"></div></section>
+  <section><h2>Luces</h2><div class="f" id="luces"></div><h2 style="margin-top:18px">Aire y motor</h2><div class="f" id="aire"></div><h3>Motor</h3><label>Temperatura<input type="range" id="temp_motor" min="10" max="125"><output></output></label></section>
+  <section><h2>Puertas y asientos</h2><h3>Abrir o cerrar</h3><div class="f" id="puertas"></div><h3>Abrir en 5 segundos</h3><div class="f" id="luego"></div><h3>Asientos</h3><div class="f" id="asientos"></div><h3>Otros</h3><div class="f" id="otros"></div></section>
+</div>
+</main>
 <script>
 {
 const p = document.querySelector('#p'), t = document.querySelector('#t'), x = p.getContext('2d'), OK = 'Órbita Lite productiva, en vivo. Puedes tocar la pantalla y arrastrar el carro.', dormir = ms => new Promise(r => setTimeout(r, ms));
@@ -74,14 +82,22 @@ const boton = (donde, texto, f, k, v) => { const x = document.createElement('but
 const P = [['puerta_di', 'Conductor'], ['puerta_dd', 'Copiloto'], ['puerta_ti', 'Trasera izq.'], ['puerta_td', 'Trasera der.'], ['maletera', 'Maletera']], si = k => () => cambia({ [k]: !c[k] });
 for (const [k, t] of P) { boton('#puertas', t, si(k), k); const b = boton('#luego', t, () => { let n = 5; b.disabled = true; const r = setInterval(() => { b.textContent = --n ? `${t}: ${n}` : t; if (!n) { clearInterval(r); b.disabled = false; cambia({ [k]: true }); } }, 1000); b.textContent = `${t}: 5`; }); }
 boton('#puertas', 'Todas', () => { const a = !P.every(([k]) => c[k]); cambia(Object.fromEntries(P.map(([k]) => [k, a]))); });
-boton('#maniobra', 'Poner reversa', () => cambia(c.marcha === 'R' ? { marcha: 'P', velocidad: 0 } : { marcha: 'R', velocidad: 0 }), 'marcha', 'R');
-for (const d of ['Izquierda', 'Derecha']) boton('#maniobra', 'Girar a la ' + d.toLowerCase(), () => cambia({ direccional: c.direccional === d ? 'Apagada' : d }), 'direccional', d);
-boton('#maniobra', 'Tráfico lento', () => { parar(); const G = [[0, { ...cero, marcha: 'D', freno_mano: false, velocidad: 40, rpm: 1700 }], [3, { velocidad: 15 }], [5, { velocidad: 5, rpm: 900 }], [9, { velocidad: 20 }], [12, { velocidad: 3 }], [15, { velocidad: 24 }], [18, { velocidad: 32, rpm: 1700 }], [24, { ...cero }]]; pasos = G.map(([t, x]) => setTimeout(() => cambia(x), t * 1000)); });
-boton('#maniobra', 'Estacionarme', () => { parar(); const G = [[0, { ...cero, marcha: 'D', freno_mano: false, velocidad: 15, direccional: 'Derecha' }], [5, { velocidad: 0, freno: true, direccional: 'Apagada' }], [7, { marcha: 'R', freno: false, velocidad: 4, volante: -300 }], [12, { volante: 200 }], [16, { velocidad: 0, volante: 0, freno: true }], [18, { marcha: 'P', freno: false, freno_mano: true }], [23, { puerta_di: true }], [27, { ...cero }]]; pasos = G.map(([t, x]) => setTimeout(() => cambia(x), t * 1000)); });
-for (const m of ['P', 'R', 'N', 'D']) boton('#palanca', m, () => cambia({ marcha: m }), 'marcha', m);
-for (const [k, t] of [['luz_posicion', 'Posición'], ['luz_baja', 'Bajas'], ['luz_alta', 'Altas'], ['luz_niebla', 'Neblineros'], ['emergencia', 'Emergencia']]) boton('#luces', t, si(k), k);
-for (const d of ['Izquierda', 'Derecha']) boton('#luces', 'Direccional ' + d.toLowerCase(), () => cambia({ direccional: c.direccional === d ? 'Apagada' : d }), 'direccional', d);
-for (const [k, t] of [['contacto', 'Contacto'], ['seguros', 'Seguros'], ['freno_mano', 'Freno de mano'], ['freno', 'Pisar freno']]) boton('#otros', t, si(k), k);
+const uno = (q, b) => document.querySelectorAll(q + ' button').forEach(y => y.setAttribute('aria-pressed', String(y === b)));
+for (const [d, t, i] of [['#oscuros', 'El de ahora', 0], ['#oscuros', 'Negro puro', 4], ['#oscuros', 'Azul noche', 5], ['#oscuros', 'Grafito', 6], ['#oscuros', 'Ámbar', 7], ['#claros', 'Claro', 1], ['#claros', 'Cielo', 2], ['#claros', 'Máximo contraste', 3]]) { const b = boton(d, t, () => { uno('.tono', b); poner('/vista', { tono: i }); }); }
+fetch('/escenas').then(r => r.json()).then(l => l.forEach(n => { const b = boton('#escenas', n.replace(/^\d+ |\.png$/g, ''), () => { uno('#escenas', b); poner('/vista', { escena: n }); }); }));
+// Reglas: la app dice cuál manda; aquí solo se muestra
+let reglas = ''; const verReglas = async () => { try { const t = await (await fetch('/reglas')).text(); if (t !== reglas) { reglas = t; const o = JSON.parse(t); $('#porque').textContent = (o.abierta ? 'Abierta. ' : 'Cerrada. ') + (o.porque || ''); $('#porqueCarro').textContent = o.carro ?? ''; document.querySelectorAll('#listaCarro li').forEach(l => { if ((o.carro ?? '').includes(l.dataset.r)) l.setAttribute('aria-current', 'true'); else l.removeAttribute('aria-current'); }); $('#lista').replaceChildren(...o.lista.map((x, i) => { const l = document.createElement('li'), m = document.createElement('small'); l.textContent = `${i + 1}. ${x.cuando}`; m.textContent = x.hace; l.append(m); if (x.id === o.regla) l.setAttribute('aria-current', 'true'); return l; })); } } catch { } setTimeout(verReglas, 500); }; verReglas();
+{ const PASOS = [['Enciendo el carro', { marcha: 'P', freno_mano: true, velocidad: 0, direccional: 'Apagada', emergencia: false }], ['Suelto el freno de mano', { freno_mano: false }], ['Reversa', { marcha: 'R', velocidad: 4 }], ['Neutro', { marcha: 'N', velocidad: 0 }], ['Adelante, despacio', { marcha: 'D', velocidad: 8 }], ['Otra reversa', { marcha: 'R', velocidad: 3 }], ['Adelante otra vez', { marcha: 'D', velocidad: 6 }], ['Neutro', { marcha: 'N', velocidad: 0 }], ['Freno de mano: terminé', { freno_mano: true }]];
+  let n = 0; const b = $('#cochera'), t = b.textContent; b.onclick = () => { if (n >= PASOS.length) { n = 0; b.textContent = t; return; } cambia(PASOS[n][1]); n++; b.textContent = n < PASOS.length ? `${n}. ${PASOS[n - 1][0]}  ›  sigue: ${PASOS[n][0]}` : `${n}. ${PASOS[n - 1][0]}  ›  empezar de nuevo`; }; }
+boton('#maniobra', 'Abrir la cámara', () => poner('/vista', { camara: true })); boton('#maniobra', 'Volver al inicio', () => poner('/vista', { camara: false }));
+boton('#recorridos', 'Tráfico lento', () => { parar(); const G = [[0, { ...cero, marcha: 'D', freno_mano: false, velocidad: 40, rpm: 1700 }], [3, { velocidad: 15 }], [5, { velocidad: 5, rpm: 900 }], [9, { velocidad: 20 }], [12, { velocidad: 3 }], [15, { velocidad: 24 }], [18, { velocidad: 32, rpm: 1700 }], [24, { ...cero }]]; pasos = G.map(([t, x]) => setTimeout(() => cambia(x), t * 1000)); });
+boton('#recorridos', 'Estacionarme', () => { parar(); const G = [[0, { ...cero, marcha: 'D', freno_mano: false, velocidad: 15, direccional: 'Derecha' }], [5, { velocidad: 0, freno: true, direccional: 'Apagada' }], [7, { marcha: 'R', freno: false, velocidad: 4, volante: -300 }], [12, { volante: 200 }], [16, { velocidad: 0, volante: 0, freno: true }], [18, { marcha: 'P', freno: false, freno_mano: true }], [23, { puerta_di: true }], [27, { ...cero }]]; pasos = G.map(([t, x]) => setTimeout(() => cambia(x), t * 1000)); });
+for (const m of ['P', 'R', 'N', 'D', 'S']) boton('#palanca', m, () => cambia({ marcha: m }), 'marcha', m);
+for (const [k, t] of [['luz_posicion', 'Posición'], ['luz_baja', 'Bajas'], ['luz_alta', 'Altas'], ['luz_niebla', 'Neblineros']]) boton('#luces', t, si(k), k);
+for (const d of ['Izquierda', 'Derecha']) boton('#giro', d, () => cambia({ direccional: c.direccional === d ? 'Apagada' : d }), 'direccional', d);
+boton('#giro', 'Emergencia', si('emergencia'), 'emergencia');
+for (const [k, t] of [['freno_mano', 'Freno de mano'], ['freno', 'Pisar el freno']]) boton('#frenos', t, si(k), k);
+for (const [k, t] of [['contacto', 'Contacto'], ['seguros', 'Seguros']]) boton('#otros', t, si(k), k);
 for (const [k, t] of [['ventilador', 'Ventilador'], ['ac', 'A/C'], ['desemp_tras', 'Desempañador trasero'], ['recirculacion', 'Recirculación']]) boton('#aire', t, si(k), k);
 for (const [k, t] of [['cinturon', 'Conductor sin cinturón'], ['copiloto', 'Copiloto sentado'], ['cinturon_copiloto', 'Cinturón del copiloto']]) boton('#asientos', t, si(k), k);
 for (const k of ['velocidad', 'rpm', 'temp_motor', 'volante']) $('#' + k).oninput = e => cambia({ [k]: +e.target.value });

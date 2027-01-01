@@ -4,4 +4,5 @@ package pe.radio.rav4.lite;
 final class Version {
     static final boolean QA = true;
     static Extra extra() { return new Qa(); }
+    static void iniciar(Lite a) { }
 }
