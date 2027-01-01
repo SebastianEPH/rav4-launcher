@@ -302,6 +302,12 @@ Segunda versión pedida por el usuario: **solo el Cockpit (más el tema de prueb
   Auto 3D → Demo → «Probar el aviso de puertas» (abre a los 5 o 15 s y cierra 5 s después). Se oculta sin destruirse: así sale al instante (y destruir su contexto OpenGL tumba el emulador con `-gpu host`).
 - **Puertas al instante** (`Obd.trabajar`): nunca dejar de oír el mensaje 620; los demás se buscan con filtros que también lo dejan pasar y las preguntas van de a una. El registro anota cada minuto la mayor espera.
 
+### Datos del dueño: `configuracion.json` en la radio
+- La placa se lee de `OrbitaLauncher/configuracion.json` (`{"placa": "ABC-123"}`) en la memoria de la radio (`Config.java`). Si un USB trae ese archivo, manda el del USB y se copia a la radio.
+  Si no existe, la app lo crea vacío. Se relee al volver a Órbita y al poner un USB. Vacía = placa en blanco. Necesita el permiso de almacenamiento.
+- **NUNCA escribir la placa real** en código, documentación, commits, capturas subidas ni APK: el repositorio es público. En la Mac está en `OrbitaLauncher/` (ignorado por git), listo para copiar al USB.
+- `carro.bin` solo trae dónde van las placas; el número lo dibuja `Carro3D.placas`.
+
 ### Ver la productiva en el navegador, con botones afuera
 http://localhost:4180/lite.html (`npm run vista`; otro puerto con `PUERTO=4181`). La pantalla es la productiva, sin demo; los botones están **fuera** de ella y mueven un carro simulado
 (`auto3d/vista/carro.mjs`, habla como el adaptador en el puerto 35000). Se instala en el emulador `lite/build/OrbitaVista.apk` (`VISTA=1 lite/build.sh`): mismo `lite/src`, solo cambia

@@ -1,9 +1,14 @@
 package pe.radio.rav4.lite;
 
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Typeface;
 import android.opengl.EGL14;
 import android.opengl.GLES30;
 import android.opengl.GLSurfaceView;
+import android.opengl.GLUtils;
 import android.opengl.Matrix;
 import android.os.SystemClock;
 import android.util.Log;
@@ -48,7 +53,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
     // ---- dibujo ----
     private volatile Datos datos;
     private boolean subido;
-    private int prog, progPiso, progDestello, progFondo, vbo, ibo, texSombra, texCubo, vboPlano, vao, vaoPlano;
+    private int prog, progPiso, progDestello, progFondo, progPlaca, texPlaca, vbo, ibo, texSombra, texCubo, vboPlano, vao, vaoPlano;
     private final Map<String, Integer> uni = new HashMap<String, Integer>();
     private int ancho = 1, alto = 1, fbo;
     private final int[] tintas = new int[2];
@@ -65,7 +70,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
     /** `grupos`: nodo, capa (1 = transparente), cuántos índices y desde qué ángulos se ve (96 bits); `ruedas`: lo mismo para cada rueda. */
     private static final class Datos { int verts, mats, niveles, sw, sh, grupos; int[] g, ruedas = new int[12];
         /** Del modelo: bisagras de puertas y maletera (x, y, z, eje, grados), ejes de las ruedas, radio y brazo de la repuesto (x, z, grados). */
-        final float[][] bisagra = new float[5][5], eje = new float[4][3]; float[][] destellos; final float[] brazo = new float[3]; float radio; float[] m; ByteBuffer sombra, cubo, v, i; }
+        final float[][] bisagra = new float[5][5], eje = new float[4][3]; float[][] destellos, placas; final float[] brazo = new float[3]; float radio; float[] m; ByteBuffer sombra, cubo, v, i; }
 
     private final boolean flotante;
 
@@ -106,7 +111,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         try {
             InputStream in = ctx.getAssets().open("carro.bin");
             ByteBuffer cab = leer(in, 20 * 4);
-            if (cab.getInt() != 0x4f524234) throw new IllegalStateException("carro.bin no corresponde");
+            if (cab.getInt() != 0x4f524235) throw new IllegalStateException("carro.bin no corresponde");
             Datos d = new Datos();
             d.verts = cab.getInt(); int idx = cab.getInt(); d.mats = cab.getInt(); d.niveles = cab.getInt(); d.sw = cab.getInt(); d.sh = cab.getInt();
             d.grupos = cab.getInt();
@@ -121,6 +126,9 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
             d.destellos = new float[(int) mv.get()][9];
             mv = leer(in, d.destellos.length * 9 * 4).asFloatBuffer();
             for (float[] x : d.destellos) mv.get(x);
+            d.placas = new float[(int) leer(in, 4).getFloat()][10];
+            mv = leer(in, d.placas.length * 40).asFloatBuffer();
+            for (float[] x : d.placas) mv.get(x);
             d.m = new float[d.mats * 12];
             leer(in, d.m.length * 4).asFloatBuffer().get(d.m);
             d.sombra = leer(in, d.sw * d.sh * 2);
@@ -165,6 +173,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
             cambia |= gi != giroI || gd != giroD || (k == 0) != (kmh == 0) || Math.abs(g - metaGuia) > 0.1f || reposo != apagado;
             giroI = gi; giroD = gd; kmh = k; metaGuia = g; apagado = reposo;
             if (auto && !tocando && soltarEn == 0) seguir(v, vel);
+            if (!Config.placa.equals(placaVista)) { placaVista = Config.placa; cambia = true; }
             if (cambia) requestRender();
         }
     }
@@ -298,16 +307,19 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
     private static final String VD = "#version 300 es\nprecision highp float;layout(location=0) in vec2 a;uniform mat4 pv;uniform vec3 c;uniform vec2 t;out vec2 q;void main(){q=a;vec4 p=pv*vec4(c,1.);p.xy+=a*t;gl_Position=p;}";
     private static final String FD = "#version 300 es\nprecision mediump float;in vec2 q;uniform vec4 col;out vec4 f;void main(){float r=length(q);float a=r<.14?mix(1.,.55,r/.14):r<.4?mix(.55,.12,(r-.14)/.26):mix(.12,0.,clamp((r-.4)/.6,0.,1.));f=vec4(col.rgb*a*col.a,1.);}";
 
+    private static final String VL = "#version 300 es\nprecision highp float;layout(location=0) in vec2 a;uniform mat4 mvp;uniform vec3 c,x,y;out vec2 q;void main(){q=vec2(a.x,-a.y)*.5+.5;gl_Position=mvp*vec4(c+x*a.x+y*a.y,1.);}";
+    private static final String FL = "#version 300 es\nprecision mediump float;in vec2 q;uniform sampler2D s;out vec4 f;void main(){f=texture(s,q);}";
+
     @Override public void onSurfaceCreated(GL10 g, EGLConfig c) {
         try {
-            uni.clear(); subido = false;
+            uni.clear(); subido = false; texPlaca = 0; placaPuesta = "";
             gpu = GLES30.glGetString(GLES30.GL_RENDERER) + " · " + GLES30.glGetString(GLES30.GL_VERSION);
             int[] ms = new int[1];
             GLES30.glGetIntegerv(GLES30.GL_SAMPLES, ms, 0);
             conSuavizado = ms[0] > 1;
             fbo = 0;   // el contexto es nuevo: lo anterior ya no existe
             gpu += " · suavizado " + (conSuavizado ? "de pantalla" : "propio");
-            prog = programa(VS, FS); progFondo = programa(VF, FF); progPiso = programa(VP, FP); progDestello = programa(VD, FD);
+            prog = programa(VS, FS); progFondo = programa(VF, FF); progPiso = programa(VP, FP); progDestello = programa(VD, FD); progPlaca = programa(VL, FL);
             int[] n = new int[1];
             GLES30.glGenVertexArrays(1, n, 0); vaoPlano = n[0];
             GLES30.glGenBuffers(1, n, 0); vboPlano = n[0];
@@ -448,6 +460,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
             GLES30.glEnable(GLES30.GL_BLEND);
             GLES30.glBlendFuncSeparate(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA, GLES30.GL_ONE, GLES30.GL_ONE_MINUS_SRC_ALPHA);
             capa(d, 1);
+            placas(d);
             destellos();
         }
         GLES30.glDepthMask(true);
@@ -609,6 +622,57 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         GLES30.glUniformMatrix4fv(u(prog, "mvp"), 1, false, MVP, 0);
         GLES30.glUniformMatrix4fv(u(prog, "m"), 1, false, M, 0);
         GLES30.glDrawElements(GLES30.GL_TRIANGLES, n, GLES30.GL_UNSIGNED_INT, ini * 4);
+    }
+
+    private String placaPuesta = "", placaVista = "";
+
+    /** El número de la placa ({@link Config}), pintado encima de las dos placas en blanco del modelo. */
+    private void placas(Datos d) {
+        String s = Config.placa;
+        if (!s.equals(placaPuesta)) { placaPuesta = s; pintarPlaca(s); }
+        if (s.isEmpty()) return;
+        GLES30.glUseProgram(progPlaca);
+        GLES30.glBindVertexArray(vaoPlano);
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0);
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texPlaca);
+        GLES30.glUniform1i(u(progPlaca, "s"), 0);
+        GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE_MINUS_SRC_ALPHA);
+        GLES30.glEnable(GLES30.GL_CULL_FACE);
+        for (float[] p : d.placas) {
+            nodo((int) p[0]);
+            Matrix.multiplyMM(MVP, 0, PV, 0, M, 0);
+            GLES30.glUniformMatrix4fv(u(progPlaca, "mvp"), 1, false, MVP, 0);
+            GLES30.glUniform3fv(u(progPlaca, "c"), 1, p, 1);
+            GLES30.glUniform3fv(u(progPlaca, "x"), 1, p, 4);
+            GLES30.glUniform3fv(u(progPlaca, "y"), 1, p, 7);
+            GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4);
+        }
+        GLES30.glDisable(GLES30.GL_CULL_FACE);
+    }
+
+    private void pintarPlaca(String s) {
+        if (texPlaca != 0) { GLES30.glDeleteTextures(1, new int[]{texPlaca}, 0); texPlaca = 0; }
+        if (s.isEmpty()) return;
+        Bitmap b = Bitmap.createBitmap(600, 296, Bitmap.Config.ARGB_8888);   // 2 puntos por milímetro
+        Canvas c = new Canvas(b);
+        Paint t = new Paint(Paint.ANTI_ALIAS_FLAG);
+        t.setColor(0xFF101214); t.setTypeface(Typeface.DEFAULT_BOLD); t.setTextAlign(Paint.Align.CENTER);
+        letras(c, t, "PERÚ", 44, 180, 36);
+        letras(c, t, s, 176, 530, 176);
+        int[] n = new int[1];
+        GLES30.glGenTextures(1, n, 0); texPlaca = n[0];
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0);
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texPlaca);
+        GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, b, 0);
+        GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_2D);
+        param(GLES30.GL_TEXTURE_2D, GLES30.GL_LINEAR_MIPMAP_LINEAR);
+        b.recycle();
+    }
+
+    private static void letras(Canvas c, Paint t, String s, float alto, float ancho, float y) {
+        t.setTextSize(alto); t.setTextScaleX(1);
+        t.setTextScaleX(Math.min(1.15f, ancho / t.measureText(s)));
+        c.drawText(s, 300, y + alto * 0.36f, t);
     }
 
     /** El resplandor de cada luz encendida: solo se ve mirándola de frente. */

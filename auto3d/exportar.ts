@@ -187,7 +187,7 @@ const vb = Buffer.alloc(verts.length * 16);
 verts.forEach((q, i) => { if (!q[9]) return; const d = [-0.35 - q[0]!, 1.42 - q[1]!, -q[2]!], l = Math.hypot(...d) || 1, f = Math.max(0, (q[3]! * d[0]! + q[4]! * d[1]! + q[5]! * d[2]!) / l); peso[i] = 1; suma[i] = Math.min(1, 0.22 + 0.78 * f * Math.min(1, 0.75 / l)) * (0.55 + 0.45 * Math.min(1, Math.max(0, (q[1]! - 0.35) / 0.5))); });
 verts.forEach((q, i) => { const r = q[7] === 6 || q[7] === 8 ? eje.toArray() : [0, 0, 0]; for (let k = 0; k < 3; k++) { vb.writeInt16LE(Math.round((q[k]! - r[k]!) * ESCALA), i * 16 + k * 2); vb.writeInt16LE(Math.round(q[3 + k]! * 32767), i * 16 + 8 + k * 2); } vb.writeInt16LE(q[6]! + 64 * Math.round(Math.min(1.99, q[8]!) * 255), i * 16 + 6); vb.writeInt16LE(Math.round(32767 * (peso[i] ? suma[i]! / peso[i]! : 1)), i * 16 + 14); });
 const orden = lista.flatMap(g => g.idx), ib = Buffer.alloc(orden.length * 4); orden.forEach((x, i) => ib.writeUInt32LE(x, i * 4));
-const cab: number[] = [0x4f524234, verts.length, orden.length, mats.length, NIVELES, SW, SH, lista.length]; for (const r of ruedaVe) cab.push(...[...r].map(q => q | 0)); for (const g of lista) cab.push(g.nodo, g.capa, g.idx.length, ...g.ve.map(q => q | 0));
+const cab: number[] = [0x4f524235, verts.length, orden.length, mats.length, NIVELES, SW, SH, lista.length]; for (const r of ruedaVe) cab.push(...[...r].map(q => q | 0)); for (const g of lista) cab.push(g.nodo, g.capa, g.idx.length, ...g.ve.map(q => q | 0));
 const cb = Buffer.alloc(cab.length * 4); cab.forEach((x, i) => cb.writeInt32LE(x, i * 4));
 // Movimientos: 5 bisagras (x, y, z, eje, grados), 4 ruedas (x, y, z), radio, brazo de la repuesto (x, z, grados) y destellos de las luces
 const brazo = m.raiz.getObjectByName('porta_llanta'), mov: number[] = [], p0 = new T.Vector3();
@@ -198,6 +198,11 @@ mov.push(Math.max(...verts.filter(q => q[7] === 8).map(q => q[1]!)) - eje.y);
 const BRILLOS: [string, number, number, number, number][] = [['baja', 1, .73, .82, 1], ['alta', 1.25, .8, .87, 1], ['dia', .45, 1, 1, 1], ['niebla', .7, 1, .84, .58], ['freno', .85, 1, .06, .03], ['tercera', .45, 1, .06, .03], ['cola', .4, 1, .06, .03], ['reversa', .6, 1, 1, 1], ['giroDer', .65, 1, .26, .01], ['auxiliar', .6, 1, .78, .36], ['barra', .55, 1, .5, .08]];
 const dest = BRILLOS.flatMap(([n, tam, r, g, b]) => (m.focos[n === 'giroDer' ? 'giro' : n] ?? []).map((p, i) => [LUCES.indexOf(n), p[0] + Math.sign(p[0]) * 0.025, p[1], p[2], tam, r, g, b, n === 'tercera' || n === 'reversa' || (n === 'freno' && i === 1) ? 1 : 0]));
 mov.push(dest.length, ...dest.flat());
+// Placas: dónde va el número (nodo, centro, hacia la derecha, hacia arriba). El número no está aquí: lo pone la radio desde su configuracion.json
+const placas = ['placa_delantera', 'placa_trasera'].flatMap(n => { const o = m.raiz.getObjectByName(n); if (!o) return [];
+  let suelto = false; o.traverseAncestors((q: any) => { suelto ||= q.name === 'porta_llanta'; }); const c = o.localToWorld(new T.Vector3(0, 0, 0.0085)), d = (x: number, y: number) => o.localToWorld(new T.Vector3(x, y, 0.0085)).sub(c).toArray();
+  return [[suelto ? NODOS.indexOf('porta_llanta') : 0, ...c.toArray(), ...d(0.15, 0), ...d(0, 0.074)]]; });
+mov.push(placas.length, ...placas.flat()); console.log('Placas:', placas.map(q => q.map(x => +x.toFixed(3)).join(' ')).join(' | '));
 if (mats.length > 64) throw new Error(`Hay ${mats.length} materiales y Carro3D.java admite 64`);
 const mb = Buffer.alloc(mov.length * 4); mov.forEach((x, i) => mb.writeFloatLE(x, i * 4));
 const fl = mats.flatMap(q => [...q.A, ...q.B, ...q.E]), fb = Buffer.alloc(fl.length * 4); fl.forEach((x, i) => fb.writeFloatLE(x, i * 4));

@@ -101,6 +101,7 @@ public class Lite extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         density = getResources().getDisplayMetrics().density;
         prefs = openPrefs();
+        Config.recordar(prefs);
         setContentView(build());
         immersive();
         updateClock();
@@ -129,6 +130,7 @@ public class Lite extends Activity {
         immersive();
         brightGuard();
         if (auto != null) auto.ver(true);
+        if (userReady) Config.leer(this, prefs);   // por si se editó el archivo
     }
 
     @Override
@@ -173,6 +175,9 @@ public class Lite extends Activity {
         return early.getSharedPreferences("lite", MODE_PRIVATE);
     }
 
+    private final BroadcastReceiver usbRx = new BroadcastReceiver() {
+        public void onReceive(Context c, Intent i) { if (userReady) Config.leer(Lite.this, prefs); }
+    };
     private final BroadcastReceiver unlockRx = new BroadcastReceiver() {
         public void onReceive(Context c, Intent i) { onUnlocked(); }
     };
@@ -182,6 +187,7 @@ public class Lite extends Activity {
     private void onUnlocked() {
         if (userReady || !unlocked()) return;
         userReady = true;
+        Config.leer(this, prefs);
         loadApps();
         // permisos: se piden una sola vez, un rato después de arrancar para no frenar la primera pantalla
         h.postDelayed(new Runnable() { public void run() { askPermissionsOnce(); } }, 2500);
@@ -200,6 +206,9 @@ public class Lite extends Activity {
         pf.addAction(Intent.ACTION_PACKAGE_CHANGED);
         pf.addDataScheme("package");
         registerReceiver(packagesRx, pf);
+        IntentFilter mf = new IntentFilter(Intent.ACTION_MEDIA_MOUNTED);   // USB recién puesto: puede traer configuracion.json
+        mf.addDataScheme("file");
+        registerReceiver(usbRx, mf);
         IntentFilter wf = new IntentFilter();
         wf.addAction(Intent.ACTION_SCREEN_ON);
         wf.addAction("com.nwd.action.ACTION_BACKLIGHT_SWITCH_CHANGE");
@@ -217,7 +226,11 @@ public class Lite extends Activity {
 
     private void askPermissionsOnce() {
         if (Build.VERSION.SDK_INT < 23 || isFinishing()) return;
-        if (!Settings.System.canWrite(this) && !prefs.getBoolean("askedWrite", false)) {
+        if (checkSelfPermission("android.permission.WRITE_EXTERNAL_STORAGE") != PackageManager.PERMISSION_GRANTED && !prefs.getBoolean("askedStorage", false)) {   // para leer configuracion.json
+            prefs.edit().putBoolean("askedStorage", true).apply();
+            requestPermissions(new String[]{"android.permission.WRITE_EXTERNAL_STORAGE", "android.permission.READ_EXTERNAL_STORAGE"}, 1);
+        }
+        else if (!Settings.System.canWrite(this) && !prefs.getBoolean("askedWrite", false)) {
             prefs.edit().putBoolean("askedWrite", true).apply();
             try {
                 startActivity(new Intent("android.settings.action.MANAGE_WRITE_SETTINGS", Uri.parse("package:" + getPackageName())));
@@ -231,6 +244,7 @@ public class Lite extends Activity {
 
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        Config.leer(this, prefs);
         if (code == 1) h.postDelayed(new Runnable() { public void run() { askPermissionsOnce(); } }, 800);
     }
 
