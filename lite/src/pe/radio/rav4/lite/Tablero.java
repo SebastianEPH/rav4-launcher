@@ -22,7 +22,7 @@ import java.util.Map;
 final class Tablero extends View {
     private static final int TXT = 0xFFF2F5F7, DIM = 0x9EE2EAF0, RAYA = 0x24FFFFFF, VERDE = 0xFF30D158, ROJO = 0xFFFF5A4D, AMBAR = 0xFFFFB020;
     private static final String[] PUERTAS = {"puerta_di", "Conductor", "puerta_dd", "Copiloto", "puerta_ti", "Trasera izquierda", "puerta_td", "Trasera derecha", "maletera", "Maletera"};
-    private static final String[] TESTIGOS = {"luz_posicion", "luz_baja", "luz_alta", "luz_niebla", "emergencia", "freno_mano", "cinturon", "seguros"};
+    static final String[] TESTIGOS = {"luz_posicion", "luz_baja", "luz_alta", "luz_niebla", "emergencia", "freno_mano", "cinturon", "seguros"};
     private final Paint p = new Tono.Pincel();
     private final Typeface medio = Typeface.create("sans-serif-medium", Typeface.NORMAL);
     private final Path path = new Path();
@@ -33,6 +33,7 @@ final class Tablero extends View {
     private float vel, bat = -1, barra;
     private String aviso = "", antes = "";
     Carro3D carro;
+    Pie pie;   // la misma fila de testigos, dentro de la cámara
 
     // ---- entrada ----
     private long entra = -1;
@@ -73,6 +74,7 @@ final class Tablero extends View {
     Tablero(Context c) { super(c); u = getResources().getDisplayMetrics().density; p.setFilterBitmap(true); logo = BitmapFactory.decodeResource(getResources(), R.drawable.logo).extractAlpha(); }
 
     void poner(Map<String, Object> v, boolean vivo, float vel, float bat, String aviso) {
+        if (pie != null) pie.poner(v, vivo);
         this.v = v; this.vivo = vivo; this.vel = vel; this.bat = bat; this.aviso = aviso;
         String s = v.toString() + vivo + Math.round(vel) + bat + aviso + (gira() ? SystemClock.uptimeMillis() % 720 < 380 : "") + (sinCinturon() != 0 ? SystemClock.uptimeMillis() / 90 : "");
         if (!s.equals(antes)) { antes = s; invalidate(); }
@@ -184,11 +186,13 @@ final class Tablero extends View {
         // testigos
         for (int i = 0; i < TESTIGOS.length; i++) {
             String k = TESTIGOS[i];
-            boolean on = si(k), sabe = vivo && v.get(k) != null;
-            int col = !on ? (sabe ? 0x61F2F5F7 : 0x24F2F5F7) : i == 2 ? 0xFF3B9DFF : i >= 4 && i <= 6 ? ROJO : i == 7 ? TXT : VERDE;
-            testigo(c, i, (28 + i * 49) * u, h - 29 * u + falta(i) * 110 * u, 1.35f * u, col);
+            int col = color(i, vivo ? v.get(k) : null, 0x61F2F5F7, 0x24F2F5F7);
+            testigo(c, p, path, r, i, (28 + i * 49) * u, h - 29 * u + falta(i) * 110 * u, 1.35f * u, col);
         }
     }
+
+    /** `x`: lo que dice el carro, o null si no se sabe. */
+    static int color(int i, Object x, int apagado, int sinDato) { return !Boolean.TRUE.equals(x) ? (x != null ? apagado : sinDato) : i == 2 ? 0xFF3B9DFF : i >= 4 && i <= 6 ? ROJO : i == 7 ? TXT : VERDE; }
 
     private long cambio;
     private int sinAntes;
@@ -257,7 +261,7 @@ final class Tablero extends View {
     }
 
     /** Íconos propios de trazo, en una cuadrícula de 24 centrada en (x, y). */
-    private void testigo(Canvas c, int i, float x, float y, float e, int color) {
+    static void testigo(Canvas c, Paint p, Path path, RectF r, int i, float x, float y, float e, int color) {
         c.save(); c.translate(x, y); c.scale(e, e); c.translate(-12, -12);
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.8f); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeJoin(Paint.Join.ROUND); p.setColor(color);
         path.reset();

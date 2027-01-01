@@ -96,6 +96,7 @@ final class Auto extends LinearLayout {
     }
 
     Carro3D carro() { return carro3d; }
+    void pie(Pie x) { tablero.pie = x; }
 
     /** Los datos entran cada uno desde su lado: los de la derecha desde la derecha y los de abajo desde abajo. */
     void entrar(int dentro) {

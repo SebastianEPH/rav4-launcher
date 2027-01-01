@@ -917,6 +917,7 @@ public class Lite extends Activity {
     }
 
     boolean seVe() { return visible; }
+    void pie(Pie x) { auto.pie(x); }
 
     // ======================= entrada al encender la radio =======================
     private View arriba;

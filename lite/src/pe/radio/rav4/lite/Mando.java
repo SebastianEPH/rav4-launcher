@@ -64,6 +64,15 @@ final class Mando extends View {
         return true;
     }
 
+    private static void cuadros(Canvas c, Paint p, RectF r) { for (int k = 0; k < 4; k++) { float a = k % 2 == 0 ? -8.5f : 1.5f, b = k < 2 ? -8.5f : 1.5f; r.set(a, b, a + 7, b + 7); c.drawRoundRect(r, 2.2f, 2.2f, p); } }
+    /** El mismo ícono de las apps, para dibujarlo en otra parte. */
+    static void apps(Canvas c, Paint p, RectF r, float x, float y, float e, int color) {
+        c.save(); c.translate(x, y); c.scale(e, e);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.8f); p.setColor(color);
+        cuadros(c, p, r);
+        c.restore();
+    }
+
     /** Íconos propios de trazo, en una cuadrícula de 24 centrada en (x, y). */
     private void simbolo(Canvas c, float x, float y, float e, int color) {
         c.save(); c.translate(x, y); c.scale(e, e);
@@ -87,7 +96,7 @@ final class Mando extends View {
             r.set(3.5f, -1.5f, 10.5f, 10); c.drawRoundRect(r, 1.9f, 1.9f, p);
             c.drawPoint(7, 7.2f, p);
         } else if (tipo == APPS) {   // cuatro cuadros redondeados
-            for (int k = 0; k < 4; k++) { float a = k % 2 == 0 ? -8.5f : 1.5f, b = k < 2 ? -8.5f : 1.5f; r.set(a, b, a + 7, b + 7); c.drawRoundRect(r, 2.2f, 2.2f, p); }
+            cuadros(c, p, r);
         } else {
             for (int k = 1; k <= 3; k++) { float q = k * 4.6f; r.set(-q, 7 - q, q, 7 + q); path.addArc(r, 225, 90); }
             c.drawPoint(0, 7, p);
