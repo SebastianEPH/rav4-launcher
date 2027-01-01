@@ -48,7 +48,7 @@ final class Clima extends View {
         int n = dato[3] == null ? 3 : 4;
         float paso = 122 * u, x = getWidth() - n * paso, y = getHeight() - 29 * u;
         float d = getWidth() - 6 * u;   // alineado con la lista de la derecha
-        c.save(); c.scale(1.25f, 1.25f, d, getHeight() - 62 * u); motor(c, d - 100 * u, d); c.restore();
+        c.save(); c.scale(1.25f, 1.25f, d, getHeight() - 78 * u); motor(c, d - 100 * u, d); c.restore();
         for (int i = 0; i < n; i++, x += paso) {
             if (dato[i] == null) continue;
             icono(c, i, x + 12 * u, y, color[i]);
@@ -63,7 +63,7 @@ final class Clima extends View {
     /** Igual que el del tablero de la RAV4: C y H arriba en las puntas, el símbolo al medio, una base con los extremos levantados y un bloque que se mueve encima. */
     private void motor(Canvas c, float a, float b) {
         boolean hay = motor != SIN;
-        float y = getHeight() - 62 * u, t = y - 20 * u;   // la base y el centro de las letras
+        float y = getHeight() - 78 * u, t = y - 20 * u;   // la base y el centro de las letras
         c.save(); c.translate((a + b) / 2, t); c.scale(0.68f * u, 0.68f * u);
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.9f); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeJoin(Paint.Join.ROUND); p.setColor(DIM);
         path.reset();
