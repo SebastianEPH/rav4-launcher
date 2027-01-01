@@ -12,6 +12,8 @@ abstract class Extra {
     abstract Map<String, Object> datos();
     /** Lo mismo para el aviso de puertas encima de otras apps. */
     abstract Map<String, Object> puertas();
+    /** true: el aviso sale aunque se esté viendo el launcher. */
+    abstract boolean siempre();
     abstract String titulo();
     abstract String detalle();
     abstract void soltar();

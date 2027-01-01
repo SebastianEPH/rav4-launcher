@@ -44,13 +44,19 @@ final class Qa extends Extra {
     }
 
     @Override Map<String, Object> puertas() {
-        if (prueba == null) return null;
+        if (prueba == null) {   // el recorrido completo también avisa cuando se está en otra app
+            if (demo == null) return null;
+            demo.avanzar();
+            return demo.v;
+        }
         String s = prueba.avanzar();
         contar(s == null || s.isEmpty() ? null : s);
         Map<String, Object> v = prueba.v;
         if (s == null) prueba = null;
         return v;
     }
+
+    @Override boolean siempre() { return prueba != null; }
 
     @Override String titulo() { return prueba != null ? prueba.nombre : "Modo demo: " + demo.texto; }
     @Override String detalle() { return "Datos de ejemplo, no son de tu carro"; }

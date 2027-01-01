@@ -729,7 +729,7 @@ public class Lite extends Activity {
             h.removeCallbacks(this);
             if (aviso == null) aviso = new Aviso(Lite.this);
             Map<String, Object> otro = extra == null ? null : extra.puertas();
-            aviso.actualizar(otro != null ? otro : vivo() ? obd.v : null, otro != null ? ((Number) otro.get("velocidad")).floatValue() : curKmh, otro == null && (visible || enReversa()));
+            aviso.actualizar(otro != null ? otro : vivo() ? obd.v : null, otro != null ? ((Number) otro.get("velocidad")).floatValue() : curKmh, (extra == null || !extra.siempre()) && (visible || (otro != null ? "R".equals(otro.get("marcha")) : enReversa())));
             h.postDelayed(this, otro != null ? 100 : 500);   // con el carro real no espera: el adaptador lo llama apenas cambia una puerta
         }
     };
