@@ -156,6 +156,7 @@ final class Auto extends LinearLayout {
         float vel = vivo && v.get("velocidad") instanceof Number ? ((Number) v.get("velocidad")).floatValue() : 0;
         carro3d.actualizar(v, vivo, vel, otro == null && o.fase == Obd.REPOSO);
         clima.poner(v, vivo);
+        tablero.viaje = act.viaje;
         tablero.poner(v, vivo, vel, bat, carro3d.error.isEmpty() ? "" : "Esta radio no pudo dibujar el carro en 3D. Los datos siguen en vivo");
         long t = SystemClock.elapsedRealtime();
         if (t - medido > 60000) { if (medido > 0) o.anotar(carro3d.resumen()); medido = t; }   // al archivo, para revisar después cómo anduvo en la radio

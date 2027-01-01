@@ -742,12 +742,16 @@ public class Lite extends Activity {
         gauge.setAccel(g);
     }
 
+    /** Distancia y tiempo del viaje, para el panel del carro 3D. */
+    String[] viaje = {"0.0 km", "0m"};
+
     private void updateTrip() {
         tripBig.setText(String.format(Locale.US, "%.1f km", distM / 1000f));
         float hrs = movingMs / 3600000f;
         String avg = hrs > 0.003f ? String.format(Locale.US, "%.0f", (distM / 1000f) / hrs) : "--";
         long m = movingMs / 60000;
         String dur = m >= 60 ? (m / 60) + "h " + (m % 60) + "m" : m + "m";
+        viaje = new String[]{String.format(Locale.US, "%.1f km", distM / 1000f), dur};
         tripSub.setText(dur + " · prom. " + avg + " · máx. " + Math.round(maxKmh) + " km/h");
     }
 

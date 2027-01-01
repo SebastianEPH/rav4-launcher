@@ -32,11 +32,17 @@ final class Tablero extends View {
     private String aviso = "", antes = "";
     Carro3D carro;
 
-    Tablero(Context c) { super(c); u = getResources().getDisplayMetrics().density; }
+    private final Estado estado;
+    private float volumen;
+    String[] viaje = {"0.0 km", "0m"};
+
+    Tablero(Context c) { super(c); estado = new Estado(c); u = getResources().getDisplayMetrics().density; }
 
     void poner(Map<String, Object> v, boolean vivo, float vel, float bat, String aviso) {
         this.v = v; this.vivo = vivo; this.vel = vel; this.bat = bat; this.aviso = aviso;
-        String s = v.toString() + vivo + Math.round(vel) + bat + aviso + (gira() ? SystemClock.uptimeMillis() % 720 < 380 : "") + (sinCinturon() != 0 ? SystemClock.uptimeMillis() / 90 : "");
+        estado.refrescar();
+        volumen = estado.volumen();
+        String s = volumen + estado.wifi + estado.bt + viaje[0] + viaje[1] + v.toString() + vivo + Math.round(vel) + bat + aviso + (gira() ? SystemClock.uptimeMillis() % 720 < 380 : "") + (sinCinturon() != 0 ? SystemClock.uptimeMillis() / 90 : "");
         if (!s.equals(antes)) { antes = s; invalidate(); }
     }
 
@@ -116,12 +122,7 @@ final class Tablero extends View {
             texto(c, s, cx, by + 7 * u, 20, grave ? 0xFFFFFFFF : 0xFF1C1200, true, M);
         } else if (aviso.length() > 0) texto(c, aviso, cx, by + 7 * u, 18, DIM, false, M);
 
-        int sin = sinCinturon();
-        if (sin == 0) desdeCinturon = 0;
-        else {
-            if (desdeCinturon == 0) desdeCinturon = SystemClock.uptimeMillis();
-            asientos(c, sin, Math.min(1, (SystemClock.uptimeMillis() - desdeCinturon) / 260f));
-        }
+        panel(c);
 
         // testigos
         for (int i = 0; i < TESTIGOS.length; i++) {
@@ -132,25 +133,77 @@ final class Tablero extends View {
         }
     }
 
-    private long desdeCinturon;
+    private long cambio;
+    private int sinAntes;
+    private boolean alerta;
 
-    /** Los cinco asientos vistos desde arriba, con el frente hacia arriba. Solo aparece si alguien va sin cinturón. */
-    private void asientos(Canvas c, int sin, float entra) {
-        if (entra < 1) postInvalidateOnAnimation();
-        float late = 0.5f + 0.5f * (float) Math.sin(SystemClock.uptimeMillis() / 900.0 * 2 * Math.PI), ancho = 238 * u, alto = 262 * u;
+    /** El recuadro de abajo a la derecha: volumen, conexiones y viaje; si alguien va sin cinturón, su lugar lo toma el aviso. */
+    private void panel(Canvas c) {
+        int sin = sinCinturon();
+        long t = SystemClock.uptimeMillis();
+        if (sin != 0) sinAntes = sin;
+        if (alerta != (sin != 0)) { alerta = sin != 0; cambio = t; }
+        float k = cambio == 0 ? 1 : Math.min(1, (t - cambio) / 320f), ancho = 238 * u, alto = 262 * u;
+        if (k < 1) postInvalidateOnAnimation();
         c.save();
-        c.translate(getWidth() - 244 * u + (1 - entra) * 40 * u, 340 * u);
-        c.saveLayerAlpha(0, 0, ancho, alto, Math.round(255 * entra));
-        p.setStyle(Paint.Style.FILL); p.setColor(0xE60E1418);
+        c.translate(getWidth() - 244 * u, 340 * u);
+        p.setStyle(Paint.Style.FILL); p.setColor(0xCC0E1418);
         r.set(0, 0, ancho, alto); c.drawRoundRect(r, 22 * u, 22 * u, p);
+        float av = alerta ? k : 1 - k;
+        if (av > 0) { c.saveLayerAlpha(0, 0, ancho, alto, Math.round(255 * av)); asientos(c, sinAntes, ancho); c.restore(); }
+        if (av < 1) { if (av > 0) c.saveLayerAlpha(0, 0, ancho, alto, Math.round(255 * (1 - av))); else c.save(); resumen(c, ancho); c.restore(); }
+        c.restore();
+    }
+
+    private void resumen(Canvas c, float ancho) {
+        String[][] f = {{"Volumen", Math.round(volumen * 100) + " %"}, {"Wi-Fi", estado.wifi}, {"Bluetooth", estado.bt}, {"Viaje", viaje[0] + "  ·  " + viaje[1]}};
+        boolean[] on = {volumen > 0, estado.wifiOn, estado.btOn, true};
+        for (int i = 0; i < 4; i++) {
+            float y = (38 + i * 62) * u;
+            if (i > 0) { p.setStyle(Paint.Style.FILL); p.setColor(RAYA); c.drawRect(18 * u, y - 31 * u, ancho - 18 * u, y - 31 * u + 1, p); }
+            simbolo(c, i, 34 * u, y, on[i] ? TXT : 0x70E2EAF0);
+            texto(c, f[i][0], 62 * u, y - 6 * u, 13, DIM, false, Paint.Align.LEFT);
+            if (i == 0) {   // barra
+                texto(c, f[i][1], ancho - 18 * u, y - 6 * u, 15, TXT, true, Paint.Align.RIGHT);
+                p.setColor(RAYA); r.set(62 * u, y + 7 * u, ancho - 18 * u, y + 14 * u); c.drawRoundRect(r, 4 * u, 4 * u, p);
+                p.setColor(TXT); r.right = r.left + (r.right - r.left) * volumen; if (volumen > 0) c.drawRoundRect(r, 4 * u, 4 * u, p);
+                continue;
+            }
+            p.setTypeface(medio); p.setTextSize(18 * u);
+            String s = android.text.TextUtils.ellipsize(f[i][1], new android.text.TextPaint(p), ancho - 80 * u, android.text.TextUtils.TruncateAt.END).toString();
+            texto(c, s, 62 * u, y + 15 * u, 18, on[i] ? TXT : 0x99F2F5F7, true, Paint.Align.LEFT);
+        }
+    }
+
+    /** Íconos propios de trazo, en una cuadrícula de 24 centrada en (x, y): volumen, Wi-Fi, Bluetooth y viaje. */
+    private void simbolo(Canvas c, int i, float x, float y, int color) {
+        c.save(); c.translate(x, y); c.scale(1.25f * u, 1.25f * u);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.8f); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeJoin(Paint.Join.ROUND); p.setColor(color);
+        path.reset();
+        if (i == 0) {
+            path.moveTo(-9, -3); path.lineTo(-5, -3); path.lineTo(0, -7.5f); path.lineTo(0, 7.5f); path.lineTo(-5, 3); path.lineTo(-9, 3); path.close();
+            if (volumen > 0) { path.moveTo(3.5f, -3.5f); path.quadTo(6, 0, 3.5f, 3.5f); }
+            if (volumen > 0.5f) { path.moveTo(6.5f, -6.5f); path.quadTo(11, 0, 6.5f, 6.5f); }
+        } else if (i == 1) {
+            for (int k = 1; k <= 3; k++) { float q = k * 4.6f; r.set(-q, 7 - q, q, 7 + q); path.addArc(r, 225, 90); }
+            c.drawPoint(0, 7, p);
+        } else if (i == 2) { path.moveTo(-5, -5); path.lineTo(5, 5); path.lineTo(0, 10); path.lineTo(0, -10); path.lineTo(5, -5); path.lineTo(-5, 5); }
+        else {
+            path.moveTo(-3.5f, -9); path.lineTo(-9, 9); path.moveTo(3.5f, -9); path.lineTo(9, 9);
+            path.moveTo(0, -8); path.lineTo(0, -5); path.moveTo(0, -1.5f); path.lineTo(0, 1.5f); path.moveTo(0, 5.5f); path.lineTo(0, 9);
+        }
+        c.drawPath(path, p);
+        c.restore();
+    }
+
+    /** Los cinco asientos vistos desde arriba, con el frente hacia arriba. */
+    private void asientos(Canvas c, int sin, float ancho) {
+        float late = 0.5f + 0.5f * (float) Math.sin(SystemClock.uptimeMillis() / 900.0 * 2 * Math.PI);
         texto(c, "Sin cinturón", ancho / 2, 32 * u, 19, ROJO, true, Paint.Align.CENTER);
         texto(c, sin == 3 ? "Conductor y copiloto" : sin == 1 ? "Conductor" : "Copiloto", ancho / 2, 53 * u, 14, DIM, false, Paint.Align.CENTER);
-        boolean cop = si("copiloto");
         asiento(c, 74, 74, 62, (sin & 1) != 0 ? 2 : 1, late);
-        asiento(c, 164, 74, 62, (sin & 2) != 0 ? 2 : cop ? 1 : 0, late);
+        asiento(c, 164, 74, 62, (sin & 2) != 0 ? 2 : si("copiloto") ? 1 : 0, late);
         for (int i = 0; i < 3; i++) asiento(c, 53 + i * 66, 172, 54, 0, late);   // atrás el carro no tiene sensores: siempre apagados
-        c.restore();
-        c.restore();
     }
 
     /** `como`: 0 vacío o sin dato, 1 con cinturón, 2 sin cinturón (late en rojo y el cinturón se cruza una y otra vez). */
