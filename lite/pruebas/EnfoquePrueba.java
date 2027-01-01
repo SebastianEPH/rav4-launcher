@@ -10,8 +10,16 @@ public final class EnfoquePrueba {
     }
     public static void main(String[] a) {
         d.marcha = "P"; es("enciende en P", "frente", 0);
-        d.marcha = "N"; es("pasa a N", "atras", 0);
+        d.marcha = "N"; es("de P a N: no cambia", "frente", 0);
+        d.derecha = true; es("direccional en N: no cambia", "frente", 0); d.derecha = false;
         d.marcha = "R"; es("R", "atras", 0);
+        d.marcha = "N"; es("de R a N: no cambia", "atras", 0);
+        d.marcha = "D"; es("D", "atras", 0);
+        d.derecha = true; es("D con direccional", "atras", 32);
+        d.marcha = "N"; d.derecha = false; es("de D a N: se queda igual", "atras", 32);
+        d.puertaDi = true; es("puerta en N: se ve", "conductor", 0);
+        d.puertaDi = false; es("la cierra en N: como venía en D", "atras", 0);
+        d.marcha = "P"; es("P", "frente", 0);
         d.marcha = "D"; es("D", "atras", 0);
         d.velocidad = 12; d.ruedas = -8; es("dobla un poco a la derecha", "atras", 18);
         d.ruedas = -20; es("dobla mucho a la derecha", "atras", 32);

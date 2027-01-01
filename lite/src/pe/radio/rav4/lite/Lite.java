@@ -100,6 +100,8 @@ public class Lite extends Activity {
         density = getResources().getDisplayMetrics().density;
         prefs = openPrefs();
         Config.recordar(prefs);
+        colores = new Colores(this, prefs);
+        Tono.estilo = colores.toca(minuto());   // antes de armar la pantalla: así el primer cuadro ya sale con su color
         setContentView(build());
         immersive();
         updateClock();
@@ -638,11 +640,12 @@ public class Lite extends Activity {
     void menu360() { if (camara != null && camara.abierta) camara.alMenu(); startActivity(new Intent().setClassName(this, "pe.radio.orbita360.Menu")); }
 
     private void ajustes() {
-        final String[] q = {"Cámara 360", "Adaptador OBD2", "Guardar informe en el USB", "Actualizar Órbita"};
+        final String[] q = {"Colores", "Cámara 360", "Adaptador OBD2", "Guardar informe en el USB", "Actualizar Órbita"};
         new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Órbita Lite " + version()).setItems(q, new android.content.DialogInterface.OnClickListener() { public void onClick(android.content.DialogInterface d, int i) {
-            if (i == 0) menu360();
-            else if (i == 1) { closeDrawer(); if (auto != null) auto.elegir(); }
-            else if (i == 2) { closeDrawer(); if (camara != null) camara.informe(); }
+            if (i == 0) { closeDrawer(); colores.abrir(); }
+            else if (i == 1) menu360();
+            else if (i == 2) { closeDrawer(); if (auto != null) auto.elegir(); }
+            else if (i == 3) { closeDrawer(); if (camara != null) camara.informe(); }
             else new Upd(Lite.this, android.R.style.Theme_DeviceDefault_Dialog_Alert).check();
         } }).setNegativeButton("Cerrar", null).show();
     }
@@ -668,6 +671,11 @@ public class Lite extends Activity {
 
     /** Por qué el carro se ve desde donde se ve. */
     String porqueCarro() { return auto == null ? "" : auto.carro().porque(); }
+
+    Colores colores;
+    private static int minuto() { Calendar c = Calendar.getInstance(); return Version.minuto(c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE)); }
+    /** De día uno y de noche otro. Mientras se eligen, manda el que se está probando. */
+    void colorDeLaHora() { if (colores.abierto()) return; int t = colores.toca(minuto()); if (t != Tono.estilo) apariencia(t); }
 
     /** Cambia los colores de toda la pantalla al momento. */
     void apariencia(int tono) {
@@ -730,6 +738,7 @@ public class Lite extends Activity {
             final App a = list.get(idx);
             t.setVisibility(View.VISIBLE);
             ((ImageView) t.getChildAt(0)).setImageDrawable(a.icon);
+            if (a.cls.isEmpty() && a.icon != null) a.icon.setTint(Tono.c(0xFFF2F5F7));   // el de Ajustes es nuestro y va con la pantalla; los de las apps no se tocan
             TextView l = (TextView) t.getChildAt(1);
             l.setText(a.label);
             l.setShadowLayer(Tono.claro() ? 0 : dp(3), 0, dp(1), 0xCC000000);   // etiqueta sin fondo; sobre oscuro, con sombra
@@ -875,6 +884,7 @@ public class Lite extends Activity {
 
     /** Los datos y los íconos se retiran para dejar sitio a la cámara 360, o vuelven. */
     void esconder(final boolean si, boolean animado) {
+        if (si) colores.cerrar();   // la cámara manda
         if (barra != null) cerrarBarra.run();
         if (si) listo();
         if (si && isOpen()) closeDrawer();
@@ -984,6 +994,7 @@ public class Lite extends Activity {
     private final Runnable tick = new Runnable() {
         public void run() {
             updateClock();
+            colorDeLaHora();
             revisarContacto();
             if (alFrente || !visible) { enforceMinBrightness(); applyAutoBrightness(); }   // con el panel de la radio abierto no se toca el brillo
             if ((SystemClock.elapsedRealtime() / 1000) % 3 == 0)

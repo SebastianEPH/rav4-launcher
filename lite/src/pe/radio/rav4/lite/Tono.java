@@ -34,6 +34,9 @@ final class Tono {
             {.045f, .070f, .125f, .150f, .235f, .420f, .020f, .035f, .090f, .095f, .130f, .205f, .62f, .74f, .95f},
             {.345f, .352f, .365f, .245f, .250f, .262f, .165f, .170f, .180f, .385f, .392f, .405f, .80f, .80f, .80f},
             {.130f, .078f, .040f, .066f, .039f, .020f, .024f, .014f, .008f, .165f, .102f, .055f, .88f, .56f, .26f}};
+    /** Para la muestra de cada estilo: fondo de arriba hacia abajo y color de las letras. */
+    static int[] fondo(int e) { int[] r = new int[3]; for (int i = 0; i < 3; i++) { int k = 6 - i * 3; r[i] = Color.rgb(Math.round(ESCENA[e][k] * 255), Math.round(ESCENA[e][k + 1] * 255), Math.round(ESCENA[e][k + 2] * 255)); } return r; }
+    static int tinta(int e) { return e == OSCURO ? 0xFFFFFFFF : TINTA[e]; }
     static float[] escena() { return ESCENA[estilo]; }
     static boolean claro() { return estilo >= CLARO && estilo <= CONTRASTE; }
     /** El fondo va de arriba hacia abajo, con horizonte. */

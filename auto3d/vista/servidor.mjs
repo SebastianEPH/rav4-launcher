@@ -72,7 +72,8 @@ createServer(async (q, r) => {
       if (!/^application\/json/.test(q.headers['content-type'] ?? '')) { r.writeHead(415).end(); return; }
       let c = ''; for await (const t of q) { c += t; if (c.length > 200) { r.writeHead(413).end(); return; } }
       const x = JSON.parse(c), e = [];
-      if (Number.isInteger(x.tono)) e.push('--ei', 'tono', String(x.tono));
+      if (Number.isInteger(x.minuto)) e.push('--ei', 'minuto', String(x.minuto));
+      if (x.colores === true) e.push('--ez', 'colores', 'true');
       if (typeof x.camara === 'boolean') e.push('--ez', 'camara', String(x.camara));
       if (e.length) await adb('shell', 'am', 'broadcast', '-a', 'pe.radio.rav4.lite.VISTA', ...e);
       if (typeof x.escena === 'string' && (await readdir(ESCENAS)).includes(x.escena)) { const d = '/sdcard/Android/data/pe.radio.rav4.lite/files/vista/camaras.png'; await adb('push', join(ESCENAS, x.escena), d); await adb('shell', 'touch', d); }

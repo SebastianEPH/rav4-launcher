@@ -5,7 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 
-/** Vista previa en el navegador: la productiva, conectada al carro simulado. Los botones de afuera (lite.html) cambian la apariencia y abren la cámara con un aviso de Android. */
+/** Vista previa en el navegador: la productiva, conectada al carro simulado. Los botones de afuera (lite.html) cambian la hora y abren la cámara con un aviso de Android. */
 final class Version {
     static final boolean QA = true;
     static Extra extra() { return null; }
@@ -18,6 +18,9 @@ final class Version {
         android.widget.Toast.makeText(a, "En la radio, esto abre " + que, android.widget.Toast.LENGTH_SHORT).show();
         return false;
     }
+    /** Desde la página se puede ver de día o de noche sin esperar la hora. -1 = la hora real. */
+    private static int minuto = -1;
+    static int minuto(int real) { return minuto < 0 ? real : minuto; }
     static void iniciar(final Lite a) {
         // qué regla de la cámara manda ahora: la página lo lee de este archivo
         final android.os.Handler h = new android.os.Handler(); final java.io.File f = new java.io.File(a.getExternalFilesDir(null), "vista/reglas.json");
@@ -28,7 +31,8 @@ final class Version {
             h.postDelayed(this, 300);
         } });
         a.registerReceiver(new BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) {
-            if (i.hasExtra("tono")) a.apariencia(i.getIntExtra("tono", 0));
+            if (i.hasExtra("minuto")) { minuto = i.getIntExtra("minuto", -1); a.colorDeLaHora(); }
+            if (i.hasExtra("colores")) a.colores.abrir();
             if (i.hasExtra("camara")) a.camara360(i.getBooleanExtra("camara", true));
         } }, new IntentFilter("pe.radio.rav4.lite.VISTA"));
     }
