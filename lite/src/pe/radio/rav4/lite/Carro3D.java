@@ -216,6 +216,8 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         d.izquierda = "Izquierda".equals(v.get("direccional")); d.derecha = "Derecha".equals(v.get("direccional"));
         if (si(v, "emergencia")) d.izquierda = d.derecha = true;
         d.puertaDi = si(v, "puerta_di"); d.puertaDd = si(v, "puerta_dd"); d.puertaTi = si(v, "puerta_ti"); d.puertaTd = si(v, "puerta_td"); d.maletera = si(v, "maletera");
+        // La entrada se ve completa: al subir hay una puerta abierta o el freno pisado, y eso la cortaba al primer segundo. Solo la cortan la reversa y el carro andando; lo demás se atiende al terminar
+        if (entrando && !d.marcha.equals("R") && vel < 3) return;
         int antes = enfoque.situacion;
         if (enfoque.mirar(d, movido)) { movido = false; ir(enfoque.lugar, enfoque.corrido); if (enfoque.situacion == Enfoque.PARADO) dura = 2.4f; else if (enfoque.situacion == antes && antes != Enfoque.PUERTA) dura = 1.5f; }   // al estacionar y al doblar gira con calma; a una puerta va directo
     }
@@ -421,7 +423,8 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
     /** A ras del piso y de tres cuartos (la vista que eligió el dueño): encienden los faros, se queda un segundo mostrando el carro y da una vuelta hasta quedar de frente. */
     void entrada() {
         synchronized (this) {
-            if (fuera || tocando) return;
+            if (fuera || tocando || modo != LAUNCHER) return;
+            movido = false;
             az = -28; el = 2; dist = 10.27f; campo = 26; fondo = 0; lado = 0.055f; bajo = 0.005f;
             ir(enfoque.lugar, enfoque.corrido);
             if (az1 > -90) az1 -= 360;   // una vuelta completa, y termina justo donde se va a quedar: de frente si está en P

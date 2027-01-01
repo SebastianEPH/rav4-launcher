@@ -135,6 +135,7 @@ public class Lite extends Activity {
         if (auto != null) auto.ver(true);
         if (camara != null) camara.seVe();
         if (userReady) Config.leer(this, prefs);   // por si se editó el archivo
+        entrarSiToca();
     }
 
     @Override
@@ -929,10 +930,27 @@ public class Lite extends Activity {
         return true;
     }
 
+    /** La radio casi nunca se apaga del todo: al quitar el contacto se duerme, y al volver Android no cuenta un encendido nuevo. También vale si estuvo apagada o dormida más de un minuto; los avisos seguidos de contacto, no. */
+    private static final long DORMIDA = 60000;
+    private long entroEn, entrarHasta;
+    private void volverAEntrar(String por) {
+        long t = SystemClock.elapsedRealtime();
+        if (!entro || entroEn > 0 && t - entroEn < DORMIDA) return;
+        entrarHasta = t + 5000;   // si en ese rato no se ve el inicio (quedó CarPlay adelante), no se hace
+        if (Build.VERSION.SDK_INT >= 26) pe.radio.orbita360.Registro.anotar("entrada: toca otra vez, " + por);
+        entrarSiToca();
+    }
+    private void entrarSiToca() {
+        if (!visible || SystemClock.elapsedRealtime() > entrarHasta) return;
+        entrarHasta = 0;
+        if (!enReversa() && curKmh < 3) entrada();
+    }
+
     /** El carro hace su entrada y después llegan los íconos, cada grupo desde su lado. */
     void entrada() {
         if (!autoOn() || isOpen() || camara != null && camara.abierta) { listo(); return; }
-        entro = true;
+        entro = true; entroEn = SystemClock.elapsedRealtime();
+        if (Build.VERSION.SDK_INT >= 26) pe.radio.orbita360.Registro.anotar("entrada: se muestra");
         auto.carro().entrada();
         int d = 3700;
         encima.setAlpha(1); encima.setVisibility(View.VISIBLE);
@@ -1057,7 +1075,13 @@ public class Lite extends Activity {
         if (!(x instanceof Number)) return;
         int e = ((Number) x).intValue();
         if (Build.VERSION.SDK_INT >= 26) pe.radio.orbita360.Registro.anotar("contacto (launcher): " + e);
-        if (e == 1) { despertar("la radio avisa que hay contacto"); return; }
+        if (e == 1) {
+            long fuera = apagadoEn == 0 ? 0 : SystemClock.elapsedRealtime() - apagadoEn;
+            apagadoEn = 0;
+            despertar("la radio avisa que hay contacto");
+            if (fuera > DORMIDA) volverAEntrar("el contacto estuvo quitado " + fuera / 1000 + " s");
+            return;
+        }
         accOn = false; apagadoEn = SystemClock.elapsedRealtime();
         if (obd != null) obd.pausar(true);
     }
@@ -1110,7 +1134,7 @@ public class Lite extends Activity {
 
     private void applyAutoBrightness() {
         long now = SystemClock.elapsedRealtime();
-        if (lastTickAt > 0 && now - lastTickAt > 15000) { brightGuard(); despertar("la radio estuvo dormida"); }
+        if (lastTickAt > 0 && now - lastTickAt > 15000) { brightGuard(); despertar("la radio estuvo dormida"); if (now - lastTickAt > DORMIDA) volverAEntrar("la radio durmió " + (now - lastTickAt) / 1000 + " s"); }
         lastTickAt = now;
         if (!canWrite()) return;
         Calendar cal = Calendar.getInstance();
