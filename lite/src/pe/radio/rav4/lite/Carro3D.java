@@ -513,7 +513,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
     private static final float ALCANCE = 0.02f;
     private static final String VD = "#version 300 es\nprecision highp float;layout(location=0) in vec2 a;uniform mat4 pv;uniform vec3 c;uniform vec2 t;uniform float forma;out vec2 q;void main(){if(forma>.5){q=a*t;vec4 o=vec4(c+vec3(0.,q.y,q.x),1.),z=pv*(o+vec4(.013,0.,0.,0.));gl_Position=pv*o;gl_Position.z=z.z/z.w*gl_Position.w;return;}q=a;vec4 p=pv*vec4(c,1.);p.xy+=a*t;gl_Position=p;}";
     private static final String FD = "#version 300 es\nprecision highp float;in vec2 q;uniform vec4 col;uniform float forma;out vec4 f;void main(){float r=length(q);"
-            + "if(forma>.5){float d=forma<1.5?max(r-.0705,.0585-r):length(max(abs(q)-vec2(.2447,.0075),0.));float e=clamp(1.-d/(" + ALCANCE + "*(forma<1.5&&r<.0585?.5:1.)),0.,1.);f=vec4(col.rgb*col.a*(d<=0.?(forma<1.5?.2:.1+.8*smoothstep(.001,.003,min(abs(q.x)-.0052,min(abs(abs(q.x)-.086),abs(abs(q.x)-.166))))):pow(e,1.4))*(forma<1.5?1.-smoothstep(.01,.05,q.y):1.),1.);return;}"
+            + "if(forma>.5){float d=forma<1.5?max(r-.0705,.0585-r):length(max(abs(q)-vec2(.2447,.0075),0.));float e=clamp(1.-d/(" + ALCANCE + "*(forma<1.5&&r<.0585?.5:1.)),0.,1.);f=vec4(col.rgb*col.a*(d<=0.?(forma<1.5?.2:.1+.9*smoothstep(.001,.003,min(abs(q.x)-.0052,min(abs(abs(q.x)-.086),abs(abs(q.x)-.166))))):pow(e,1.4))*(forma<1.5?1.-smoothstep(.01,.05,q.y):1.),1.);return;}"
             + "float a=r<.14?mix(1.,.55,r/.14):r<.4?mix(.55,.12,(r-.14)/.26):mix(.12,0.,clamp((r-.4)/.6,0.,1.));f=vec4(col.rgb*a*col.a,1.);}";
 
     private static final String VL = "#version 300 es\nprecision highp float;layout(location=0) in vec2 a;uniform mat4 mvp;uniform vec3 c,x,y;out vec2 q;void main(){q=vec2(a.x,-a.y)*.5+.5;gl_Position=mvp*vec4(c+x*a.x+y*a.y,1.);}";
@@ -993,6 +993,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
             int forma = l == AUX_BORDE ? 1 : l == BARRA ? 2 : 0;
             if (forma == 0) GLES30.glDisable(GLES30.GL_DEPTH_TEST); else { GLES30.glEnable(GLES30.GL_DEPTH_TEST); f = Math.min(1, f * 1.25f); }   // a estos los tapa lo que sobresalga más de 1.3 cm, como la visera del faro
             GLES30.glUniform1f(u(progDestello, "forma"), forma);
+            GLES30.glBlendEquation(forma == 2 ? GLES30.GL_MAX : GLES30.GL_FUNC_ADD);   // la barra no suma: así conserva su amarillo patito en vez de aclararse a limón
             GLES30.glUniform3f(u(progDestello, "c"), c[0], c[1], c[2]);
             if (forma == 0) GLES30.glUniform2f(u(progDestello, "t"), h[4] / 2 * P[0], h[4] / 2 * P[5]);
             else GLES30.glUniform2f(u(progDestello, "t"), (forma == 1 ? 0.0705f : 0.2447f) + ALCANCE, (forma == 1 ? 0.0705f : 0.0075f) + ALCANCE);
@@ -1000,6 +1001,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
             GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4);
         }
         GLES30.glDisable(GLES30.GL_DEPTH_TEST);
+        GLES30.glBlendEquation(GLES30.GL_FUNC_ADD);
         GLES30.glDisable(GLES30.GL_BLEND);
     }
 
