@@ -383,7 +383,7 @@ final class Obd implements Runnable {
     }
 
     // ---- qué tan al instante llegan las puertas ----
-    private static final String VIGILADAS = " puerta_di puerta_dd puerta_ti puerta_td maletera seguros ";
+    private static final String VIGILADAS = " puerta_di puerta_dd puerta_ti puerta_td maletera seguros marcha direccional emergencia ";
     /** Se llama apenas cambia una puerta o los seguros, desde el hilo del adaptador. */
     volatile Runnable alCambiar;
     private volatile long movido = -10000;
@@ -453,15 +453,15 @@ final class Obd implements Runnable {
             sino("copiloto", b[3] >> 2 & 3); sino("cinturon_copiloto", b[3] & 3);
         } else if (id.equals("614") && n >= 4) {
             int d = b[3] >> 4 & 3;
-            v.put("direccional", d == 1 ? "Izquierda" : d == 2 ? "Derecha" : "Apagada");
-            v.put("emergencia", bit(b, 3, 3));
+            poner("direccional", d == 1 ? "Izquierda" : d == 2 ? "Derecha" : "Apagada");
+            poner("emergencia", bit(b, 3, 3));
         } else if (id.equals("622") && n >= 4) {
             v.put("luz_posicion", bit(b, 3, 4)); v.put("luz_baja", bit(b, 3, 5)); v.put("luz_alta", bit(b, 3, 6));
             v.put("luz_niebla", bit(b, 3, 3)); v.put("luz_dia", bit(b, 3, 7));
         } else if (id.equals("638") && n >= 3) poner("seguros", !bit(b, 2, 4));
         else if (id.equals("3BC") && n >= 2) {
             int m = b[1] & 0x3F;
-            v.put("marcha", m == 0 ? "D" : m == 1 ? "S" : m == 8 ? "N" : m == 16 ? "R" : m == 32 ? "P" : "–");
+            poner("marcha", m == 0 ? "D" : m == 1 ? "S" : m == 8 ? "N" : m == 16 ? "R" : m == 32 ? "P" : "–");
         } else if (id.equals("380") && n >= 2) {   // en esta RAV4 el compresor es el bit 7; el 6, de otras Toyota, no cambia
             v.put("compresor", bit(b, 0, 7)); v.put("ventilador", bit(b, 1, 7));
             if (n >= 7) v.put("exterior", Math.round((byte) b[6] * 6.25f) / 10f);

@@ -15,16 +15,23 @@ if [ -z "$CI" ] && [ -z "$MODELO_LISTO" ] && [ -d ../auto3d/node_modules ]; then
 export MODELO_LISTO=1
 rm -rf build && mkdir -p build
 $BT/aapt2 compile --dir res -o build/res.zip
+# Órbita 360 vive en su propio repositorio: aquí solo se guarda qué commit se usa (orbita360.commit). En la Mac se toma siempre lo último que tenga ../../orbita-360
+O360=../../orbita-360
+if [ -z "$CI" ] && [ -d $O360/.git ]; then git -C $O360 rev-parse HEAD > orbita360.commit
+else O360=build/orbita360.git; git clone -q https://github.com/SebastianEPH/orbita-360 $O360; fi
+mkdir -p build/360 && git -C $O360 archive "$(cat orbita360.commit)" app | tar -x -C build/360
+rm build/360/app/src/pe/radio/orbita360/Act.java   # el actualizador es el del launcher (360/)
+$BT/aapt2 compile --dir build/360/app/res -o build/res360.zip
 
 compilar() {   # carpeta de la variante, APK, nombre de la app, sufijo de versión
 variante=$1 apk=$2 sufijo=$4
 rm -rf build/classes build/dex && mkdir -p build/classes build/dex
 sed "s/android:label=\"Órbita Lite\"/android:label=\"$3\"/" AndroidManifest.xml > build/AndroidManifest.xml
-$BT/aapt2 link -I $JAR -A assets --manifest build/AndroidManifest.xml --min-sdk-version 21 --target-sdk-version 28 \
-    --version-code "${VERSION_CODE:-100}" --version-name "${VERSION_NAME:-1.3-local}$sufijo" -o build/base.apk build/res.zip
-javac -nowarn -source 8 -target 8 -bootclasspath $JAR -d build/classes $(find src $variante -name '*.java') 2>&1 | grep -v "^warning\|^Note\|^[0-9] warning" || true
+$BT/aapt2 link -I $JAR -A assets --manifest build/AndroidManifest.xml --min-sdk-version 26 --target-sdk-version 28 \
+    --version-code "${VERSION_CODE:-100}" --version-name "${VERSION_NAME:-1.3-local}$sufijo" --java build/gen --extra-packages pe.radio.orbita360 -o build/base.apk build/res.zip build/res360.zip
+javac -nowarn -source 8 -target 8 -encoding UTF-8 -bootclasspath "$JAR:$BT/core-lambda-stubs.jar" -d build/classes $(find src $variante 360 build/gen build/360/app/src build/360/app/$([ $variante = vista ] && echo vista || echo prod) -name '*.java') 2>&1 | grep -v "^warning\|^Note\|^[0-9] warning" || true
 [ -f build/classes/pe/radio/rav4/lite/Lite.class ] || { echo "Falló javac"; exit 1; }
-$BT/d8 --release --min-api 21 --lib $JAR --output build/dex $(find build/classes -name '*.class')
+$BT/d8 --release --min-api 26 --lib $JAR --output build/dex $(find build/classes -name '*.class')
 cp build/base.apk build/unsigned.apk && (cd build/dex && zip -q ../unsigned.apk classes.dex)
 $BT/zipalign -f 4 build/unsigned.apk build/aligned.apk
 $BT/apksigner sign --ks "$KS" --ks-pass pass:android --v1-signing-enabled true --v2-signing-enabled true --out ../$apk build/aligned.apk

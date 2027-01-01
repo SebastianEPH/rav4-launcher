@@ -56,7 +56,6 @@ public class Lite extends Activity {
     private static final String BANDS = "7:90,19:55,22:25";
     private static final String[] PROJECTION_KEYS = {"carlink", "carplay", "android auto", "androidauto",
             "zlink", "mirror", "autokit", "tlink", "easyconn", "carbit", "phonelink", "screen cast", "airplay"};
-    private static final String[] DOCK_FIXED = {"com.ivicar.avm"};
     private static final String[] HIDDEN = {"com.nwd.guidebookskin", "com.nwd.appmall", "com.nwd.can.setting",
             "salvapantalla", "screensaver", "protector", "cd coche", "car cd", "instrucciones", "appstore", "datos del autom"};
     private static final int COLS = 6, ROWS = 3, PER_PAGE = COLS * ROWS;
@@ -188,6 +187,8 @@ public class Lite extends Activity {
         userReady = true;
         Config.leer(this, prefs);
         loadApps();
+        camara = new Camara360(this, prefs, h);
+        camara.iniciar();
         // permisos: se piden una sola vez, un rato después de arrancar para no frenar la primera pantalla
         h.postDelayed(new Runnable() { public void run() { askPermissionsOnce(); } }, 2500);
     }
@@ -489,7 +490,6 @@ public class Lite extends Activity {
             String s = (a.pkg + " " + a.label).toLowerCase(Locale.ROOT);
             for (String k : PROJECTION_KEYS) if (s.contains(k)) { d.add(a); break; }
         }
-        for (String pkg : DOCK_FIXED) for (App a : all) if (a.pkg.equals(pkg) && !d.contains(a)) d.add(a);
         while (d.size() > 2) d.remove(d.size() - 1);
         return d;
     }
@@ -503,7 +503,7 @@ public class Lite extends Activity {
             iv.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { launch(a); } });
             dock.addView(iv, new LinearLayout.LayoutParams(-1, dp(84)));
         }
-        for (int i = 0; i < 4; i++) {
+        for (int i : new int[]{Mando.CAMARA, Mando.VOLUMEN, Mando.BRILLO, Mando.BLUETOOTH, Mando.WIFI}) {
             final int tipo = i;
             if (mandos[i] == null) {
                 mandos[i] = new Mando(this, i, null);
@@ -515,7 +515,7 @@ public class Lite extends Activity {
     }
 
     // ======================= volumen, brillo, Bluetooth y Wi-Fi =======================
-    private final Mando[] mandos = new Mando[4];
+    private final Mando[] mandos = new Mando[5];
     private Estado estado;
     private FrameLayout barra;
     private Mando barraMando;
@@ -535,6 +535,7 @@ public class Lite extends Activity {
     }
 
     private void mando(final int tipo) {
+        if (tipo == Mando.CAMARA) { camara.abrir(); return; }
         if (tipo == Mando.BLUETOOTH || tipo == Mando.WIFI) {
             try { startActivity(new Intent(tipo == Mando.WIFI ? Settings.ACTION_WIFI_SETTINGS : Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception e) { }
             return;
@@ -817,6 +818,7 @@ public class Lite extends Activity {
 
     /** Con la reversa puesta manda la cámara: el aviso no debe taparla. Lo dice el carro por el adaptador o la propia radio. */
     private boolean reversaRadio = false;
+    private Camara360 camara;
     private boolean enReversa() { return reversaRadio || "R".equals(dato("marcha")); }
     private final BroadcastReceiver reversaRx = new BroadcastReceiver() {
         public void onReceive(Context c, Intent i) { reversaRadio = i.getByteExtra("extra_back_state", (byte) 0) != 0; revisarPuertas(); }
@@ -826,6 +828,7 @@ public class Lite extends Activity {
         public void run() {
             h.removeCallbacks(this);
             if (aviso == null) aviso = new Aviso(Lite.this);
+            if (camara != null) camara.avisar(vivo() ? obd.v : null, enReversa(), curKmh, visible);
             Map<String, Object> otro = extra == null ? null : extra.puertas();
             aviso.actualizar(otro != null ? otro : vivo() ? obd.v : null, otro != null ? ((Number) otro.get("velocidad")).floatValue() : curKmh, (extra == null || !extra.siempre()) && (visible || (otro != null ? "R".equals(otro.get("marcha")) : enReversa())));
             h.postDelayed(this, otro != null ? 100 : 500);   // con el carro real no espera: el adaptador lo llama apenas cambia una puerta

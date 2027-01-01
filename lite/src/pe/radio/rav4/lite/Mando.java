@@ -9,9 +9,9 @@ import android.graphics.Typeface;
 import android.view.MotionEvent;
 import android.view.View;
 
-/** Accesos de la columna izquierda (volumen, brillo, Bluetooth, Wi-Fi) y la barra para arrastrar que abren los dos primeros. */
+/** Accesos de la columna izquierda (cámara 360, volumen, brillo, Bluetooth, Wi-Fi) y la barra para arrastrar que abren los dos primeros. */
 final class Mando extends View {
-    static final int VOLUMEN = 0, BRILLO = 1, BLUETOOTH = 2, WIFI = 3;
+    static final int VOLUMEN = 0, BRILLO = 1, BLUETOOTH = 2, WIFI = 3, CAMARA = 4;
     private static final int TXT = 0xFFF2F5F7;
 
     interface Cambio { void poner(float valor, boolean fin); }
@@ -29,7 +29,7 @@ final class Mando extends View {
         super(c);
         this.tipo = tipo; this.cambio = cambio;
         u = getResources().getDisplayMetrics().density;
-        setContentDescription(new String[]{"Volumen", "Brillo", "Bluetooth", "Wi-Fi"}[tipo]);
+        setContentDescription(new String[]{"Volumen", "Brillo", "Bluetooth", "Wi-Fi", "Cámara 360"}[tipo]);
     }
 
     /** `v`: de 0 a 1; `on`: encendido o conectado. Mientras se arrastra manda el dedo. */
@@ -77,7 +77,11 @@ final class Mando extends View {
             c.drawCircle(0, 0, 4, p);
             for (int k = 0; k < 8; k++) { c.drawLine(0, -7, 0, -9.5f, p); c.rotate(45); }
         } else if (tipo == BLUETOOTH) { path.moveTo(-5, -5); path.lineTo(5, 5); path.lineTo(0, 10); path.lineTo(0, -10); path.lineTo(5, -5); path.lineTo(-5, 5); }
-        else {
+        else if (tipo == CAMARA) {   // el carro visto desde arriba, con una vuelta alrededor
+            r.set(-3.6f, -6.5f, 3.6f, 6.5f); c.drawRoundRect(r, 2.4f, 2.4f, p);
+            c.drawLine(-2, -2.2f, 2, -2.2f, p);
+            r.set(-10, -10, 10, 10); path.addArc(r, -50, 100); path.addArc(r, 130, 100);
+        } else {
             for (int k = 1; k <= 3; k++) { float q = k * 4.6f; r.set(-q, 7 - q, q, 7 + q); path.addArc(r, 225, 90); }
             c.drawPoint(0, 7, p);
         }

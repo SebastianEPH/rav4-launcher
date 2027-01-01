@@ -26,6 +26,7 @@ label { display: grid; grid-template-columns: 74px 1fr 74px; gap: 8px; align-ite
 <div class="todo">
 <div class="pantalla"><canvas id="p" width="1280" height="800" aria-label="Pantalla de Órbita Lite"></canvas><p id="t" role="status">Conectando con el emulador</p></div>
 <aside aria-label="Carro simulado">
+  <h2>Cámara 360</h2><div class="f" id="maniobra"></div>
   <h2>Dónde estoy</h2><div class="f" id="donde"><button data-otra="0">En Órbita</button><button data-otra="1">En otra app</button></div>
   <h2>Puertas</h2><div class="f" id="puertas"></div>
   <h2>Abrir en 5 segundos</h2><div class="f" id="luego"></div>
@@ -72,6 +73,9 @@ const boton = (donde, texto, f, k, v) => { const x = document.createElement('but
 const P = [['puerta_di', 'Conductor'], ['puerta_dd', 'Copiloto'], ['puerta_ti', 'Trasera izq.'], ['puerta_td', 'Trasera der.'], ['maletera', 'Maletera']], si = k => () => cambia({ [k]: !c[k] });
 for (const [k, t] of P) { boton('#puertas', t, si(k), k); const b = boton('#luego', t, () => { let n = 5; b.disabled = true; const r = setInterval(() => { b.textContent = --n ? `${t}: ${n}` : t; if (!n) { clearInterval(r); b.disabled = false; cambia({ [k]: true }); } }, 1000); b.textContent = `${t}: 5`; }); }
 boton('#puertas', 'Todas', () => { const a = !P.every(([k]) => c[k]); cambia(Object.fromEntries(P.map(([k]) => [k, a]))); });
+boton('#maniobra', 'Poner reversa', () => cambia(c.marcha === 'R' ? { marcha: 'D', velocidad: 0 } : { marcha: 'R', velocidad: 0 }), 'marcha', 'R');
+for (const d of ['Izquierda', 'Derecha']) boton('#maniobra', 'Girar a la ' + d.toLowerCase(), () => cambia({ direccional: c.direccional === d ? 'Apagada' : d }), 'direccional', d);
+boton('#maniobra', 'Estacionarme', () => { parar(); const G = [[0, { ...cero, marcha: 'D', freno_mano: false, velocidad: 15, direccional: 'Derecha' }], [5, { velocidad: 0, freno: true, direccional: 'Apagada' }], [7, { marcha: 'R', freno: false, velocidad: 4, volante: -300 }], [12, { volante: 200 }], [16, { velocidad: 0, volante: 0, freno: true }], [18, { marcha: 'P', freno: false, freno_mano: true }], [23, { puerta_di: true }], [27, { ...cero }]]; pasos = G.map(([t, x]) => setTimeout(() => cambia(x), t * 1000)); });
 for (const m of ['P', 'R', 'N', 'D']) boton('#palanca', m, () => cambia({ marcha: m }), 'marcha', m);
 for (const [k, t] of [['luz_posicion', 'Posición'], ['luz_baja', 'Bajas'], ['luz_alta', 'Altas'], ['luz_niebla', 'Neblineros'], ['emergencia', 'Emergencia']]) boton('#luces', t, si(k), k);
 for (const d of ['Izquierda', 'Derecha']) boton('#luces', 'Direccional ' + d.toLowerCase(), () => cambia({ direccional: c.direccional === d ? 'Apagada' : d }), 'direccional', d);

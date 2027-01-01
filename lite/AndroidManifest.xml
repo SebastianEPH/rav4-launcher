@@ -18,6 +18,7 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
     <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.READ_CONTACTS"/>
     <uses-permission android:name="android.permission.READ_PHONE_STATE"/>
     <uses-permission android:name="android.permission.CALL_PHONE"/>
@@ -50,5 +51,14 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- Órbita 360 (../orbita-360): la cámara, en su propio proceso -->
+        <activity android:name="pe.radio.orbita360.Principal" android:label="Cámara 360" android:exported="false" android:launchMode="singleTask" android:process=":camara" android:taskAffinity="pe.radio.orbita360" android:theme="@style/Camara" android:screenOrientation="landscape"
+            android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation"/>
+        <activity android:name="pe.radio.orbita360.Menu" android:process=":camara" android:taskAffinity="pe.radio.orbita360" android:theme="@style/Camara" android:screenOrientation="landscape"
+            android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation"/>
+        <activity android:name="pe.radio.orbita360.Grabaciones" android:process=":camara" android:taskAffinity="pe.radio.orbita360" android:theme="@style/Camara" android:screenOrientation="landscape"
+            android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation"/>
+        <service android:name="pe.radio.orbita360.Servicio" android:process=":camara" android:exported="false"/>
+        <receiver android:name="pe.radio.orbita360.Puente" android:process=":camara" android:exported="false"/>
     </application>
 </manifest>

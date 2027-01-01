@@ -311,7 +311,7 @@ Segunda versión pedida por el usuario: **solo el Cockpit (más el tema de prueb
 ### Pantalla de Lite: decisiones del dueño
 - Única pantalla: el carro 3D. Sin botón «Cockpit» (su código sigue porque se ve un instante al arrancar).
 - **Las puertas abiertas NUNCA van en rojo**: conservan su pintura, con una franja de luz blanca muy leve. El aviso encima de otras apps dice solo «Puerta abierta».
-- **Columna izquierda**: proyección y cámara 360 (máx. 2 apps) y accesos a volumen y brillo (abren una barra para arrastrar), Bluetooth y Wi-Fi (`Mando.java`, `Estado.java`).
+- **Columna izquierda**: proyección (máx. 2 apps) y accesos a cámara 360, volumen y brillo (abren una barra para arrastrar), Bluetooth y Wi-Fi (`Mando.java`, `Estado.java`).
 - **Ícono OBD2**: solo sale tras 8 s sin encontrar adaptador. Para cambiarlo: cajón de apps → «Adaptador OBD2».
 - **Cinturones** (`Tablero.asientos`): solo si alguien va sin cinturón. Conductor: mensaje 620 (no hay sensor de ocupación: se supone que está si el contacto está puesto
   y su puerta cerrada). Copiloto sentado y su cinturón: 3B1, bytes 3 bits 3-2 y 1-0 (1 = sí, 2 = no; el 2 se vio en el carro, **el 1 falta confirmarlo**). Atrás no hay señales.
@@ -319,6 +319,14 @@ Segunda versión pedida por el usuario: **solo el Cockpit (más el tema de prueb
 - Sin botones de vista: la cámara va sola y el carro se gira con el dedo.
 - **Aire** (`Clima.java`, abajo a la derecha): confirmados en el carro A/C (3B0), compresor (380 byte 0 bit **7**, no 6), ventilador y temperatura exterior (380). Sin confirmar: nivel, recirculación y
   desempañador delantero (381). El carro no dio la temperatura elegida ni la de cabina.
+
+### Cámara 360 dentro del launcher (Órbita 360)
+- El código vive en `../orbita-360` (repositorio público aparte): aquí solo va el commit que se usa (`lite/orbita360.commit`) y `lite/build.sh` lo trae; toma **lo ya commiteado** allá. No copiar su código.
+- Corre en la misma app, en el proceso `:camara`: si falla, el launcher sigue. `Camara360.java` le manda palanca, direccionales, emergencia, puertas y velocidad leídas por el OBD2;
+  `lite/360/…/Puente.java` las recibe con el mismo formato que los avisos de la radio. Ella decide qué abrir y devuelve la app que estaba.
+- R cuenta solo si dura 0.4 s (de P a D se pasa por R). Arranca sola recién después de abrirla una vez a mano con el ícono de la izquierda y que dé imagen; mientras tanto manda la de fábrica.
+- Falta: probarla en la radio (la app original tiene la cámara tomada, no pueden estar las dos), compilar la productiva con ella y decidir la Completa. Lite pasa a necesitar Android 8.
+- Vista previa: las fotos y la calibración se ponen a mano en el emulador (`…/files/vista/camaras.png` y `/sdcard/Orbita360/calibracion.json`, desde `../orbita-360/vista/datos`). Nunca subirlas.
 
 ### Ver la productiva en el navegador, con botones afuera
 http://localhost:4180/lite.html (`npm run vista`; otro puerto con `PUERTO=4181`). La pantalla es la productiva, sin demo; los botones están **fuera** de ella y mueven un carro simulado

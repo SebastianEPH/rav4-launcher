@@ -25,7 +25,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 
 /** Busca el último Release en GitHub y deja elegir entre Órbita Lite y Órbita Completa para instalarla encima. */
-final class Upd {
+public final class Upd {
 
     private static final String API = "https://api.github.com/repos/SebastianEPH/rav4-launcher/releases/latest";
     private static final String WEB = "https://github.com/SebastianEPH/rav4-launcher/releases";
@@ -36,7 +36,7 @@ final class Upd {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private AlertDialog progress;
 
-    Upd(Activity act, int style) {
+    public Upd(Activity act, int style) {
         this.act = act;
         this.style = style;
     }
