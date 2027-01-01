@@ -509,8 +509,12 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
             + "x+=h*ad*vec3(.82,.9,1.)*(1.+m*.5);x+=vec3(1.,.07,.04)*(l[8]*charco(vec2(-2.95,0.),vec2(.75,1.))*.42);x+=l[9]*charco(vec2(-3.,0.),vec2(.8,.9))*.26;"
             + "x+=vec3(1.,.5,.06)*.3*(l[6]*(charco(vec2(2.4,1.35),vec2(.6))+charco(vec2(-2.5,1.35),vec2(.6)))+l[5]*(charco(vec2(2.4,-1.35),vec2(.6))+charco(vec2(-2.5,-1.35),vec2(.6))));"
             + "f=vec4(x*apaga,1.-smoothstep(9.,13.5,r));}";
-    private static final String VD = "#version 300 es\nprecision highp float;layout(location=0) in vec2 a;uniform mat4 pv;uniform vec3 c;uniform vec2 t;out vec2 q;void main(){q=a;vec4 p=pv*vec4(c,1.);p.xy+=a*t;gl_Position=p;}";
-    private static final String FD = "#version 300 es\nprecision mediump float;in vec2 q;uniform vec4 col;uniform float aro;out vec4 f;void main(){float r=length(q);if(aro>0.){r=length(vec2(q.x/aro,q.y));float d=r-.28;float a=(.2*exp(-d*d*160.)+.2*exp(-d*d*22.))*(1.-smoothstep(.45,1.,length(q)))*(1.-.75*smoothstep(-.05,.3,q.y));f=vec4(col.rgb*a*col.a,1.);return;}float a=r<.14?mix(1.,.55,r/.14):r<.4?mix(.55,.12,(r-.14)/.26):mix(.12,0.,clamp((r-.4)/.6,0.,1.));f=vec4(col.rgb*a*col.a,1.);}";
+    /** `forma`: 0 = punto de luz que mira a la cámara; 1 = aro de un faro redondo; 2 = barra led. Las dos últimas van sobre la cara de la luz, en metros, y alumbran solo {@link #ALCANCE} desde su borde (en el faro, menos hacia arriba: ahí está la visera). */
+    private static final float ALCANCE = 0.02f;
+    private static final String VD = "#version 300 es\nprecision highp float;layout(location=0) in vec2 a;uniform mat4 pv;uniform vec3 c;uniform vec2 t;uniform float forma;out vec2 q;void main(){if(forma>.5){q=a*t;vec4 o=vec4(c+vec3(0.,q.y,q.x),1.),z=pv*(o+vec4(.013,0.,0.,0.));gl_Position=pv*o;gl_Position.z=z.z/z.w*gl_Position.w;return;}q=a;vec4 p=pv*vec4(c,1.);p.xy+=a*t;gl_Position=p;}";
+    private static final String FD = "#version 300 es\nprecision highp float;in vec2 q;uniform vec4 col;uniform float forma;out vec4 f;void main(){float r=length(q);"
+            + "if(forma>.5){float d=forma<1.5?max(r-.0705,.0585-r):length(max(abs(q)-vec2(.2447,.0075),0.));float e=clamp(1.-d/(" + ALCANCE + "*(forma<1.5&&r<.0585?.5:1.)),0.,1.);f=vec4(col.rgb*col.a*(d<=0.?(forma<1.5?.2:.1+.8*smoothstep(.001,.003,min(abs(q.x)-.0052,min(abs(abs(q.x)-.086),abs(abs(q.x)-.166))))):pow(e,1.4))*(forma<1.5?1.-smoothstep(.01,.05,q.y):1.),1.);return;}"
+            + "float a=r<.14?mix(1.,.55,r/.14):r<.4?mix(.55,.12,(r-.14)/.26):mix(.12,0.,clamp((r-.4)/.6,0.,1.));f=vec4(col.rgb*a*col.a,1.);}";
 
     private static final String VL = "#version 300 es\nprecision highp float;layout(location=0) in vec2 a;uniform mat4 mvp;uniform vec3 c,x,y;out vec2 q;void main(){q=vec2(a.x,-a.y)*.5+.5;gl_Position=mvp*vec4(c+x*a.x+y*a.y,1.);}";
     private static final String FL = "#version 300 es\nprecision mediump float;in vec2 q;uniform sampler2D s;out vec4 f;void main(){f=texture(s,q);}";
@@ -985,14 +989,17 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
             float hx = ojo[0] - c[0], hy = ojo[1] - c[1], hz = ojo[2] - c[2], hl = (float) Math.sqrt(hx * hx + hy * hy + hz * hz);
             float f = Math.max((mx * hx + mz * hz) / (ml * hl), 0.62f * paso(0.8f, 0.97f, hy / hl));
             f = paso(0.05f, 0.75f, f) * brillo[l] * (l == COLA ? 0.35f : 0.8f);
-            if (l == AUX_BORDE) f *= 1 - brillo[AUX];   // en modo fuerte ya brilla todo el faro
             if (f <= 0.003f) continue;
-            GLES30.glUniform1f(u(progDestello, "aro"), l == AUX_BORDE ? Math.max(0.15f, Math.abs(hx) / hl) : 0);   // un velo suave alrededor del contorno, casi nada arriba porque ahí lo tapa la visera; de lado se ve angosto como el faro
+            int forma = l == AUX_BORDE ? 1 : l == BARRA ? 2 : 0;
+            if (forma == 0) GLES30.glDisable(GLES30.GL_DEPTH_TEST); else { GLES30.glEnable(GLES30.GL_DEPTH_TEST); f = Math.min(1, f * 1.25f); }   // a estos los tapa lo que sobresalga más de 1.3 cm, como la visera del faro
+            GLES30.glUniform1f(u(progDestello, "forma"), forma);
             GLES30.glUniform3f(u(progDestello, "c"), c[0], c[1], c[2]);
-            GLES30.glUniform2f(u(progDestello, "t"), h[4] / 2 * P[0], h[4] / 2 * P[5]);
+            if (forma == 0) GLES30.glUniform2f(u(progDestello, "t"), h[4] / 2 * P[0], h[4] / 2 * P[5]);
+            else GLES30.glUniform2f(u(progDestello, "t"), (forma == 1 ? 0.0705f : 0.2447f) + ALCANCE, (forma == 1 ? 0.0705f : 0.0075f) + ALCANCE);
             GLES30.glUniform4f(u(progDestello, "col"), h[5], h[6], h[7], f);
             GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4);
         }
+        GLES30.glDisable(GLES30.GL_DEPTH_TEST);
         GLES30.glDisable(GLES30.GL_BLEND);
     }
 
