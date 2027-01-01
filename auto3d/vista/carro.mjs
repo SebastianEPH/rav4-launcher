@@ -3,7 +3,7 @@
 import { createServer } from 'node:net';
 
 export const carro = { contacto: true, puerta_di: false, puerta_dd: false, puerta_ti: false, puerta_td: false, maletera: false, seguros: false, cinturon: false, copiloto: false, cinturon_copiloto: false, freno_mano: true, freno: false,
-  luz_posicion: false, luz_baja: false, luz_alta: false, luz_niebla: false, luz_dia: false, emergencia: false, direccional: 'Apagada', marcha: 'P', velocidad: 0, rpm: 780, volante: 0, ac: false, ventilador: false, desemp_tras: false, recirculacion: false, nivel: 3 };
+  luz_posicion: false, luz_baja: false, luz_alta: false, luz_niebla: false, luz_dia: false, emergencia: false, direccional: 'Apagada', marcha: 'P', velocidad: 0, rpm: 780, temp_motor: 88, volante: 0, ac: false, ventilador: false, desemp_tras: false, recirculacion: false, nivel: 3 };
 
 const h = (n, l = 2) => Math.max(0, Math.round(n)).toString(16).toUpperCase().padStart(l, '0'), b = (...x) => x.reduce((s, [si, n]) => s | (si ? 1 << n : 0), 0);
 function tramas(c) {
@@ -24,7 +24,7 @@ createServer(s => {
       const o = resto.slice(0, i).trim().toUpperCase();
       if (reloj) { parar(); s.write('STOPPED\r\r>'); continue; }
       if (o === 'ATMA') { reloj = setInterval(() => { if (carro.contacto) s.write(tramas(carro).join('\r') + '\r'); }, 40); continue; }
-      s.write((o === 'ATZ' ? 'ELM327 v2.3' : o === 'ATRV' ? (carro.rpm > 0 ? '14.1V' : '12.5V') : o === '0105' ? '41 05 80' : o === '2129' ? '61 29 44' : o === '2122' ? '61 22 80' : 'OK') + '\r\r>');
+      s.write((o === 'ATZ' ? 'ELM327 v2.3' : o === 'ATRV' ? (carro.rpm > 0 ? '14.1V' : '12.5V') : o === '0105' ? '41 05 ' + h(carro.temp_motor + 40) : o === '2129' ? '61 29 44' : o === '2122' ? '61 22 80' : 'OK') + '\r\r>');
     }
   });
 }).on('error', e => console.log('Carro simulado apagado: ' + e.message)).listen(35000, '127.0.0.1');

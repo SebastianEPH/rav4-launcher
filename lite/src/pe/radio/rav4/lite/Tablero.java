@@ -107,11 +107,11 @@ final class Tablero extends View {
         p.setColor(rpm > 5500 ? ROJO : TXT); r.right = x0 + (x1 - x0) * Math.min(1, rpm / 7000); if (rpm > 0) c.drawRoundRect(r, 4 * u, 4 * u, p);
         c.restore();
         y += 38 * u;
-        Object te = v.get("temp_motor"), co = v.get("combustible"), vo = v.get("voltaje"), km = v.get("km");
+        Object co = v.get("combustible"), vo = v.get("voltaje"), km = v.get("km");
         float volt = vo instanceof Number ? ((Number) vo).floatValue() : bat;
-        String[][] f = {{"Motor", num(te, 0), "°C"}, {"Combustible", num(co, 0), "L"}, {"Batería", volt > 0 ? num(volt, 1) : "—", "V"},
+        String[][] f = {{"Combustible", num(co, 0), "L"}, {"Batería", volt > 0 ? num(volt, 1) : "—", "V"},
                 {"Kilometraje", km instanceof Number ? String.format(Locale.US, "%,d", ((Number) km).intValue()) : "—", "km"}};
-        boolean[] mal = {te instanceof Number && ((Number) te).floatValue() > 105, co instanceof Number && ((Number) co).floatValue() < 8, volt > 0 && volt < 11.8f, false, false};
+        boolean[] mal = {co instanceof Number && ((Number) co).floatValue() < 8, volt > 0 && volt < 11.8f, false, false};
         for (int i = 0; i < f.length; i++) {
             c.save(); c.translate(falta(i + 1) * 320 * u, 0);
             p.setColor(RAYA); c.drawRect(x0, y, x1, y + 1, p);

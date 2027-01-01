@@ -34,6 +34,7 @@ label { display: grid; grid-template-columns: 74px 1fr 74px; gap: 8px; align-ite
   <h2>Manejo</h2>
   <label>Velocidad<input type="range" id="velocidad" min="0" max="140"><output></output></label>
   <label>Motor<input type="range" id="rpm" min="0" max="6000" step="50"><output></output></label>
+  <label>Temperatura<input type="range" id="temp_motor" min="10" max="125"><output></output></label>
   <label>Volante<input type="range" id="volante" min="-450" max="450" step="10"><output></output></label>
   <h2>Luces</h2><div class="f" id="luces"></div>
   <h2>Asientos</h2><div class="f" id="asientos"></div>
@@ -67,7 +68,7 @@ p.onpointerup = p.onpointercancel = e => { if (abajo) { abajo = false; const f =
 const $ = q => document.querySelector(q), poner = (ruta, x) => fetch(ruta, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(x) }).catch(() => {});
 let c = {}, cero = {}, pasos = [];
 const pinta = () => { document.querySelectorAll('[data-k]').forEach(x => x.setAttribute('aria-pressed', String(c[x.dataset.k] === (x.dataset.v ?? true))));
-  for (const [k, u] of [['velocidad', 'km/h'], ['rpm', 'rpm'], ['volante', '°']]) { const i = $('#' + k); i.value = c[k]; i.nextElementSibling.value = c[k] + ' ' + u; } };
+  for (const [k, u] of [['velocidad', 'km/h'], ['rpm', 'rpm'], ['temp_motor', '°C'], ['volante', '°']]) { const i = $('#' + k); i.value = c[k]; i.nextElementSibling.value = c[k] + ' ' + u; } };
 const cambia = x => { Object.assign(c, x); pinta(); return poner('/carro', x); };
 const boton = (donde, texto, f, k, v) => { const x = document.createElement('button'); x.textContent = texto; if (k) { x.dataset.k = k; if (v !== undefined) x.dataset.v = v; } x.onclick = f; $(donde).append(x); return x; };
 const P = [['puerta_di', 'Conductor'], ['puerta_dd', 'Copiloto'], ['puerta_ti', 'Trasera izq.'], ['puerta_td', 'Trasera der.'], ['maletera', 'Maletera']], si = k => () => cambia({ [k]: !c[k] });
@@ -83,7 +84,7 @@ for (const d of ['Izquierda', 'Derecha']) boton('#luces', 'Direccional ' + d.toL
 for (const [k, t] of [['contacto', 'Contacto'], ['seguros', 'Seguros'], ['freno_mano', 'Freno de mano'], ['freno', 'Pisar freno']]) boton('#otros', t, si(k), k);
 for (const [k, t] of [['ventilador', 'Ventilador'], ['ac', 'A/C'], ['desemp_tras', 'Desempañador trasero'], ['recirculacion', 'Recirculación']]) boton('#aire', t, si(k), k);
 for (const [k, t] of [['cinturon', 'Conductor sin cinturón'], ['copiloto', 'Copiloto sentado'], ['cinturon_copiloto', 'Cinturón del copiloto']]) boton('#asientos', t, si(k), k);
-for (const k of ['velocidad', 'rpm', 'volante']) $('#' + k).oninput = e => cambia({ [k]: +e.target.value });
+for (const k of ['velocidad', 'rpm', 'temp_motor', 'volante']) $('#' + k).oninput = e => cambia({ [k]: +e.target.value });
 document.querySelectorAll('#donde button').forEach(x => x.onclick = () => { poner('/app', { otra: x.dataset.otra === '1' }); document.querySelectorAll('#donde button').forEach(y => y.setAttribute('aria-pressed', String(y === x))); });
 const parar = () => { pasos.forEach(clearTimeout); pasos = []; $('#recorrido').setAttribute('aria-pressed', 'false'); };
 $('#cero').onclick = () => { parar(); cambia({ ...cero }); };

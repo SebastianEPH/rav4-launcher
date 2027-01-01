@@ -9,9 +9,14 @@ import android.view.View;
 
 import java.util.Map;
 
-/** Franja de abajo a la derecha con el aire acondicionado. Solo muestra lo que el carro manda: un dato que no llegó queda con raya o no aparece. */
+/** Abajo a la derecha: la temperatura del motor y, debajo, el aire acondicionado. Solo muestra lo que el carro manda: un dato que no llegó queda con raya o no aparece. */
 final class Clima extends View {
-    private static final int TXT = 0xFFF2F5F7, DIM = 0x8AE2EAF0, FRIO = 0xFF64D2FF;
+    private static final int TXT = 0xFFF2F5F7, DIM = 0x8AE2EAF0, FRIO = 0xFF64D2FF, BIEN = 0xFF5FD38A, ROJO = 0xFFFF453A;
+    /** Refrigerante: por debajo, el motor aún está frío; desde TIBIO trabaja normal (lo usual es 80 a 100); desde CALOR hay que parar. */
+    private static final int MIN = 30, TIBIO = 70, CALOR = 105, MAX = 125;
+    private final android.graphics.RectF r = new android.graphics.RectF();
+    private int motor = SIN;
+    private static final int SIN = -999;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
     private final Typeface medio = Typeface.create("sans-serif-medium", Typeface.NORMAL);
@@ -31,7 +36,9 @@ final class Clima extends View {
         celda(1, !vivo || vent == null ? "—" : !sopla ? "Apagado" : n > 0 ? "Nivel " + n : "Encendido", vivo && sopla, FRIO);
         celda(2, vivo && ext instanceof Number ? Math.round(((Number) ext).floatValue()) + " °C" : "—", false, DIM);
         celda(3, vivo && (rec || afuera) ? rec ? "Recirculando" : "De afuera" : null, rec, FRIO);
-        String s = java.util.Arrays.toString(dato) + java.util.Arrays.toString(color);
+        Object tm = v.get("temp_motor");
+        motor = vivo && tm instanceof Number ? Math.round(((Number) tm).floatValue()) : SIN;
+        String s = motor + java.util.Arrays.toString(dato) + java.util.Arrays.toString(color);
         if (!s.equals(antes)) { antes = s; invalidate(); }
     }
 
@@ -40,7 +47,8 @@ final class Clima extends View {
     @Override protected void onDraw(Canvas c) {
         String[] nombre = {"A/C", "Ventilador", "Afuera", "Aire"};
         int n = dato[3] == null ? 3 : 4;
-        float paso = 122 * u, x = getWidth() - n * paso, y = getHeight() / 2f;
+        float paso = 122 * u, x = getWidth() - n * paso, y = getHeight() - 29 * u;
+        motor(c, getWidth() - 3 * paso, getWidth() - 6 * u);
         for (int i = 0; i < n; i++, x += paso) {
             if (dato[i] == null) continue;
             icono(c, i, x + 12 * u, y, color[i]);
@@ -50,6 +58,31 @@ final class Clima extends View {
             p.setTypeface(medio); p.setTextSize(14 * u); p.setColor(color[i] == DIM ? 0xB3F2F5F7 : TXT);
             c.drawText(dato[i], x + 29 * u, y + 12 * u, p);
         }
+    }
+
+    /** Barra de frío a caliente con la bolita donde está el motor ahora. */
+    private void motor(Canvas c, float a, float b) {
+        int zona = motor == SIN ? -1 : motor < TIBIO ? 0 : motor < CALOR ? 1 : 2;
+        int[] col = {FRIO, BIEN, ROJO}, lim = {MIN, TIBIO, CALOR, MAX};
+        String[] nombre = {"Frío", "Normal", "Caliente"};
+        p.setStyle(Paint.Style.FILL);
+        p.setTypeface(Typeface.DEFAULT); p.setTextSize(13 * u); p.setColor(DIM); p.setTextAlign(Paint.Align.LEFT);
+        c.drawText("Temperatura del motor", a, 15 * u, p);
+        p.setTypeface(medio); p.setTextSize(18 * u); p.setColor(zona < 0 ? DIM : zona == 2 ? ROJO : TXT); p.setTextAlign(Paint.Align.RIGHT);
+        c.drawText(zona < 0 ? "—" : motor + " °C", b, 16 * u, p);
+        float y = 31 * u, h = 3 * u;
+        for (int i = 0; i < 3; i++) {
+            float x0 = a + (b - a) * (lim[i] - MIN) / (MAX - MIN) + (i > 0 ? 2 * u : 0), x1 = a + (b - a) * (lim[i + 1] - MIN) / (MAX - MIN) - (i < 2 ? 2 * u : 0);
+            p.setColor(i == zona ? col[i] : col[i] & 0xFFFFFF | 0x48000000);
+            r.set(x0, y - h, x1, y + h); c.drawRoundRect(r, h, h, p);
+            p.setTypeface(i == zona ? medio : Typeface.DEFAULT); p.setTextSize(12 * u); p.setTextAlign(Paint.Align.CENTER); p.setColor(i == zona ? col[i] : DIM);
+            c.drawText(nombre[i], (x0 + x1) / 2, y + 20 * u, p);
+        }
+        if (zona < 0) return;
+        float x = a + (b - a) * (Math.max(MIN, Math.min(MAX, motor)) - MIN) / (MAX - MIN);
+        x = Math.max(a + 7 * u, Math.min(b - 7 * u, x));
+        p.setColor(0xFF12181D); c.drawCircle(x, y, 9.5f * u, p);
+        p.setColor(TXT); c.drawCircle(x, y, 7 * u, p);
     }
 
     /** Íconos propios de trazo, en una cuadrícula de 24. */
