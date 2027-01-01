@@ -23,14 +23,14 @@ const luzDe = new Map<unknown, string>(Object.entries(m.luces).map(([k, v]) => [
 /** `c`: sombra pintada en cada punto del modelo (los rines la traen). */
 type Tri = { p: number[]; n: number[]; c: number[]; mat: number; nodo: number; adentro?: boolean };
 const mats: { clave: string; A: number[]; B: number[]; E: number[]; vidrio: boolean }[] = [], tris: Tri[] = [], forros: Tri[] = [], sombra: number[] = [];
-const polarizada = (x: any) => x.type === 'MeshPhysicalMaterial' && x.transparent && x.opacity > 0.3, parabrisas = (x: any, nodo: number) => nodo === 0 && x.opacity < 0.6;
+const polarizada = (x: any) => x.type === 'MeshPhysicalMaterial' && x.transparent && x.opacity > 0.3;
 function material(x: any, nodo: number, adentro = false): number {
   const luz = luzDe.get(x) ?? '', dos = x.side === T.DoubleSide, basico = x.type === 'MeshBasicMaterial';
-  const clave = [x.color.getHexString(), x.metalness, x.roughness, x.opacity, x.side, luz, x === m.pintura, polarizada(x) && parabrisas(x, nodo), adentro].join();
+  const clave = [x.color.getHexString(), x.metalness, x.roughness, x.opacity, x.side, luz, x === m.pintura, adentro].join();
   let i = mats.findIndex(q => q.clave === clave); if (i >= 0) return i;
-  // Lunas polarizadas: casi negras y sin transparencia, así no hay que dibujar lo de adentro. El parabrisas, menos oscuro y con algo más de reflejo
-  if (polarizada(x)) return mats.push({ clave, vidrio: false, A: parabrisas(x, nodo) ? [0.016, 0.019, 0.022, 0] : [0.0035, 0.0042, 0.005, 0], B: [0.1, 0, 1, parabrisas(x, nodo) ? 4 : 3], E: [0, 0, 0, -1] }) - 1;
-  const pintura = x === m.pintura, c = pintura ? new T.Color('#383d42') : adentro && x.metalness < 0.1 ? x.color.clone().multiplyScalar(x.roughness > 0.8 ? 3 : 5.5) : x.color, e = x.emissive ?? new T.Color(0);
+  // Lunas polarizadas: casi negras y sin transparencia. El parabrisas es claro (pedido del dueño): se exporta transparente y por él se ven el tablero, el timón y los asientos
+  if (polarizada(x)) return mats.push({ clave, vidrio: false, A: [0.0035, 0.0042, 0.005, 0], B: [0.1, 0, 1, 3], E: [0, 0, 0, -1] }) - 1;
+  const pintura = x === m.pintura, c = pintura ? new T.Color('#47474c') : adentro && x.metalness < 0.1 ? x.color.clone().multiplyScalar(x.roughness > 0.8 ? 2.2 : 3.4) : x.color, e = x.emissive ?? new T.Color(0);
   i = mats.push({ clave, vidrio: !!x.transparent, A: [c.r, c.g, c.b, pintura ? 0.35 : basico ? 0 : x.metalness],
     B: [basico ? 1 : x.roughness, x.clearcoat ? 1 : 0, x.transparent ? x.opacity : 1, pintura ? 1 : dos ? 2 : 0],
     E: luz ? [e.r * x.userData.brillo, e.g * x.userData.brillo, e.b * x.userData.brillo, LUCES.indexOf(luz)] : [e.r * (x.emissiveIntensity ?? 0), e.g * (x.emissiveIntensity ?? 0), e.b * (x.emissiveIntensity ?? 0), -1] }) - 1;
@@ -38,9 +38,9 @@ function material(x: any, nodo: number, adentro = false): number {
 }
 const v = new T.Vector3(), w = new T.Vector3();
 m.raiz.traverse((o: any) => {
-  // Sin textos (necesitan imagen) ni los hilos del desempañador, que no se ven con la luna polarizada
-  if (!o.isMesh || o.material.map || (o.material.type === 'MeshStandardMaterial' && o.material.transparent)) return;
-  let adentro = false; for (let q = o; q; q = q.parent) adentro ||= q.name === 'interior'; // asientos, timón y tablero: con las lunas polarizadas solo se ven con algo abierto
+  // Sin textos (necesitan imagen)
+  if (!o.isMesh || o.material.map || (o.material.type === 'MeshStandardMaterial' && o.material.transparent && o.material.name !== 'desempanador')) return;
+  let adentro = false; for (let q = o; q; q = q.parent) adentro ||= q.name === 'interior'; // asientos, timón y tablero: se ven por el parabrisas o con algo abierto
   let g = o.parent, parte = ''; while (g && !/^(puerta_|maletera|rueda_|porta_llanta)/.test(g.name) && g !== m.raiz) { if (/^(neumatico|mordaza)$/.test(g.name)) parte = g.name; g = g.parent; }
   if (o.name === 'neumatico') parte = 'neumatico';
   const nombre: string = g?.name ?? 'raiz', rueda = nombre.startsWith('rueda_'), cual = nombre.slice(6), nodo = !rueda ? Math.max(0, NODOS.indexOf(nombre)) : parte === 'mordaza' ? (cual[0] === 'd' ? NODOS.indexOf('mordaza_' + cual) : 0) : parte === 'neumatico' ? 8 : 6;
@@ -126,11 +126,20 @@ const SOLES = 12; // el sol del estudio, un poco ancho para que el borde salga s
 for (let i = 0; i < SOLES; i++) { const f = i * 2.4, q = 0.05 * Math.sqrt(i / SOLES), d = new T.Vector3(2.4 / 8.6 + Math.cos(f) * q, 7.5 / 8.6, 3.4 / 8.6 + Math.sin(f) * q).normalize().toArray(); mirar(d, ve => { for (let b = 0; b < SH; b++) for (let a = 0; a < SW; a++) if (ve(((a + 0.5) / SW - 0.5) * AX, 0.001, ((b + 0.5) / SH - 0.5) * AZ, 0.01)) sol[b * SW + a]! += 1 / SOLES; }); }
 
 // ---------- qué se ve desde cada ángulo, con todo cerrado ----------
+// Además de las esquinas se revisan puntos en medio de los triángulos grandes: por el parabrisas se puede ver el centro de un asiento sin que se vea ninguna de sus esquinas
+const medios: number[] = [], deCara = new Map<unknown, number[]>();
+for (const c of caras) {
+  if (DE_RUEDA(c.nodo)) continue;
+  const [a, b, d] = c.ids.map(i => verts[i]!) as [number[], number[], number[]], lado = (p: number[], q: number[]) => Math.hypot(p[0]! - q[0]!, p[1]! - q[1]!, p[2]! - q[2]!), n = Math.min(8, Math.ceil(Math.max(lado(a, b), lado(b, d), lado(a, d)) / 0.05)); if (n < 2) continue;
+  const l: number[] = []; for (let i = 0; i <= n; i++) for (let j = 0; j <= n - i; j++) { const u = i / n, v = j / n, w = 1 - u - v; if (u === 1 || v === 1 || w === 1) continue; l.push(verts.length + medios.length / 3); for (let k = 0; k < 3; k++) medios.push(a[k]! * u + b[k]! * v + d[k]! * w); }
+  deCara.set(c, l);
+}
+const puntoVe = new Uint32Array(verts.length * 3 + medios.length);
 // 24 rumbos × 4 alturas. Como en los videojuegos: lo que queda detrás o tapado en ese ángulo no se dibuja
-const RUMBOS = 24, CORTES = [0, 13, 27, 52, 90], ALTURAS = [1, 7, 13, 20, 27, 39, 52, 88], HILOS = 6, puntoVe = new Uint32Array(verts.length * 3), ruedaVe = [0, 1, 2, 3].map(() => new Uint32Array(3));
+const RUMBOS = 24, CORTES = [0, 13, 27, 52, 90], ALTURAS = [1, 7, 13, 20, 27, 39, 52, 88], HILOS = 6, ruedaVe = [0, 1, 2, 3].map(() => new Uint32Array(3));
 {
   const vistas: number[][] = []; for (let a = 0; a < RUMBOS; a++) for (const h of ALTURAS) for (const lejos of [5.5, 13]) vistas.push([a, h, lejos]);
-  const comun = { sombra: Float32Array.from(sombra), puntos: Float32Array.from(verts.flatMap(q => q.slice(0, 3))), esRueda: Uint8Array.from(verts.map(q => +DE_RUEDA(q[7]!))), ejes: ejes.map(q => q.toArray()), RUMBOS, CORTES, PX: 620 };
+  const comun = { sombra: Float32Array.from(sombra), puntos: Float32Array.from([...verts.flatMap(q => q.slice(0, 3)), ...medios]), esRueda: Uint8Array.from([...verts.map(q => +DE_RUEDA(q[7]!)), ...new Array(medios.length / 3).fill(0)]), ejes: ejes.map(q => q.toArray()), RUMBOS, CORTES, PX: 620 };
   const partes = await Promise.all(Array.from({ length: HILOS }, (_, n) => new Promise<{ punto: Uint32Array; rueda: Uint32Array }>((si, no) => new Worker(`${process.cwd()}/visto.mjs`, { workerData: { ...comun, vistas: vistas.filter((_, i) => i % HILOS === n) } }).on('message', si).on('error', no))));
   for (const p of partes) { p.punto.forEach((x, i) => { puntoVe[i]! |= x; }); p.rueda.forEach((x, i) => { ruedaVe[Math.floor(i / 3)]![i % 3]! |= x; }); }
 }
@@ -139,7 +148,7 @@ const bits = (x: number) => { let n = 0; for (; x; x &= x - 1) n++; return n; },
 // Primero se juntan los triángulos que se ven desde los mismos ángulos; los grupos chicos pasan al que menos trabajo de más les agregue
 const iguales = new Map<string, Grupo>();
 for (const c of caras) {
-  if (DE_RUEDA(c.nodo)) c.ve.fill(0xffffffff); else if (!c.adentro) for (const i of c.ids) for (let k = 0; k < 3; k++) c.ve[k]! |= puntoVe[i * 3 + k]!;
+  if (DE_RUEDA(c.nodo)) c.ve.fill(0xffffffff); else for (const i of [...c.ids, ...(deCara.get(c) ?? [])]) for (let k = 0; k < 3; k++) c.ve[k]! |= puntoVe[i * 3 + k]!;
   const clave = [c.nodo, c.capa, ...c.ve].join('/'), g = iguales.get(clave) ?? { nodo: c.nodo, capa: c.capa, ve: [...c.ve], idx: [] }; iguales.set(clave, g); g.idx.push(...c.ids);
 }
 const porPeso = [...iguales.values()].sort((a, b) => b.idx.length - a.idx.length), grupos: Grupo[] = [];

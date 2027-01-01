@@ -477,7 +477,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
             + "if(!gl_FrontFacing){N=-N;if(d.w<1.5&&d.z>.99){al=vec3(.0075,.0091,.0103);met=0.;rug=.95;bar=0.;ao*=.6;}}"
             + "float nv=clamp(dot(N,V),.001,1.);vec3 R=reflect(-V,N),L1=vec3(.28,.874,.396),L2=vec3(-.811,.351,-.473);float s1=smoothstep(.12,.55,ao),so=clamp(ao*1.3+.02,0.,1.);"
             + "vec3 F0=mix(vec3(.04),al,met);vec4 r=rug*vec4(-1.,-.0275,-.572,.022)+vec4(1.,.0425,1.04,-.04);float q=min(r.x*r.x,exp2(-9.28*nv))*r.x+r.y;vec2 ab=vec2(-1.04,1.04)*q+r.zw;"
-            + "vec3 dn=fwidth(N);rug=min(1.,sqrt(rug*rug+min(.12,dot(dn,dn)*.35)));float a2=rug*rug*rug*rug;if(d.w>3.5)so*=.55;else if(d.w>2.5)so*=.12;float ext=d.w>.5&&d.w<1.5?1.35:1.;vec3 dif=al*(1.-met)*ext*(env(N,6.)*ao*amb*mix(1.,1.25,step(1.1,ext))+(mix(1.5,1.9,step(1.1,ext))*max(dot(N,L1),0.)*s1+1.35*max(dot(N,L2),0.)*mix(.3,1.,s1))/3.1416);"
+            + "vec3 dn=fwidth(N);rug=min(1.,sqrt(rug*rug+min(.12,dot(dn,dn)*.35)));float a2=rug*rug*rug*rug;if(d.w>2.5)so*=.12;else if(d.w>.5&&d.w<1.5)so*=.42;float ext=d.w>.5&&d.w<1.5?1.35:1.;vec3 dif=al*(1.-met)*ext*(env(N,6.)*ao*amb*mix(1.,1.25,step(1.1,ext))+(mix(1.5,1.9,step(1.1,ext))*max(dot(N,L1),0.)*s1+1.35*max(dot(N,L2),0.)*mix(.3,1.,s1))/3.1416);"
             + "vec3 esp=env(R,min(rug*5.,5.))*(F0*ab.x+ab.y)*so*amb+sol(N,V,L1,F0,a2)*(d.w>2.5?.25:1.9)*s1;vec3 x=dif+esp;"
             + "if(bar>.5){float k=.04+.96*pow(1.-nv,5.);x=x*(1.-k)+env(R,1.1)*k*so*amb+sol(N,V,L1,vec3(.04),.0001)*.4*s1;}"
             + "if(d.w>.5&&d.w<1.5&&alarma.a>0.){float z=w.y-alarma.y;x+=vec3(.8,.92,1.)*alarma.a*(.012*alarma.x+.09*exp(-z*z*90.));}"
