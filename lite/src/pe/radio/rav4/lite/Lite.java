@@ -42,6 +42,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * Órbita Lite: el Cockpit y, aparte, el tema "Auto · OBD" ({@link Auto}). Sin ajustes, sin WebView, sin librerías.
@@ -136,6 +137,7 @@ public class Lite extends Activity {
         h.removeCallbacks(marcha);
         h.removeCallbacks(puertasTick);
         if (aviso != null) aviso.soltar();
+        if (extra != null) extra.soltar();
         if (auto != null) auto.apagar();
         desconectar();
         super.onDestroy();
@@ -198,6 +200,7 @@ public class Lite extends Activity {
         wf.addAction("com.android.action.ACTION_INIT_FINISH");
         wf.addAction("com.nwd.ACTION_ILL_STATE_CHANGE");
         registerReceiver(wakeRx, wf);
+        registerReceiver(reversaRx, new IntentFilter("com.android.action.ACTION_BACKCAR_STATE_CHANGE"));
         brightGuard();
         tick.run();
         marcha.run();
@@ -212,6 +215,10 @@ public class Lite extends Activity {
             try {
                 startActivity(new Intent("android.settings.action.MANAGE_WRITE_SETTINGS", Uri.parse("package:" + getPackageName())));
             } catch (Exception e) { }
+        }
+        else if (!Aviso.permitido(this) && !prefs.getBoolean("askedOverlay", false)) {   // avisos de puertas encima de CarPlay
+            prefs.edit().putBoolean("askedOverlay", true).apply();
+            Aviso.pedirPermiso(this);
         }
     }
 
@@ -698,22 +705,25 @@ public class Lite extends Activity {
     // ======================= aviso de puertas encima de otras apps =======================
     private Aviso aviso;
     private boolean visible = false;
-    /** Prueba en curso (botón Demo): reemplaza lo que dice el carro. */
-    Aviso.Prueba prueba;
+    /** Lo que solo trae la versión QA; en la productiva es null. */
+    final Extra extra = Version.extra();
 
-    void probar(int puertas, int espera) { prueba = new Aviso.Prueba(puertas, espera); h.removeCallbacks(puertasTick); puertasTick.run(); }
+    void revisarPuertas() { h.removeCallbacks(puertasTick); puertasTick.run(); }
+
+    /** Con la reversa puesta manda la cámara: el aviso no debe taparla. Lo dice el carro por el adaptador o la propia radio. */
+    private boolean reversaRadio = false;
+    private boolean enReversa() { return reversaRadio || "R".equals(dato("marcha")); }
+    private final BroadcastReceiver reversaRx = new BroadcastReceiver() {
+        public void onReceive(Context c, Intent i) { reversaRadio = i.getByteExtra("extra_back_state", (byte) 0) != 0; revisarPuertas(); }
+    };
 
     private final Runnable puertasTick = new Runnable() {
         public void run() {
             h.removeCallbacks(this);
             if (aviso == null) aviso = new Aviso(Lite.this);
-            if (prueba != null) {
-                String s = prueba.avanzar();
-                aviso.contar(s == null || s.isEmpty() ? null : s);
-                if (s == null) prueba = null;
-            }
-            aviso.actualizar(prueba != null ? prueba.v : vivo() ? obd.v : null, prueba != null ? 0 : curKmh, visible);
-            h.postDelayed(this, prueba != null ? 100 : 500);   // con el carro real no espera: el adaptador lo llama apenas cambia una puerta
+            Map<String, Object> otro = extra == null ? null : extra.puertas();
+            aviso.actualizar(otro != null ? otro : vivo() ? obd.v : null, otro != null ? 0 : curKmh, visible || enReversa());
+            h.postDelayed(this, otro != null ? 100 : 500);   // con el carro real no espera: el adaptador lo llama apenas cambia una puerta
         }
     };
 

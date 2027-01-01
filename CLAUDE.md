@@ -301,6 +301,11 @@ Segunda versión pedida por el usuario: **solo el Cockpit (más el tema de prueb
   Auto 3D → Demo → «Probar el aviso de puertas» (abre a los 5 o 15 s y cierra 5 s después). Se oculta sin destruirse: así sale al instante (y destruir su contexto OpenGL tumba el emulador con `-gpu host`).
 - **Puertas al instante** (`Obd.trabajar`): nunca dejar de oír el mensaje 620; los demás se buscan con filtros que también lo dejan pasar y las preguntas van de a una. El registro anota cada minuto la mayor espera.
 
+### Lite en dos versiones: QA y productiva
+`lite/build.sh` genera `OrbitaLite.apk` (productiva: `lite/src` + `lite/prod`) y `OrbitaQA.apk` (`lite/src` + `lite/qa`, con el botón Demo y el probador
+del aviso de puertas). **Nada de demo en `lite/src`**: va en `lite/qa` y se engancha por `Extra`/`Version`; el build falla si se cuela. El CI solo publica la productiva.
+El aviso se oculta en reversa (palanca R u orden de la radio) y pita si el carro va a más de 5 km/h.
+
 ## PUBLICAR: por ahora NO
 El dueño pidió (31-12-2026) hacer commits **sin empaquetar** hasta que apruebe el diseño en el navegador: todos los commits llevan `[skip ci]`. Cuando diga que se publica, quitar esta sección.
 

@@ -1,5 +1,7 @@
 #!/bin/bash
-# Compila Órbita Lite (solo Cockpit, sin configuraciones) → ../OrbitaLite.apk. Sin Gradle: aapt2 + javac + d8.
+# Compila Órbita Lite en dos versiones, sin Gradle (aapt2 + javac + d8):
+#   ../OrbitaLite.apk  productiva (src + prod)      ../OrbitaQA.apk  para probar, con el demo (src + qa)
+# Las dos son la misma app para Android: se instalan una encima de la otra. El nombre OrbitaQA no empieza con OrbitaLite para que el actualizador nunca la tome.
 # Uso: lite/build.sh [keystore]   (VERSION_CODE / VERSION_NAME del entorno, igual que el launcher completo)
 set -e
 cd "$(dirname "$0")"
@@ -11,14 +13,24 @@ KS="${1:-../debug.keystore}"
 # El carro 3D viene de otro repositorio (rav4-model): antes de compilar se trae su último commit. El CI usa los archivos ya generados
 if [ -z "$CI" ] && [ -z "$MODELO_LISTO" ] && [ -d ../auto3d/node_modules ]; then (cd ../auto3d && npm run -s modelo) || echo "Modelo 3D: se usa el que ya estaba"; fi
 export MODELO_LISTO=1
-rm -rf build && mkdir -p build/classes build/dex
+rm -rf build && mkdir -p build
 $BT/aapt2 compile --dir res -o build/res.zip
-$BT/aapt2 link -I $JAR -A assets --manifest AndroidManifest.xml --min-sdk-version 21 --target-sdk-version 28 \
-    --version-code "${VERSION_CODE:-100}" --version-name "${VERSION_NAME:-1.3-local}" -o build/base.apk build/res.zip
-javac -nowarn -source 8 -target 8 -bootclasspath $JAR -d build/classes $(find src -name '*.java') 2>&1 | grep -v "^warning\|^Note\|^[0-9] warning" || true
+
+compilar() {   # carpeta de la variante, APK, nombre de la app, sufijo de versión
+variante=$1 apk=$2 sufijo=$4
+rm -rf build/classes build/dex && mkdir -p build/classes build/dex
+sed "s/android:label=\"Órbita Lite\"/android:label=\"$3\"/" AndroidManifest.xml > build/AndroidManifest.xml
+$BT/aapt2 link -I $JAR -A assets --manifest build/AndroidManifest.xml --min-sdk-version 21 --target-sdk-version 28 \
+    --version-code "${VERSION_CODE:-100}" --version-name "${VERSION_NAME:-1.3-local}$sufijo" -o build/base.apk build/res.zip
+javac -nowarn -source 8 -target 8 -bootclasspath $JAR -d build/classes $(find src $variante -name '*.java') 2>&1 | grep -v "^warning\|^Note\|^[0-9] warning" || true
 [ -f build/classes/pe/radio/rav4/lite/Lite.class ] || { echo "Falló javac"; exit 1; }
 $BT/d8 --release --min-api 21 --lib $JAR --output build/dex $(find build/classes -name '*.class')
 cp build/base.apk build/unsigned.apk && (cd build/dex && zip -q ../unsigned.apk classes.dex)
 $BT/zipalign -f 4 build/unsigned.apk build/aligned.apk
-$BT/apksigner sign --ks "$KS" --ks-pass pass:android --v1-signing-enabled true --v2-signing-enabled true --out ../OrbitaLite.apk build/aligned.apk
-echo "APK listo: $(cd .. && pwd)/OrbitaLite.apk"
+$BT/apksigner sign --ks "$KS" --ks-pass pass:android --v1-signing-enabled true --v2-signing-enabled true --out ../$apk build/aligned.apk
+echo "APK listo: $(cd .. && pwd)/$apk"
+}
+compilar qa OrbitaQA.apk "Órbita Lite QA" "-qa"
+compilar prod OrbitaLite.apk "Órbita Lite" ""
+# la productiva no puede llevar nada de pruebas
+if grep -qE "Lpe/radio/rav4/lite/(Demo|Qa)" build/dex/classes.dex || grep -qiE "modo demo|datos de ejemplo|10\.0\.2\.2" build/dex/classes.dex; then echo "OrbitaLite.apk contiene código de pruebas"; rm -f ../OrbitaLite.apk; exit 1; fi

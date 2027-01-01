@@ -125,7 +125,7 @@ final class Obd implements Runnable {
 
     private void abrir() throws IOException {
         InputStream in;
-        if (emulador()) {   // en el emulador no hay Bluetooth: carro simulado de ../rav4-scanner por TCP en la Mac
+        if (Version.QA && emulador()) {   // en el emulador no hay Bluetooth: carro simulado de ../rav4-scanner por TCP en la Mac
             final Socket s = new Socket();
             enlace = new Closer() { public void close() throws IOException { s.close(); } };
             s.connect(new InetSocketAddress("10.0.2.2", 35000), 3000);

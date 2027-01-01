@@ -5,6 +5,8 @@ import android.content.Intent;
 import android.graphics.PixelFormat;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.media.AudioManager;
+import android.media.ToneGenerator;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
@@ -35,7 +37,7 @@ final class Aviso {
     private final float density;
     private FrameLayout caja;
     private Carro3D carro;
-    private TextView titulo, detalle, cuenta;
+    private TextView titulo, detalle;
     private int abiertas = 0, quitadas = 0;   // un bit por puerta; `quitadas`: las que se descartaron tocando
     private boolean cerrando, puesto;   // `puesto`: se está viendo. Al ocultarse se guarda ya armado, para que el siguiente salga al instante
 
@@ -61,6 +63,8 @@ final class Aviso {
             List<String> n = new ArrayList<String>();
             for (int i = 0; i < PUERTAS.length; i++) if ((ahora & 1 << i) != 0) n.add(NOMBRES[i]);
             boolean marcha = vel > 5;
+            if (marcha && (!sono || (ahora & ~abiertas) != 0)) sonar();
+            sono = marcha;
             titulo.setText(n.size() == 1 ? n.get(0) + " abierta" : n.size() == 5 ? "Todo abierto" : n.size() + " puertas abiertas");
             titulo.setTextColor(marcha ? 0xFFFF6B60 : 0xFFFFC14D);
             detalle.setText(marcha ? "¡Cuidado! El carro está en movimiento" : n.size() == 1 ? "Toca para ocultar" : lista(n));
@@ -100,6 +104,16 @@ final class Aviso {
         caja.animate().alpha(0).setDuration(260).withEndAction(new Runnable() { public void run() { if (cerrando) quitar(); } }).start();
     } };
 
+    private boolean sono = false;
+    /** Tres pitidos cortos: una vez al ponerse en marcha con algo abierto y cada vez que se abre otra puerta andando. */
+    private void sonar() {
+        try {
+            final ToneGenerator t = new ToneGenerator(AudioManager.STREAM_MUSIC, 90);
+            t.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 900);
+            h.postDelayed(new Runnable() { public void run() { t.release(); } }, 1200);
+        } catch (RuntimeException e) { }
+    }
+
     private void poner() {
         if (caja == null) crear();
         if (caja == null) return;
@@ -130,7 +144,7 @@ final class Aviso {
         f.addView(t, new FrameLayout.LayoutParams(-1, dp(92), Gravity.BOTTOM));
         f.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { quitadas = abiertas; quitar(); } });
         try {
-            wm.addView(f, ventana(w, alto, Gravity.CENTER, false));
+            wm.addView(f, ventana(w, alto));
             caja = f;
         } catch (Exception e) { carro = null; }
     }
@@ -145,34 +159,17 @@ final class Aviso {
         caja.setVisibility(View.GONE);
     }
 
-    /** Cartelito de la cuenta regresiva del probador; null lo quita. */
-    void contar(String s) {
-        if (!permitido(ctx)) return;
-        if (s == null) { if (cuenta != null) try { wm.removeViewImmediate(cuenta); } catch (Exception e) { } cuenta = null; return; }
-        if (cuenta == null) {
-            cuenta = texto(18, 0xFFFFFFFF, true);
-            cuenta.setPadding(dp(22), dp(12), dp(22), dp(12));
-            GradientDrawable g = new GradientDrawable();
-            g.setColor(0xCC0B1014);
-            g.setCornerRadius(dp(24));
-            cuenta.setBackground(g);
-            try { WindowManager.LayoutParams l = ventana(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL, true); l.y = dp(18); wm.addView(cuenta, l); } catch (Exception e) { cuenta = null; return; }
-        }
-        cuenta.setText(s);
-    }
-
     void soltar() {
         quitar();
-        contar(null);
         if (caja != null) { carro.dormir(); try { wm.removeViewImmediate(caja); } catch (Exception e) { } }
         caja = null; carro = null;
     }
 
-    private WindowManager.LayoutParams ventana(int w, int alto, int donde, boolean intocable) {
+    private WindowManager.LayoutParams ventana(int w, int alto) {
         int tipo = Build.VERSION.SDK_INT >= 26 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY : WindowManager.LayoutParams.TYPE_SYSTEM_ALERT;
         WindowManager.LayoutParams l = new WindowManager.LayoutParams(w, alto, tipo, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED | (intocable ? WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE : 0), PixelFormat.TRANSLUCENT);
-        l.gravity = donde;
+                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED, PixelFormat.TRANSLUCENT);
+        l.gravity = Gravity.CENTER;
         return l;
     }
 
@@ -184,30 +181,4 @@ final class Aviso {
     }
 
     private int dp(float x) { return Math.round(x * density); }
-
-    // ======================= probador =======================
-    /** Simula que unas puertas se abren después de unos segundos y se cierran 5 segundos más tarde, para probar el aviso sin el carro. */
-    static final class Prueba {
-        final Map<String, Object> v = new HashMap<String, Object>();
-        private final long abre, cierra;
-        private final int cuales;
-
-        Prueba(int cuales, int espera) {
-            this.cuales = cuales;
-            abre = SystemClock.elapsedRealtime() + espera * 1000L;
-            cierra = abre + 5000;
-            v.put("velocidad", 0); v.put("marcha", "P"); v.put("freno_mano", true);
-            for (String k : PUERTAS) v.put(k, false);
-        }
-
-        /** Avanza; devuelve el texto de la cuenta, o null al terminar. */
-        String avanzar() {
-            long t = SystemClock.elapsedRealtime();
-            boolean si = t >= abre && t < cierra;
-            for (int i = 0; i < PUERTAS.length; i++) v.put(PUERTAS[i], si && (cuales & 1 << i) != 0);
-            if (t < abre) return "Se abre en " + ((abre - t) / 1000 + 1) + " s";
-            if (t < cierra) return "Se cierra en " + ((cierra - t) / 1000 + 1) + " s";
-            return t < cierra + 2500 ? "" : null;
-        }
-    }
 }

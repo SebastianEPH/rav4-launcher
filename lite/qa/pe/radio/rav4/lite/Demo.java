@@ -5,7 +5,7 @@ import android.os.SystemClock;
 import java.util.HashMap;
 import java.util.Map;
 
-/** TEMPORAL: recorrido de ejemplo para ver el tema Auto 3D sin el adaptador. Usa las mismas señales que Obd y se repite solo. */
+/** Solo QA: recorrido de ejemplo para ver el tema Auto 3D sin el adaptador. Usa las mismas señales que Obd y se repite solo. */
 final class Demo {
     /** Segundo, texto y cambios ("meta" = velocidad a la que va; "gira" = volante al que va). */
     private static final Object[][] PASOS = {
