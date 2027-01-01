@@ -57,16 +57,20 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
     private boolean subido;
     private int prog, progPiso, progDestello, progFondo, vbo, ibo, texSombra, texCubo, vboPlano, vao, vaoPlano;
     private final Map<String, Integer> uni = new HashMap<String, Integer>();
-    private int ancho = 1, alto = 1;
+    private int ancho = 1, alto = 1, fbo;
+    private final int[] tintas = new int[2];
+    private boolean conSuavizado = true;
     private long antes;
     private final float[] P = new float[16], V = new float[16], PV = new float[16], M = new float[16], MVP = new float[16], T1 = new float[16], T2 = new float[16], ojo = new float[3];
     private final float[] emis = new float[64 * 3];
     // ---- medición, para el registro ----
     volatile int fps; volatile long msCarga = -1, msPrimero = -1; volatile String gpu = "", error = "";
-    private int cuadros; private long cuadrosT;
+    private int cuadros, triangulos; private long cuadrosT;
+    private volatile int dibujados;
     private final long nacio = SystemClock.elapsedRealtime();
 
-    private static final class Datos { int verts, mats, niveles, sw, sh; int[] listas; float[] m; ByteBuffer sombra, cubo, v, i; }
+    /** `grupos`: nodo, capa (1 = transparente), cuántos índices y desde qué ángulos se ve (96 bits); `ruedas`: lo mismo para cada rueda. */
+    private static final class Datos { int verts, mats, niveles, sw, sh, grupos; int[] g, ruedas = new int[12]; float[] m; ByteBuffer sombra, cubo, v, i; }
 
     Carro3D(Context c) {
         super(c);
@@ -76,6 +80,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         setPreserveEGLContextOnPause(true);
         setRenderer(this);
         setRenderMode(RENDERMODE_WHEN_DIRTY);
+        try { nitidez = ctx.getSharedPreferences("carro3d", Context.MODE_PRIVATE).getFloat("nitidez", 1.5f); } catch (Exception e) { }   // al encender, Android aún no da los datos guardados
         new Thread("carro3d") { public void run() { cargar(); } }.start();   // el fondo y los datos ya se ven mientras tanto
     }
 
@@ -96,12 +101,14 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
     private void cargar() {
         try {
             InputStream in = ctx.getAssets().open("carro.bin");
-            ByteBuffer cab = leer(in, 7 * 4 + 14 * 4);
-            if (cab.getInt() != 0x4f524232) throw new IllegalStateException("carro.bin no corresponde");
+            ByteBuffer cab = leer(in, 20 * 4);
+            if (cab.getInt() != 0x4f524233) throw new IllegalStateException("carro.bin no corresponde");
             Datos d = new Datos();
             d.verts = cab.getInt(); int idx = cab.getInt(); d.mats = cab.getInt(); d.niveles = cab.getInt(); d.sw = cab.getInt(); d.sh = cab.getInt();
-            d.listas = new int[14];
-            for (int i = 0; i < 14; i++) d.listas[i] = cab.getInt();
+            d.grupos = cab.getInt();
+            for (int i = 0; i < 12; i++) d.ruedas[i] = cab.getInt();
+            d.g = new int[d.grupos * 6];
+            leer(in, d.g.length * 4).asIntBuffer().get(d.g);
             d.m = new float[d.mats * 12];
             leer(in, d.m.length * 4).asFloatBuffer().get(d.m);
             d.sombra = leer(in, d.sw * d.sh * 2);
@@ -250,8 +257,8 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
             + "if(!gl_FrontFacing){N=-N;if(d.w<1.5&&d.z>.99){al=vec3(.0075,.0091,.0103);met=0.;rug=.95;bar=0.;ao*=.6;}}"
             + "float nv=clamp(dot(N,V),.001,1.);vec3 R=reflect(-V,N),L1=vec3(.28,.874,.396),L2=vec3(-.811,.351,-.473);float s1=smoothstep(.12,.55,ao),so=clamp(ao*1.3+.02,0.,1.);"
             + "vec3 F0=mix(vec3(.04),al,met);vec4 r=rug*vec4(-1.,-.0275,-.572,.022)+vec4(1.,.0425,1.04,-.04);float q=min(r.x*r.x,exp2(-9.28*nv))*r.x+r.y;vec2 ab=vec2(-1.04,1.04)*q+r.zw;"
-            + "float a2=rug*rug*rug*rug;vec3 dif=al*(1.-met)*(env(N,6.)*ao*amb+(1.9*max(dot(N,L1),0.)*s1+1.35*max(dot(N,L2),0.)*mix(.3,1.,s1))/3.1416);"
-            + "vec3 esp=env(R,min(rug*5.,5.))*(F0*ab.x+ab.y)*so*amb+sol(N,V,L1,F0,a2)*1.9*s1;vec3 x=dif+esp;"
+            + "vec3 dn=fwidth(N);rug=min(1.,sqrt(rug*rug+min(.12,dot(dn,dn)*.35)));float a2=rug*rug*rug*rug;if(d.w>2.5)so*=.12;else if(d.z>.3&&d.z<.99)so*=.3;float ext=d.w>.5&&d.w<1.5?1.35:1.;vec3 dif=al*(1.-met)*ext*(env(N,6.)*ao*amb*1.25+(1.9*max(dot(N,L1),0.)*s1+1.35*max(dot(N,L2),0.)*mix(.3,1.,s1))/3.1416);"
+            + "vec3 esp=env(R,min(rug*5.,5.))*(F0*ab.x+ab.y)*so*amb+sol(N,V,L1,F0,a2)*(d.w>2.5?.25:1.9)*s1;vec3 x=dif+esp;"
             + "if(bar>.5){float k=.04+.96*pow(1.-nv,5.);x=x*(1.-k)+env(R,.3)*k*so*amb+sol(N,V,L1,vec3(.04),.0001)*.4*s1;}"
             + "x+=e;float al2=d.z;if(al2<.99){float g=dot(env(R,.1),vec3(.33))*(.04+.96*pow(1.-nv,5.));al2=clamp(al2+g*.35,0.,1.);}f=vec4(tono(x),al2);}";
     // Fondo y piso
@@ -277,6 +284,11 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         try {
             uni.clear(); subido = false;
             gpu = GLES30.glGetString(GLES30.GL_RENDERER) + " · " + GLES30.glGetString(GLES30.GL_VERSION);
+            int[] ms = new int[1];
+            GLES30.glGetIntegerv(GLES30.GL_SAMPLES, ms, 0);
+            conSuavizado = ms[0] > 1;
+            fbo = 0;   // el contexto es nuevo: lo anterior ya no existe
+            gpu += " · suavizado " + (conSuavizado ? "de pantalla" : "propio");
             prog = programa(VS, FS); progFondo = programa(VF, FF); progPiso = programa(VP, FP); progDestello = programa(VD, FD);
             int[] n = new int[1];
             GLES30.glGenVertexArrays(1, n, 0); vaoPlano = n[0];
@@ -293,7 +305,32 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         } catch (Exception e) { error = String.valueOf(e.getMessage()); Log.e("Carro3D", error); }
     }
 
-    @Override public void onSurfaceChanged(GL10 g, int w, int h) { ancho = w; alto = h; GLES30.glViewport(0, 0, w, h); }
+    @Override public void onSurfaceChanged(GL10 g, int w, int h) {
+        ancho = w; alto = h;
+        GLES30.glViewport(0, 0, w, h);
+        if (!conSuavizado) lienzoSuave();
+    }
+
+    /** Si la pantalla no ofrece bordes suaves, se dibuja en un lienzo aparte de 4 muestras y se copia al final. */
+    private void lienzoSuave() {
+        int[] n = new int[2];
+        if (fbo != 0) { GLES30.glDeleteFramebuffers(1, new int[]{fbo}, 0); GLES30.glDeleteRenderbuffers(2, tintas, 0); fbo = 0; }
+        GLES30.glGetIntegerv(GLES30.GL_MAX_SAMPLES, n, 0);
+        int m = Math.min(4, n[0]);
+        if (m < 2) return;
+        GLES30.glGetIntegerv(GLES30.GL_ALPHA_BITS, n, 0);
+        int color = n[0] > 0 ? GLES30.GL_RGBA8 : GLES30.GL_RGB8;
+        GLES30.glGenFramebuffers(1, n, 0); fbo = n[0];
+        GLES30.glGenRenderbuffers(2, tintas, 0);
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo);
+        for (int i = 0; i < 2; i++) {
+            GLES30.glBindRenderbuffer(GLES30.GL_RENDERBUFFER, tintas[i]);
+            GLES30.glRenderbufferStorageMultisample(GLES30.GL_RENDERBUFFER, m, i == 0 ? color : GLES30.GL_DEPTH_COMPONENT24, ancho, alto);
+            GLES30.glFramebufferRenderbuffer(GLES30.GL_FRAMEBUFFER, i == 0 ? GLES30.GL_COLOR_ATTACHMENT0 : GLES30.GL_DEPTH_ATTACHMENT, GLES30.GL_RENDERBUFFER, tintas[i]);
+        }
+        if (GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER) != GLES30.GL_FRAMEBUFFER_COMPLETE) { GLES30.glDeleteFramebuffers(1, n, 0); GLES30.glDeleteRenderbuffers(2, tintas, 0); fbo = 0; }
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0);
+    }
 
     private static int programa(String v, String f) {
         int p = GLES30.glCreateProgram();
@@ -374,27 +411,45 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         Datos d = datos;
         if (d != null && !subido) subir(d);
 
+        if (fbo != 0) GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo);
         GLES30.glClearColor(.05f, .07f, .09f, 1);
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT | GLES30.GL_DEPTH_BUFFER_BIT);
         camara();
         GLES30.glDisable(GLES30.GL_CULL_FACE);
         GLES30.glDisable(GLES30.GL_BLEND);
-        GLES30.glDisable(GLES30.GL_DEPTH_TEST);
+        // De adelante hacia atrás: primero el carro, y el fondo solo donde el carro no tapa
+        GLES30.glEnable(GLES30.GL_DEPTH_TEST);
+        GLES30.glDepthFunc(GLES30.GL_LEQUAL);
+        triangulos = 0;
+        if (subido) { preparar(d); capa(d, 0); }
         GLES30.glBindVertexArray(vaoPlano);
+        GLES30.glDepthMask(false);
         GLES30.glUseProgram(progFondo);
         GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4);
         if (subido) {
             piso();
-            GLES30.glEnable(GLES30.GL_DEPTH_TEST);
-            carro(d);
+            GLES30.glEnable(GLES30.GL_BLEND);
+            GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA);
+            capa(d, 1);
             destellos();
+        }
+        GLES30.glDepthMask(true);
+        if (subido) {
+            dibujados = triangulos;
             if (msPrimero < 0) { msPrimero = SystemClock.elapsedRealtime() - nacio; Log.i("Carro3D", "primer cuadro con el carro a los " + msPrimero + " ms (lectura " + msCarga + " ms) · " + gpu); }
         }
         GLES30.glBindVertexArray(0);
+        if (fbo != 0) {
+            GLES30.glInvalidateFramebuffer(GLES30.GL_FRAMEBUFFER, 1, new int[]{GLES30.GL_DEPTH_ATTACHMENT}, 0);
+            GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, fbo);
+            GLES30.glBindFramebuffer(GLES30.GL_DRAW_FRAMEBUFFER, 0);
+            GLES30.glBlitFramebuffer(0, 0, ancho, alto, 0, 0, ancho, alto, GLES30.GL_COLOR_BUFFER_BIT, GLES30.GL_NEAREST);
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0);
+        }
         if (error.isEmpty()) { int e = GLES30.glGetError(); if (e != 0) { error = "OpenGL " + e; Log.e("Carro3D", error); } }
 
         cuadros++;
-        if (t - cuadrosT > 1000) { fps = cuadrosT == 0 || t - cuadrosT > 2000 ? 0 : (int) (cuadros * 1000L / (t - cuadrosT)); cuadros = 0; cuadrosT = t; }
+        if (t - cuadrosT > 1000) { fps = cuadrosT == 0 || t - cuadrosT > 2000 ? 0 : (int) (cuadros * 1000L / (t - cuadrosT)); cuadros = 0; cuadrosT = t; medirFluidez(sigue); }
         if (sigue && !tapado) {
             // manejando bastan unos 30 cuadros por segundo; al girar el carro o cambiar de vista, todos los que dé
             if (!corre) { long queda = 30 - (SystemClock.uptimeMillis() - t); if (queda > 0) SystemClock.sleep(queda); }
@@ -459,7 +514,8 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         Matrix.translateM(M, 0, -b[0], -b[1], -b[2]);
     }
 
-    private void carro(Datos d) {
+    /** Luces y cámara del carro para este cuadro. */
+    private void preparar(Datos d) {
         GLES30.glUseProgram(prog);
         GLES30.glBindVertexArray(vao);
         GLES30.glActiveTexture(GLES30.GL_TEXTURE1);
@@ -472,32 +528,51 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         GLES30.glUniform3fv(u(prog, "E"), 64, emis, 0);
         GLES30.glUniform3fv(u(prog, "ojo"), 1, ojo, 0);
         GLES30.glUniform1f(u(prog, "amb"), tenue);
-        for (int capa = 0; capa < 2; capa++) {   // primero lo opaco, después los vidrios
-            if (capa == 1) { GLES30.glEnable(GLES30.GL_BLEND); GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA); GLES30.glDepthMask(false); }
-            int desde = 0;
-            for (int n = 0; n < 7; n++) {
-                int cuantos = d.listas[n * 2 + capa], ini = desde + (capa == 1 ? d.listas[n * 2] : 0);
-                desde += d.listas[n * 2] + d.listas[n * 2 + 1];
-                if (cuantos == 0) continue;
-                GLES30.glUniform4f(u(prog, "alarma"), 0, 0, 0, n >= 1 && n <= 5 ? abre[n - 1] : 0);
-                if (n < 6) { nodo(n); dibujar(ini, cuantos); }
-                else for (int r = 0; r < 4; r++) {
-                    boolean del = r < 2, izq = r % 2 == 1;
-                    Matrix.setIdentityM(M, 0);
-                    Matrix.translateM(M, 0, del ? 1.33f : -1.33f, 0.337f, izq ? -0.785f : 0.785f);
-                    if (del) Matrix.rotateM(M, 0, guia, 0, 1, 0);
-                    Matrix.rotateM(M, 0, giroRueda, 0, 0, 1);
-                    if (izq) Matrix.rotateM(M, 0, 180, 0, 1, 0);
-                    dibujar(ini, cuantos);
-                }
+    }
+
+    /** Ángulo desde el que se mira, como bit de las listas de exportar.ts: 24 rumbos × 4 alturas. */
+    private int sector() {
+        int a = (int) Math.floor((az % 360 + 360) % 360 / 15) % 24, c = el < 13 ? 0 : el < 27 ? 1 : el < 52 ? 2 : 3;
+        return c * 24 + a;
+    }
+
+    /** Dibuja una capa (0 lo opaco, 1 lo transparente) saltándose lo que no se ve desde aquí. Con algo abierto se dibuja todo. */
+    private void capa(Datos d, int capa) {
+        boolean todo = false;
+        for (float x : abre) todo |= x > 0;
+        int s = sector(), p = s >> 5, b = 1 << (s & 31), desde = 0, nodo = -1, ini = 0, n = 0;
+        GLES30.glUseProgram(prog);
+        GLES30.glBindVertexArray(vao);
+        for (int i = 0; i <= d.grupos; i++) {
+            boolean hay = i < d.grupos, va = hay && d.g[i * 6 + 1] == capa && (todo || d.g[i * 6] == 6 || (d.g[i * 6 + 3 + p] & b) != 0);
+            int este = hay ? d.g[i * 6] : -1, cuantos = hay ? d.g[i * 6 + 2] : 0;
+            if (va && este == nodo && ini + n == desde) n += cuantos;   // seguidos: van en una sola pasada
+            else {
+                if (n > 0) { pieza(d, nodo, ini, n, todo, p, b); n = 0; }
+                if (va) { nodo = este; ini = desde; n = cuantos; }
             }
+            desde += cuantos;
         }
-        GLES30.glDepthMask(true);
-        GLES30.glDisable(GLES30.GL_BLEND);
+    }
+
+    private void pieza(Datos d, int nodo, int ini, int n, boolean todo, int p, int b) {
+        GLES30.glUniform4f(u(prog, "alarma"), 0, 0, 0, nodo >= 1 && nodo <= 5 ? abre[nodo - 1] : 0);
+        if (nodo < 6) { nodo(nodo); dibujar(ini, n); return; }
+        for (int r = 0; r < 4; r++) {
+            if (!todo && (d.ruedas[r * 3 + p] & b) == 0) continue;
+            boolean del = r < 2, izq = r % 2 == 1;
+            Matrix.setIdentityM(M, 0);
+            Matrix.translateM(M, 0, del ? 1.33f : -1.33f, 0.337f, izq ? -0.785f : 0.785f);
+            if (del) Matrix.rotateM(M, 0, guia, 0, 1, 0);
+            Matrix.rotateM(M, 0, giroRueda, 0, 0, 1);
+            if (izq) Matrix.rotateM(M, 0, 180, 0, 1, 0);
+            dibujar(ini, n);
+        }
     }
 
     private void dibujar(int ini, int n) {
         Matrix.multiplyMM(MVP, 0, PV, 0, M, 0);
+        triangulos += n / 3;
         GLES30.glUniformMatrix4fv(u(prog, "mvp"), 1, false, MVP, 0);
         GLES30.glUniformMatrix4fv(u(prog, "m"), 1, false, M, 0);
         GLES30.glDrawElements(GLES30.GL_TRIANGLES, n, GLES30.GL_UNSIGNED_INT, ini * 4);
@@ -534,6 +609,22 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
     }
 
     // ======================= pausa =======================
+    private float nitidez = 1.5f;
+    private int lentos;
+
+    /** Empieza con la mejor nitidez y la baja un paso si, moviéndose, no llega a unos 24 cuadros por segundo. Queda recordado. */
+    private void medirFluidez(boolean sigue) {
+        lentos = sigue && fps > 0 && fps < 24 ? lentos + 1 : 0;
+        if (lentos < 3 || nitidez <= 0.8f) return;
+        lentos = 0;
+        final float n = nitidez > 1.3f ? 1.25f : nitidez > 1.1f ? 1f : 0.8f;
+        post(new Runnable() { public void run() { ponerNitidez(n); ctx.getSharedPreferences("carro3d", Context.MODE_PRIVATE).edit().putFloat("nitidez", n).apply(); } });
+    }
+
+    private void ponerNitidez(float n) { nitidez = n; if (getWidth() > 0) getHolder().setFixedSize(Math.round(getWidth() * n), Math.round(getHeight() * n)); }
+
+    @Override protected void onSizeChanged(int w, int h, int w0, int h0) { super.onSizeChanged(w, h, w0, h0); getHolder().setFixedSize(Math.round(w * nitidez), Math.round(h * nitidez)); }
+
     private boolean dormido = true;
     private volatile boolean tapado;
     void dormir() { if (!dormido) { dormido = true; onPause(); } }
@@ -543,6 +634,6 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
     private static float paso(float a, float b, float x) { float k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * (3 - 2 * k); }
 
     String resumen() {
-        return "Carro 3D: " + (error.isEmpty() ? "" : "ERROR " + error + " · ") + "lectura " + msCarga + " ms · visible a los " + msPrimero + " ms · " + fps + " cuadros por segundo\n" + gpu;
+        return "Carro 3D: " + (error.isEmpty() ? "" : "ERROR " + error + " · ") + "lectura " + msCarga + " ms · visible a los " + msPrimero + " ms · " + fps + " cuadros por segundo · " + dibujados / 1000 + " mil triángulos · nitidez " + nitidez + "\n" + gpu;
     }
 }

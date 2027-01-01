@@ -7,7 +7,7 @@
     "vista": "npm run -s modelo && node vista/servidor.mjs",
     "build": "node compilar.mjs",
     "nativo": "esbuild exportar.ts --bundle --format=esm --platform=node --log-level=error --outfile=node_modules/.cache/exportar.mjs && node node_modules/.cache/exportar.mjs",
-    "modelo": "rav4-model && npm run -s build && npm run -s nativo"
+    "modelo": "if [ -f modelo-fijo.txt ]; then echo 'Modelo fijo: no se trae lo nuevo'; else rav4-model; fi && npm run -s build && npm run -s nativo"
   },
   "dependencies": {
     "rav4-model": "github:SebastianEPH/rav4-model#main",

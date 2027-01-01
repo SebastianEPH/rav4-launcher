@@ -2,6 +2,7 @@
 // Muestra los archivos reales de assets/web, recarga sola al cambiarlos y guarda las notas en vista/notas.md.
 import { createServer } from 'node:http';
 import { appendFile, readFile } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
 import { watch } from 'node:fs';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,6 +10,8 @@ import { vigilar } from '../compilar.mjs';
 
 const AQUI = fileURLToPath(new URL('.', import.meta.url)), WEB = fileURLToPath(new URL('../../assets/web/', import.meta.url));
 const PUERTO = Number(process.env.PUERTO ?? 4180), TIPOS = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+const ADB = `${process.env.ANDROID_SDK_ROOT ?? '/opt/homebrew/share/android-commandlinetools'}/platform-tools/adb`;
+const adb = (...a) => new Promise((si, no) => execFile(ADB, ['-s', 'emulator-5554', ...a], { encoding: 'buffer', maxBuffer: 2e7, timeout: 15000 }, (e, d) => (e ? no(e) : si(d))));
 const oyentes = new Set();
 let reloj;
 const avisar = () => { clearTimeout(reloj); reloj = setTimeout(() => { for (const o of oyentes) o.write('data: cambio\n\n'); }, 150); };
@@ -27,6 +30,14 @@ createServer(async (q, r) => {
       const n = JSON.parse(c);
       await appendFile(join(AQUI, 'notas.md'), `## ${new Date().toLocaleString('es-PE')}\n\n${String(n.texto)}\n\nPantalla en ese momento: \`${JSON.stringify(n.estado)}\`\n\n`);
       r.writeHead(204).end(); return;
+    }
+    // /radio.html: la pantalla del emulador. Solo habla con el emulador, nunca con otro equipo conectado por ADB
+    if (url.pathname === '/pantalla') { const d = await adb('exec-out', 'screencap', '-p'); r.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'no-store' }).end(d); return; }
+    if (url.pathname === '/toque' && q.method === 'POST') {
+      if (!/^application\/json/.test(q.headers['content-type'] ?? '')) { r.writeHead(415).end(); return; }
+      let c = ''; for await (const t of q) { c += t; if (c.length > 500) { r.writeHead(413).end(); return; } }
+      const n = JSON.parse(c), v = [...n.de, ...n.a, n.ms].map(x => String(Math.round(Number(x)))); if (v.length !== 5 || v.some(x => !/^-?\d{1,5}$/.test(x))) { r.writeHead(400).end(); return; }
+      await adb('shell', 'input', ...(Math.hypot(v[0] - v[2], v[1] - v[3]) < 12 && v[4] < 450 ? ['tap', v[0], v[1]] : ['swipe', ...v])); r.writeHead(204).end(); return;
     }
     const web = url.pathname.startsWith('/web/'), base = web ? WEB : AQUI, f = normalize(join(base, decodeURIComponent(web ? url.pathname.slice(5) : url.pathname === '/' ? 'index.html' : url.pathname)));
     if (!f.startsWith(base.endsWith(sep) ? base : base + sep)) { r.writeHead(403).end(); return; }

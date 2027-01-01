@@ -2,5 +2,5 @@
 import { crearModelo, type Modelo, type NombreModelo } from 'rav4-model';
 
 const MODELO: NombreModelo = 'estandar'; // 'estandar' o 'custom'
-/** Sin logos ni nombre: el launcher no muestra la marca ni el modelo del auto. */
-export const crearCarro = (): Modelo => crearModelo(MODELO, { marcas: false });
+/** Con el logo de la marca adelante y atrás, como lo pidió el dueño. */
+export const crearCarro = (): Modelo => crearModelo(MODELO, { marcas: true });

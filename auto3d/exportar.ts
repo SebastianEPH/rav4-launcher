@@ -4,7 +4,12 @@ import './src/compat.ts';
 import * as T from 'three';
 import { gzipSync } from 'node:zlib';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { Worker } from 'node:worker_threads';
 import { crearCarro } from './src/modelo.ts';
+
+// Las letras del portón se dibujan en un lienzo del navegador, que aquí no existe: se dejan pasar en blanco y no se exportan
+const nada: any = new Proxy(() => nada, { get: (_, k) => (k === 'width' ? 100 : k === Symbol.toPrimitive ? () => 1 : nada), set: () => true });
+(globalThis as any).document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => nada }) };
 
 const LUCES = ['baja', 'alta', 'dia', 'posicion', 'niebla', 'giroIzq', 'giroDer', 'cola', 'freno', 'reversa', 'tercera'];
 const NODOS = ['raiz', 'puerta_di', 'puerta_dd', 'puerta_ti', 'puerta_td', 'maletera', 'rueda'];
@@ -15,11 +20,14 @@ const luzDe = new Map<unknown, string>(Object.entries(m.luces).map(([k, v]) => [
 // ---------- triángulos sueltos: posición y normal en coordenadas del carro ----------
 type Tri = { p: number[]; n: number[]; mat: number; nodo: number };
 const mats: { clave: string; A: number[]; B: number[]; E: number[]; vidrio: boolean }[] = [], tris: Tri[] = [], forros: Tri[] = [], sombra: number[] = [];
-function material(x: any): number {
+const polarizada = (x: any, nodo: number) => x.transparent && x.opacity > 0.3 && !(nodo === 0 && x.opacity < 0.6);
+function material(x: any, nodo: number): number {
   const luz = luzDe.get(x) ?? '', dos = x.side === T.DoubleSide, basico = x.type === 'MeshBasicMaterial';
-  const clave = [x.color.getHexString(), x.metalness, x.roughness, x.opacity, x.side, luz, x === m.pintura].join();
+  const clave = [x.color.getHexString(), x.metalness, x.roughness, x.opacity, x.side, luz, x === m.pintura, polarizada(x, nodo)].join();
   let i = mats.findIndex(q => q.clave === clave); if (i >= 0) return i;
-  const pintura = x === m.pintura, c = pintura ? new T.Color('#3f4448') : x.color, e = x.emissive ?? new T.Color(0);
+  // Lunas polarizadas al 5 %: se pintan casi negras y sin transparencia, así no hay que dibujar lo de adentro. Solo el parabrisas deja ver
+  if (polarizada(x, nodo)) return mats.push({ clave, vidrio: false, A: [0.0035, 0.0042, 0.005, 0], B: [0.12, 0, 1, 3], E: [0, 0, 0, -1] }) - 1;
+  const pintura = x === m.pintura, c = pintura ? new T.Color('#383d42') : x.color, e = x.emissive ?? new T.Color(0);
   i = mats.push({ clave, vidrio: !!x.transparent, A: [c.r, c.g, c.b, pintura ? 0.35 : basico ? 0 : x.metalness],
     B: [basico ? 1 : x.roughness, x.clearcoat ? 1 : 0, x.transparent ? x.opacity : 1, pintura ? 1 : dos ? 2 : 0],
     E: luz ? [e.r * x.userData.brillo, e.g * x.userData.brillo, e.b * x.userData.brillo, LUCES.indexOf(luz)] : [e.r * (x.emissiveIntensity ?? 0), e.g * (x.emissiveIntensity ?? 0), e.b * (x.emissiveIntensity ?? 0), -1] }) - 1;
@@ -27,14 +35,14 @@ function material(x: any): number {
 }
 const v = new T.Vector3(), w = new T.Vector3();
 m.raiz.traverse((o: any) => {
-  if (!o.isMesh) return;
+  if (!o.isMesh || o.material.map) return;
   let g = o.parent; while (g && !/^(puerta_|maletera|rueda_)/.test(g.name) && g !== m.raiz) g = g.parent;
   const nombre: string = g?.name ?? 'raiz', rueda = nombre.startsWith('rueda_'), nodo = rueda ? 6 : Math.max(0, NODOS.indexOf(nombre));
   const geo = o.geometry as T.BufferGeometry, pos = geo.attributes.position!, nor = geo.attributes.normal!, idx = geo.index, total = idx ? idx.count : pos.count;
   const M = o.matrixWorld as T.Matrix4, N = new T.Matrix3().getNormalMatrix(M), espejo = M.determinant() < 0;
   const grupos = Array.isArray(o.material) ? geo.groups : [{ start: 0, count: total, materialIndex: 0 }];
   for (const gr of grupos) {
-    const x = Array.isArray(o.material) ? o.material[gr.materialIndex!] : o.material, atras = x.side === T.BackSide, mat = material(x);
+    const x = Array.isArray(o.material) ? o.material[gr.materialIndex!] : o.material, atras = x.side === T.BackSide, mat = material(x, nodo);
     for (let i = gr.start; i < Math.min(total, gr.start + gr.count); i += 3) {
       const t: Tri = { p: [], n: [], mat, nodo };
       for (const k of espejo !== atras ? [0, 2, 1] : [0, 1, 2]) {
@@ -42,7 +50,7 @@ m.raiz.traverse((o: any) => {
         v.fromBufferAttribute(pos, j).applyMatrix4(M); w.fromBufferAttribute(nor, j).applyMatrix3(N).normalize(); if (atras) w.negate();
         t.p.push(v.x, v.y, v.z); t.n.push(w.x, w.y, w.z);
       }
-      if (!x.transparent) sombra.push(...t.p);
+      if (!mats[mat]!.vidrio) sombra.push(...t.p);
       if (rueda && nombre !== 'rueda_dd') continue; // las cuatro ruedas son la misma
       if (x.flatShading) { const a = new T.Vector3(...t.p.slice(0, 3) as [number, number, number]), b = new T.Vector3(...t.p.slice(3, 6) as [number, number, number]).sub(a), c = new T.Vector3(...t.p.slice(6, 9) as [number, number, number]).sub(a); b.cross(c).normalize(); t.n = [b.x, b.y, b.z, b.x, b.y, b.z, b.x, b.y, b.z]; }
       (atras ? forros : tris).push(t);
@@ -55,13 +63,14 @@ const vistos = new Set(tris.map(centro)); let solos = 0; for (const f of forros)
 
 // ---------- vértices compartidos ----------
 const eje = m.ruedas.find(r => r.parent!.name === 'rueda_dd')!.getWorldPosition(new T.Vector3());
-const verts: number[][] = [], donde = new Map<string, number>(), listas: number[][] = Array.from({ length: NODOS.length * 2 }, () => []);
+const verts: number[][] = [], donde = new Map<string, number>(), caras: { ids: number[]; nodo: number; capa: number; ve: Uint32Array }[] = [];
 for (const t of tris) {
   const ids = [0, 1, 2].map(k => {
     const P = t.p.slice(k * 3, k * 3 + 3), n = t.n.slice(k * 3, k * 3 + 3), q = P.map(x => Math.round(x * ESCALA)), r = n.map(x => Math.round(x * 2000)), c = [...q, ...r, t.mat, t.nodo].join();
     let i = donde.get(c); if (i === undefined) { i = verts.push([...P, ...n, t.mat, t.nodo]) - 1; donde.set(c, i); } return i;
   });
-  if (ids[0] !== ids[1] && ids[1] !== ids[2] && ids[0] !== ids[2]) listas[t.nodo * 2 + (mats[t.mat]!.vidrio ? 1 : 0)]!.push(...ids);
+  if (ids[0] === ids[1] || ids[1] === ids[2] || ids[0] === ids[2]) continue;
+  caras.push({ ids, nodo: t.nodo, capa: mats[t.mat]!.vidrio ? 1 : 0, ve: new Uint32Array(3) });
 }
 
 // ---------- sombra propia: cuánto cielo ve cada punto, mirando el carro desde 96 direcciones ----------
@@ -94,6 +103,38 @@ for (let i = 0; i < DIRS; i++) {
 const SOLES = 12; // el sol del estudio, un poco ancho para que el borde salga suave
 for (let i = 0; i < SOLES; i++) { const f = i * 2.4, q = 0.05 * Math.sqrt(i / SOLES), d = new T.Vector3(2.4 / 8.6 + Math.cos(f) * q, 7.5 / 8.6, 3.4 / 8.6 + Math.sin(f) * q).normalize().toArray(); mirar(d, ve => { for (let b = 0; b < SH; b++) for (let a = 0; a < SW; a++) if (ve(((a + 0.5) / SW - 0.5) * AX, 0.001, ((b + 0.5) / SH - 0.5) * AZ, 0.01)) sol[b * SW + a]! += 1 / SOLES; }); }
 
+// ---------- qué se ve desde cada ángulo, con todo cerrado ----------
+// 24 rumbos × 4 alturas. Como en los videojuegos: lo que queda detrás o tapado en ese ángulo no se dibuja
+const RUMBOS = 24, CORTES = [0, 13, 27, 52, 90], ALTURAS = [1, 7, 13, 20, 27, 39, 52, 88], HILOS = 6, puntoVe = new Uint32Array(verts.length * 3), ruedaVe = [0, 1, 2, 3].map(() => new Uint32Array(3));
+{
+  const vistas: number[][] = []; for (let a = 0; a < RUMBOS; a++) for (const h of ALTURAS) for (const lejos of [5.5, 13]) vistas.push([a, h, lejos]);
+  const comun = { sombra: Float32Array.from(sombra), puntos: Float32Array.from(verts.flatMap(q => q.slice(0, 3))), esRueda: Uint8Array.from(verts.map(q => +(q[7] === 6))), RUMBOS, CORTES, PX: 620 };
+  const partes = await Promise.all(Array.from({ length: HILOS }, (_, n) => new Promise<{ punto: Uint32Array; rueda: Uint32Array }>((si, no) => new Worker(`${process.cwd()}/visto.mjs`, { workerData: { ...comun, vistas: vistas.filter((_, i) => i % HILOS === n) } }).on('message', si).on('error', no))));
+  for (const p of partes) { p.punto.forEach((x, i) => { puntoVe[i]! |= x; }); p.rueda.forEach((x, i) => { ruedaVe[Math.floor(i / 3)]![i % 3]! |= x; }); }
+}
+type Grupo = { nodo: number; capa: number; ve: number[]; idx: number[] };
+const bits = (x: number) => { let n = 0; for (; x; x &= x - 1) n++; return n; }, GRUPOS = 260;
+// Primero se juntan los triángulos que se ven desde los mismos ángulos; los grupos chicos pasan al que menos trabajo de más les agregue
+const iguales = new Map<string, Grupo>();
+for (const c of caras) {
+  for (const i of c.ids) for (let k = 0; k < 3; k++) c.ve[k]! |= puntoVe[i * 3 + k]!;
+  const clave = [c.nodo, c.capa, ...c.ve].join('/'), g = iguales.get(clave) ?? { nodo: c.nodo, capa: c.capa, ve: [...c.ve], idx: [] }; iguales.set(clave, g); g.idx.push(...c.ids);
+}
+const porPeso = [...iguales.values()].sort((a, b) => b.idx.length - a.idx.length), grupos: Grupo[] = [];
+for (const g of porPeso) {
+  let mejor: Grupo | null = null, costo = Infinity;
+  for (const q of grupos) { if (q.nodo !== g.nodo || q.capa !== g.capa) continue; let c = 0; for (let k = 0; k < 3; k++) c += bits(g.ve[k]! & ~q.ve[k]!) * q.idx.length + bits(q.ve[k]! & ~g.ve[k]!) * g.idx.length; if (c < costo) { costo = c; mejor = q; } }
+  if (!mejor || (grupos.length < GRUPOS && costo > 400)) grupos.push({ ...g, idx: [...g.idx] });
+  else { for (const x of g.idx) mejor.idx.push(x); for (let k = 0; k < 3; k++) mejor.ve[k]! |= g.ve[k]!; }
+}
+const lista = grupos.sort((a, b) => a.capa - b.capa || a.nodo - b.nodo || (b.ve[0]! >>> 0) - (a.ve[0]! >>> 0));
+{ // cuánto se ahorra en cada vista
+  const total = lista.reduce((n, g) => n + g.idx.length / 3 * (g.nodo === 6 ? 4 : 1), 0), de = (az: number, el: number) => { const b = ((Math.floor(az / 15) % 24) + 24) % 24, s = (CORTES.findIndex((_, i) => el < CORTES[i + 1]!)) * 24 + b, si = (v2: ArrayLike<number>) => (v2[s >> 5]! >>> (s & 31)) & 1; return lista.reduce((n, g) => n + (g.nodo === 6 ? ruedaVe.filter(si).length : si(g.ve)) * g.idx.length / 3, 0); };
+  const ideal = (az: number, el: number) => { const b = ((Math.floor(az / 15) % 24) + 24) % 24, q = CORTES.findIndex((_, i) => el < CORTES[i + 1]!) * 24 + b; return caras.reduce((n, c) => n + (c.nodo !== 6 ? (c.ve[q >> 5]! >>> (q & 31)) & 1 : 0), 0); };
+  if (process.env.DETALLE) console.log('mínimo posible (sin ruedas):', ideal(40, 13.5), ideal(1, 8), ideal(157, 21), 'nunca se ven cerrado:', caras.filter(c => c.nodo !== 6 && !c.ve.some(Boolean)).length);
+  console.log(`${lista.length} grupos, ${total} triángulos en total. Se dibujan: ` + ([['diagonal', 40, 13.5], ['frente', 1, 8], ['costado', 90, 6], ['atrás', 157, 21], ['arriba', 180, 87]] as const).map(([n, a, e]) => `${n} ${Math.round(de(a, e) / 1000)} mil (${Math.round(100 * de(a, e) / total)} %)`).join(', '));
+}
+
 // ---------- reflejos del estudio: un cubo, más borroso en cada nivel ----------
 type Panel = { w: number; h: number; en: T.Vector3; c: number[]; r: T.Vector3; u: T.Vector3; n: T.Vector3 };
 const panel = (pw: number, h: number, en: [number, number, number], f: number, color = 0xffffff): Panel => { const o = new T.Object3D(); o.position.set(...en); o.lookAt(0, 0.6, 0); o.updateMatrix(); const q = [0, 1, 2].map(i => new T.Vector3().setFromMatrixColumn(o.matrix, i)), c = new T.Color(color); return { w: pw / 2, h: h / 2, en: o.position, c: [c.r * f, c.g * f, c.b * f], r: q[0]!, u: q[1]!, n: q[2]! }; };
@@ -121,8 +162,8 @@ for (let l = 0; l < NIVELES; l++) for (let c = 0; c < 6; c++) {
 // ---------- archivo ----------
 const vb = Buffer.alloc(verts.length * 16);
 verts.forEach((q, i) => { const r = q[7] === 6 ? eje.toArray() : [0, 0, 0]; for (let k = 0; k < 3; k++) { vb.writeInt16LE(Math.round((q[k]! - r[k]!) * ESCALA), i * 16 + k * 2); vb.writeInt16LE(Math.round(q[3 + k]! * 32767), i * 16 + 8 + k * 2); } vb.writeInt16LE(q[6]!, i * 16 + 6); vb.writeInt16LE(Math.round(32767 * (peso[i] ? suma[i]! / peso[i]! : 1)), i * 16 + 14); });
-const orden = listas.flat(), ib = Buffer.alloc(orden.length * 4); orden.forEach((x, i) => ib.writeUInt32LE(x, i * 4));
-const cab: number[] = [0x4f524232, verts.length, orden.length, mats.length, NIVELES, SW, SH]; for (const l of listas) cab.push(l.length);
+const orden = lista.flatMap(g => g.idx), ib = Buffer.alloc(orden.length * 4); orden.forEach((x, i) => ib.writeUInt32LE(x, i * 4));
+const cab: number[] = [0x4f524233, verts.length, orden.length, mats.length, NIVELES, SW, SH, lista.length]; for (const r of ruedaVe) cab.push(...[...r].map(q => q | 0)); for (const g of lista) cab.push(g.nodo, g.capa, g.idx.length, ...g.ve.map(q => q | 0));
 const cb = Buffer.alloc(cab.length * 4); cab.forEach((x, i) => cb.writeInt32LE(x, i * 4));
 const fl = mats.flatMap(q => [...q.A, ...q.B, ...q.E]), fb = Buffer.alloc(fl.length * 4); fl.forEach((x, i) => fb.writeFloatLE(x, i * 4));
 const sb = Buffer.alloc(SW * SH * 2); for (let i = 0; i < SW * SH; i++) { sb[i * 2] = Math.round(255 * piso[i]! / pisoPeso.n); sb[i * 2 + 1] = Math.round(255 * sol[i]!); }

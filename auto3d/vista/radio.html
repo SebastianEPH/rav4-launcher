@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Órbita Lite en vivo</title>
+<style>
+* { box-sizing: border-box; margin: 0; }
+body { background: #20262b; color: #eef2f4; font: 15px/1.45 -apple-system, "Segoe UI", sans-serif; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; }
+img { width: min(1280px, 100%, calc((100vh - 110px) * 1.6)); aspect-ratio: 1.6; border-radius: 14px; box-shadow: 0 0 0 10px #0c0f11; background: #0c0f11; touch-action: none; cursor: pointer; user-select: none; }
+p { color: #a9b4bb; margin-top: 22px; text-align: center; max-width: 75ch; }
+</style>
+</head>
+<body>
+<img id="p" alt="Pantalla de Órbita Lite" draggable="false">
+<p id="t" role="status">Conectando con el emulador</p>
+<script>
+{
+const p = document.querySelector('#p'), t = document.querySelector('#t'), OK = 'Es la app real corriendo en un Android 10 simulado. Toca los botones o arrastra el carro. Se mueve a saltos porque son fotos seguidas; en la radio va más fluido.';
+let url = '';
+(async function otra() {
+  try { const r = await fetch('/pantalla?' + Date.now()); if (!r.ok) throw 0; const b = await r.blob(), n = URL.createObjectURL(b); p.src = n; await p.decode().catch(() => {}); if (url) URL.revokeObjectURL(url); url = n; if (t.textContent !== OK) t.textContent = OK; setTimeout(otra, 30); }
+  catch { t.textContent = 'El emulador está apagado.'; setTimeout(otra, 2000); }
+})();
+let de = null; const en = e => { const r = p.getBoundingClientRect(); return [Math.round((e.clientX - r.left) / r.width * 1280), Math.round((e.clientY - r.top) / r.height * 800)]; };
+p.onpointerdown = e => { de = [...en(e), Date.now()]; p.setPointerCapture(e.pointerId); };
+p.onpointerup = e => { if (!de) return; const a = en(e), d = { de: de.slice(0, 2), a, ms: Math.min(1500, Math.max(60, Date.now() - de[2])) }; de = null; fetch('/toque', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(d) }); };
+}
+</script>
+</body>
+</html>
