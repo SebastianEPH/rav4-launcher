@@ -1,11 +1,11 @@
 // Parte del exportador: qué puntos del carro se ven desde cada ángulo. Corre en varios hilos a la vez (ver exportar.ts).
 import { parentPort, workerData } from 'node:worker_threads';
 
-const { sombra, puntos, esRueda, vistas, RUMBOS, CORTES, PX } = workerData, N = puntos.length / 3, zb = new Float32Array(PX * PX), X = new Float32Array(sombra.length / 3), Y = X.slice(), W = X.slice();
-const punto = new Uint32Array(N * 3), rueda = new Uint32Array(12), CUATRO = [[1.33, 0.785], [1.33, -0.785], [-1.33, 0.785], [-1.33, -0.785]];
+const { sombra, puntos, esRueda, vistas, ejes, RUMBOS, CORTES, PX } = workerData, N = puntos.length / 3, zb = new Float32Array(PX * PX), X = new Float32Array(sombra.length / 3), Y = X.slice(), W = X.slice();
+const punto = new Uint32Array(N * 3), rueda = new Uint32Array(12);
 for (const [a, h, lejos] of vistas) {
   const f = (a * 2 * Math.PI) / RUMBOS, g = (h * Math.PI) / 180, ex = Math.cos(f) * Math.cos(g) * lejos, ey = Math.max(0.12, Math.sin(g) * lejos + 0.72), ez = -Math.sin(f) * Math.cos(g) * lejos;
-  const ld = Math.hypot(ex, 0.72 - ey, ez), dx = -ex / ld, dy = (0.72 - ey) / ld, dz = -ez / ld, lr = Math.hypot(dx, dz), rx = -dz / lr, rz = dx / lr, ux = -rz * dy, uy = rz * dx - rx * dz, uz = rx * dy, k = ((PX / 2) * lejos * 0.9) / 2.75;
+  const ld = Math.hypot(ex, 0.72 - ey, ez), dx = -ex / ld, dy = (0.72 - ey) / ld, dz = -ez / ld, lr = Math.hypot(dx, dz), rx = -dz / lr, rz = dx / lr, ux = -rz * dy, uy = rz * dx - rx * dz, uz = rx * dy, k = ((PX / 2) * lejos * 0.9) / 3.05;
   for (let i = 0, j = 0; i < X.length; i++, j += 3) { const x = sombra[j] - ex, y = sombra[j + 1] - ey, z = sombra[j + 2] - ez, w = x * dx + y * dy + z * dz; W[i] = w; X[i] = PX / 2 + ((x * rx + z * rz) / w) * k; Y[i] = PX / 2 + ((x * ux + y * uy + z * uz) / w) * k; }
   zb.fill(1e9);
   for (let i = 0; i < X.length; i += 3) {
@@ -24,6 +24,6 @@ for (const [a, h, lejos] of vistas) {
   };
   const m = [0, 0, 0]; for (let c = 0; c < CORTES.length - 1; c++) if (h >= CORTES[c] - 1 && h <= CORTES[c + 1] + 1) for (const b of [a, (a + RUMBOS - 1) % RUMBOS]) { const s = c * RUMBOS + b; m[s >> 5] |= 1 << (s & 31); }
   for (let i = 0; i < N; i++) if (!esRueda[i] && libre(puntos[i * 3], puntos[i * 3 + 1], puntos[i * 3 + 2])) { punto[i * 3] |= m[0]; punto[i * 3 + 1] |= m[1]; punto[i * 3 + 2] |= m[2]; }
-  CUATRO.forEach(([x, z], n) => { let v = false; for (let t = 0; t < 24 && !v; t++) for (const q of [-0.1, 0, 0.1]) for (const r of [0.15, 0.3, 0.35]) v ||= libre(x + Math.cos(t * 0.262) * r, 0.337 + Math.sin(t * 0.262) * r * 0.9, z + q); if (v) for (let j = 0; j < 3; j++) rueda[n * 3 + j] |= m[j]; });
+  ejes.forEach(([x, alto, z], n) => { let v = false; for (let t = 0; t < 24 && !v; t++) for (const q of [-0.1, 0, 0.1]) for (const r of [0.15, 0.3, 0.35]) v ||= libre(x + Math.cos(t * 0.262) * r, alto + Math.sin(t * 0.262) * r * 0.9, z + q); if (v) for (let j = 0; j < 3; j++) rueda[n * 3 + j] |= m[j]; });
 }
 parentPort.postMessage({ punto, rueda });

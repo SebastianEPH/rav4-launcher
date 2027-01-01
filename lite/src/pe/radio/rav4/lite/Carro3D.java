@@ -28,15 +28,8 @@ import javax.microedition.khronos.opengles.GL10;
 final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
     static final String[] VISTAS = {"auto", "inicio", "frente", "costado", "manejo", "arriba"};
     private static final String[] PUERTAS = {"puerta_di", "puerta_dd", "puerta_ti", "puerta_td", "maletera"};
-    /** Bisagra (x, y, z), eje (0 = vertical, 1 = de lado a lado) y ángulo abierta en grados; mismo orden que PUERTAS. */
-    private static final float[][] BISAGRA = {{0.8f, 0, -0.83f, 0, -59.4f}, {0.8f, 0, 0.83f, 0, 59.4f}, {-0.28f, 0, -0.83f, 0, -63f}, {-0.28f, 0, 0.83f, 0, 63f}, {-1.79f, 1.6f, 0, 1, -77.4f}};
     // luces, en el mismo orden que exportar.ts
-    private static final int BAJA = 0, ALTA = 1, DIA = 2, POSICION = 3, NIEBLA = 4, GIRO_I = 5, GIRO_D = 6, COLA = 7, FRENO = 8, REVERSA = 9, TERCERA = 10, LUCES = 11;
-    /** Destellos: luz, x, y, z, tamaño, r, g, b, va en la maletera (1). El lado izquierdo se agrega solo. */
-    private static final float[][] DESTELLOS = {
-        {BAJA, 1.87f, 0.883f, 0.713f, 1.0f, .73f, .82f, 1, 0}, {ALTA, 1.97f, 0.849f, 0.612f, 1.25f, .8f, .87f, 1, 0}, {DIA, 2.0f, 0.92f, 0.486f, .45f, 1, 1, 1, 0}, {NIEBLA, 2.01f, 0.534f, 0.725f, .7f, 1, .84f, .58f, 0},
-        {FRENO, -2.04f, 1.14f, 0.694f, .85f, 1, .06f, .03f, 0}, {FRENO, -2.165f, 1.137f, 0.542f, .85f, 1, .06f, .03f, 1}, {TERCERA, -2.095f, 1.538f, 0, .45f, 1, .06f, .03f, 1}, {COLA, -2.04f, 1.14f, 0.694f, .4f, 1, .06f, .03f, 0},
-        {REVERSA, -2.22f, 1.132f, 0.383f, .6f, 1, 1, 1, 1}, {GIRO_D, 2.085f, 0.836f, 0.45f, .65f, 1, .26f, .01f, 0}, {GIRO_D, -2.075f, 1.073f, 0.71f, .65f, 1, .26f, .01f, 0}};
+    private static final int BAJA = 0, ALTA = 1, DIA = 2, POSICION = 3, NIEBLA = 4, GIRO_I = 5, GIRO_D = 6, COLA = 7, FRENO = 8, REVERSA = 9, TERCERA = 10, AUX = 11, AUX_BORDE = 12, BARRA = 13, LUCES = 14;
 
     private final Context ctx;
     // ---- lo que dice el carro (lo escribe la pantalla, lo lee el hilo que dibuja) ----
@@ -70,7 +63,9 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
     private final long nacio = SystemClock.elapsedRealtime();
 
     /** `grupos`: nodo, capa (1 = transparente), cuántos índices y desde qué ángulos se ve (96 bits); `ruedas`: lo mismo para cada rueda. */
-    private static final class Datos { int verts, mats, niveles, sw, sh, grupos; int[] g, ruedas = new int[12]; float[] m; ByteBuffer sombra, cubo, v, i; }
+    private static final class Datos { int verts, mats, niveles, sw, sh, grupos; int[] g, ruedas = new int[12];
+        /** Del modelo: bisagras de puertas y maletera (x, y, z, eje, grados), ejes de las ruedas, radio y brazo de la repuesto (x, z, grados). */
+        final float[][] bisagra = new float[5][5], eje = new float[4][3]; float[][] destellos; final float[] brazo = new float[3]; float radio; float[] m; ByteBuffer sombra, cubo, v, i; }
 
     Carro3D(Context c) {
         super(c);
@@ -102,13 +97,21 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         try {
             InputStream in = ctx.getAssets().open("carro.bin");
             ByteBuffer cab = leer(in, 20 * 4);
-            if (cab.getInt() != 0x4f524233) throw new IllegalStateException("carro.bin no corresponde");
+            if (cab.getInt() != 0x4f524234) throw new IllegalStateException("carro.bin no corresponde");
             Datos d = new Datos();
             d.verts = cab.getInt(); int idx = cab.getInt(); d.mats = cab.getInt(); d.niveles = cab.getInt(); d.sw = cab.getInt(); d.sh = cab.getInt();
             d.grupos = cab.getInt();
             for (int i = 0; i < 12; i++) d.ruedas[i] = cab.getInt();
             d.g = new int[d.grupos * 6];
             leer(in, d.g.length * 4).asIntBuffer().get(d.g);
+            java.nio.FloatBuffer mv = leer(in, 42 * 4).asFloatBuffer();
+            for (float[] x : d.bisagra) mv.get(x);
+            for (float[] x : d.eje) mv.get(x);
+            d.radio = mv.get();
+            mv.get(d.brazo);
+            d.destellos = new float[(int) mv.get()][9];
+            mv = leer(in, d.destellos.length * 9 * 4).asFloatBuffer();
+            for (float[] x : d.destellos) mv.get(x);
             d.m = new float[d.mats * 12];
             leer(in, d.m.length * 4).asFloatBuffer().get(d.m);
             d.sombra = leer(in, d.sw * d.sh * 2);
@@ -145,7 +148,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
             boolean gi = em || "Izquierda".equals(v.get("direccional")), gd = em || "Derecha".equals(v.get("direccional"));
             float[] q = new float[LUCES];
             q[BAJA] = baja ? 1 : 0; q[ALTA] = si(v, "luz_alta") ? 1 : 0; q[DIA] = si(v, "luz_dia") ? 1 : 0; q[POSICION] = q[COLA] = pos || baja ? 1 : 0; q[NIEBLA] = si(v, "luz_niebla") ? 1 : 0;
-            q[FRENO] = fr ? 1 : pos || baja ? 0.17f : 0; q[TERCERA] = fr ? 1 : 0; q[REVERSA] = r ? 1 : 0;
+            q[FRENO] = fr ? 1 : pos || baja ? 0.17f : 0; q[TERCERA] = fr ? 1 : 0; q[REVERSA] = r ? 1 : 0; q[AUX] = q[AUX_BORDE] = si(v, "luz_auxiliar") ? 1 : 0; q[BARRA] = si(v, "luz_barra") ? 1 : 0;
             for (int i = 0; i < LUCES; i++) if (i != GIRO_I && i != GIRO_D && q[i] != quiere[i]) { quiere[i] = q[i]; cambia = true; }
             float k = reposo ? 0 : r ? -vel : vel;
             Object w = v.get("volante");
@@ -196,9 +199,9 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
             case "copiloto": return new float[]{-62, 15, 8.2f};
             case "puertasIzq": return new float[]{74, 18, 8.4f};
             case "puertasDer": return new float[]{-74, 18, 8.4f};
-            case "atrasIzq": return new float[]{135, 15, 9.2f};
+            case "atrasIzq": return new float[]{135, 15, 9.8f};
             case "atrasDer": return new float[]{-135, 15, 9.2f};
-            case "maletera": return new float[]{150, 14, 8};
+            case "maletera": return new float[]{146, 16, 9.6f};
             case "todas": return new float[]{28, 44, 9.4f};
             case "manejo": return new float[]{157, 21, 8.2f};
             default: return new float[]{40, 13, 7.9f};
@@ -253,7 +256,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
     private static final String FS = "#version 300 es\nprecision highp float;in vec3 n,w,e;flat in vec4 c,d;in float o;uniform vec3 ojo;uniform samplerCube cubo;uniform float amb;out vec4 f;\n" + LUZ
             + "vec3 env(vec3 r,float l){vec3 s=textureLod(cubo,r,l).rgb;return s*s*8.;}\n"
             + "vec3 sol(vec3 N,vec3 V,vec3 L,vec3 F,float a2){vec3 H=normalize(L+V);float h=max(dot(N,H),0.),l=max(dot(N,L),0.),v=max(dot(N,V),.05),k=h*h*(a2-1.)+1.;return F*(a2/(3.1416*k*k)*l*.25/max(mix(l*v,1.,.35),.05));}\n"
-            + "void main(){vec3 N=normalize(n),V=normalize(ojo-w),al=c.rgb;float met=c.a,rug=max(d.x,.05),ao=clamp(o,0.,1.),bar=d.y;"
+            + "void main(){vec3 N=normalize(n),V=normalize(ojo-w),al=c.rgb;float met=c.a,rug=max(d.x,.05),ao=clamp(o*.84+.16,0.,1.),bar=d.y;"
             + "if(!gl_FrontFacing){N=-N;if(d.w<1.5&&d.z>.99){al=vec3(.0075,.0091,.0103);met=0.;rug=.95;bar=0.;ao*=.6;}}"
             + "float nv=clamp(dot(N,V),.001,1.);vec3 R=reflect(-V,N),L1=vec3(.28,.874,.396),L2=vec3(-.811,.351,-.473);float s1=smoothstep(.12,.55,ao),so=clamp(ao*1.3+.02,0.,1.);"
             + "vec3 F0=mix(vec3(.04),al,met);vec4 r=rug*vec4(-1.,-.0275,-.572,.022)+vec4(1.,.0425,1.04,-.04);float q=min(r.x*r.x,exp2(-9.28*nv))*r.x+r.y;vec2 ab=vec2(-1.04,1.04)*q+r.zw;"
@@ -266,7 +269,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
     private static final String GRIS = "vec3 fondo(vec2 q){float r=length((q-vec2(0.,.08))/vec2(1.42,1.5));return mix(mix(vec3(.149,.192,.227),vec3(.078,.106,.129),smoothstep(0.,.42,r)),vec3(.043,.063,.078),smoothstep(.42,.78,r));}\n";
     private static final String FF = "#version 300 es\nprecision highp float;in vec2 q;out vec4 f;\n" + GRIS + "void main(){f=vec4(fondo(q)+(fract(sin(dot(gl_FragCoord.xy,vec2(12.99,78.23)))*43758.5)-.5)/255.,1.);}";
     private static final String VP = "#version 300 es\nprecision highp float;layout(location=0) in vec2 a;uniform mat4 mvp;out vec2 p;void main(){p=a*vec2(20.,14.);gl_Position=mvp*vec4(p.x,0.,p.y,1.);}";
-    private static final String FP = "#version 300 es\nprecision highp float;in vec2 p;uniform vec2 pant;uniform float pista,linea,amb;uniform float l[11];uniform sampler2D som;out vec4 f;\n" + GRIS
+    private static final String FP = "#version 300 es\nprecision highp float;in vec2 p;uniform vec2 pant;uniform float pista,linea,amb;uniform float l[14];uniform sampler2D som;out vec4 f;\n" + GRIS
             + "float raya(float z,float c){float d=abs(z-c),k=max(fwidth(z),.001);return 1.-smoothstep(.07-k*.5,.07+k*.5,d);}\n"
             + "float charco(vec2 c,vec2 t){vec2 d=(p-c)/t;return exp(-dot(d,d));}\n"
             + "void main(){vec3 x=fondo(gl_FragCoord.xy/pant*2.-1.);float r=length(p),b=1.-smoothstep(2.,8.5,r);x=mix(x,vec3(.178,.212,.238),b*.75*amb);"
@@ -469,7 +472,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         float ml = kmh != 0 ? 0.6f : 0.2f, mt = apagado ? 0.45f : 1 - 0.12f * Math.max(brillo[BAJA], brillo[ALTA]);
         if (movil != ml) { movil = hacia(movil, ml, dt, 3); s = true; }
         if (tenue != mt) { tenue = hacia(tenue, mt, dt, 5); s = true; }
-        if (kmh != 0) { float a = kmh / 3.6f * dt; pista = (pista + a) % 6; giroRueda = (giroRueda - (float) Math.toDegrees(a / 0.358f)) % 360; s = true; }
+        if (kmh != 0) { float a = kmh / 3.6f * dt; pista = (pista + a) % 6; giroRueda = (giroRueda - (float) Math.toDegrees(a / (datos == null ? 0.37f : datos.radio))) % 360; s = true; }
         if (viaje < 1) {
             viaje = Math.min(1, viaje + dt / 0.9f);
             float k = 1 - (float) Math.pow(1 - viaje, 3);
@@ -505,10 +508,19 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         GLES30.glDisable(GLES30.GL_BLEND);
     }
 
-    private void nodo(int n) {   // 0 cuerpo, 1..5 puertas
+    private void nodo(int n) {   // 0 cuerpo, 1..5 puertas, 7 brazo de la repuesto
         Matrix.setIdentityM(M, 0);
+        if (n == 7) {   // se hace a un lado con la maletera, adelantado para dejarle libre el paso
+            float q = 1 - abre[4];
+            if (q == 1) return;
+            float[] z = datos.brazo;
+            Matrix.translateM(M, 0, z[0], 0, z[1]);
+            Matrix.rotateM(M, 0, z[2] * (1 - q * q * q * q), 0, 1, 0);
+            Matrix.translateM(M, 0, -z[0], 0, -z[1]);
+            return;
+        }
         if (n == 0 || abre[n - 1] == 0) return;
-        float[] b = BISAGRA[n - 1];
+        float[] b = datos.bisagra[n - 1];
         Matrix.translateM(M, 0, b[0], b[1], b[2]);
         Matrix.rotateM(M, 0, b[4] * abre[n - 1], 0, b[3] == 0 ? 1 : 0, b[3] == 0 ? 0 : 1);
         Matrix.translateM(M, 0, -b[0], -b[1], -b[2]);
@@ -544,7 +556,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         GLES30.glUseProgram(prog);
         GLES30.glBindVertexArray(vao);
         for (int i = 0; i <= d.grupos; i++) {
-            boolean hay = i < d.grupos, va = hay && d.g[i * 6 + 1] == capa && (todo || d.g[i * 6] == 6 || (d.g[i * 6 + 3 + p] & b) != 0);
+            boolean hay = i < d.grupos, va = hay && d.g[i * 6 + 1] == capa && (todo || d.g[i * 6] == 6 || d.g[i * 6] >= 8 || (d.g[i * 6 + 3 + p] & b) != 0);
             int este = hay ? d.g[i * 6] : -1, cuantos = hay ? d.g[i * 6 + 2] : 0;
             if (va && este == nodo && ini + n == desde) n += cuantos;   // seguidos: van en una sola pasada
             else {
@@ -557,15 +569,19 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
 
     private void pieza(Datos d, int nodo, int ini, int n, boolean todo, int p, int b) {
         GLES30.glUniform4f(u(prog, "alarma"), 0, 0, 0, nodo >= 1 && nodo <= 5 ? abre[nodo - 1] : 0);
-        if (nodo < 6) { nodo(nodo); dibujar(ini, n); return; }
-        for (int r = 0; r < 4; r++) {
+        if (nodo < 6 || nodo == 7) { nodo(nodo); dibujar(ini, n); return; }
+        for (int r = nodo == 10 ? 1 : 0; r < (nodo == 9 ? 1 : nodo == 10 ? 2 : 4); r++) {
             if (!todo && (d.ruedas[r * 3 + p] & b) == 0) continue;
             boolean del = r < 2, izq = r % 2 == 1;
             Matrix.setIdentityM(M, 0);
-            Matrix.translateM(M, 0, del ? 1.33f : -1.33f, 0.337f, izq ? -0.785f : 0.785f);
+            float[] e = d.eje[r];
+            Matrix.translateM(M, 0, e[0], e[1], e[2]);
             if (del) Matrix.rotateM(M, 0, guia, 0, 1, 0);
-            Matrix.rotateM(M, 0, giroRueda, 0, 0, 1);
-            if (izq) Matrix.rotateM(M, 0, 180, 0, 1, 0);
+            if (nodo >= 9) Matrix.translateM(M, 0, -e[0], -e[1], -e[2]);   // las mordazas ya están en su sitio: solo doblan
+            else {
+                if (nodo == 6) Matrix.rotateM(M, 0, giroRueda, 0, 0, 1);   // el neumático va aplastado contra el piso: no da vueltas
+                if (izq) Matrix.rotateM(M, 0, 180, 0, 1, 0);
+            }
             dibujar(ini, n);
         }
     }
@@ -588,7 +604,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         GLES30.glUniformMatrix4fv(u(progDestello, "pv"), 1, false, PV, 0);
         nodo(5);
         float[] c = new float[4], r = new float[4];
-        for (float[] h : DESTELLOS) for (int lado = 1; lado >= -1; lado -= 2) {
+        for (float[] h : datos.destellos) for (int lado = 1; lado >= -1; lado -= 2) {
             if (lado < 0 && h[3] == 0) continue;
             int l = (int) h[0];
             if (l == GIRO_D && lado < 0) l = GIRO_I;

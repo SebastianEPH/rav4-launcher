@@ -1,2 +1,0 @@
-Mientras exista este archivo no se trae el último commit de rav4-model (el modelo está en plena modificación).
-Borrarlo cuando el dueño avise que ya se puede traer, y ejecutar: npm run modelo

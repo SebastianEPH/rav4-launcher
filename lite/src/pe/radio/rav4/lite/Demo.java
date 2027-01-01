@@ -15,8 +15,8 @@ final class Demo {
         {14f, "Maletera", "puerta_td", false, "maletera", true}, {17f, "Todas abiertas", "puerta_di", true, "puerta_dd", true, "puerta_ti", true, "puerta_td", true},
         {21f, "Todo cerrado", "puerta_di", false, "puerta_dd", false, "puerta_ti", false, "puerta_td", false, "maletera", false},
         {24f, "Enciende el motor", "rpm", 780, "voltaje", 14.1f, "cinturon", false}, {26f, "Luces de posición", "luz_posicion", true}, {28f, "Luces bajas", "luz_baja", true},
-        {30f, "Luces altas", "luz_alta", true}, {32f, "Neblineros", "luz_alta", false, "luz_niebla", true}, {34f, "Emergencia", "luz_niebla", false, "emergencia", true},
-        {38f, "Pisa el freno", "emergencia", false, "freno", true}, {40f, "Retrocede", "marcha", "R", "freno_mano", false}, {41f, "Retrocede", "freno", false, "meta", 7f, "gira", -260f},
+        {30f, "Luces altas", "luz_alta", true}, {32f, "Neblineros", "luz_alta", false, "luz_niebla", true}, {33.5f, "Faros auxiliares y barra led", "luz_niebla", false, "luz_auxiliar", true, "luz_barra", true}, {36.5f, "Emergencia", "luz_auxiliar", false, "luz_barra", false, "emergencia", true},
+        {39f, "Pisa el freno", "emergencia", false, "freno", true}, {40f, "Retrocede", "marcha", "R", "freno_mano", false}, {41f, "Retrocede", "freno", false, "meta", 7f, "gira", -260f},
         {45f, "Frena", "meta", 0f, "freno", true, "gira", 0f}, {47f, "Sale a la izquierda", "marcha", "D", "direccional", "Izquierda"}, {48f, "Sale a la izquierda", "freno", false, "meta", 35f, "gira", 120f},
         {51f, "Acelera", "gira", 0f, "direccional", "Apagada", "seguros", true, "meta", 60f}, {56f, "Carretera", "meta", 95f}, {63f, "Frena y gira a la derecha", "freno", true, "meta", 40f, "direccional", "Derecha"},
         {67f, "Gira a la derecha", "freno", false, "gira", -90f}, {70f, "Se detiene", "gira", 0f, "direccional", "Apagada", "freno", true, "meta", 0f},
@@ -34,7 +34,7 @@ final class Demo {
     private void empezar() {
         inicio = antes = SystemClock.elapsedRealtime();
         paso = 0; vel = meta = giro = gira = 0;
-        for (String k : new String[]{"puerta_di", "puerta_dd", "puerta_ti", "puerta_td", "maletera", "luz_posicion", "luz_baja", "luz_alta", "luz_niebla", "luz_dia", "emergencia", "freno",
+        for (String k : new String[]{"puerta_di", "puerta_dd", "puerta_ti", "puerta_td", "maletera", "luz_posicion", "luz_baja", "luz_alta", "luz_niebla", "luz_dia", "luz_auxiliar", "luz_barra", "emergencia", "freno",
                 "ac", "ventilador", "ac_auto", "recirculacion", "desempanador", "desemp_tras"}) v.put(k, false);
         v.put("seguros", true); v.put("freno_mano", true); v.put("cinturon", false); v.put("direccional", "Apagada"); v.put("marcha", "P"); v.put("llave", "ON");
         v.put("rpm", 0); v.put("velocidad", 0); v.put("volante", 0); v.put("vent_nivel", 0); v.put("voltaje", 12.6f); v.put("temp_motor", 88); v.put("combustible", 34f); v.put("exterior", 21.5f); v.put("km", 100000);
