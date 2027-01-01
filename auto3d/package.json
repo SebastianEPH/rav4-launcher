@@ -4,10 +4,10 @@
   "type": "module",
   "description": "Carro en 3D de la interfaz Web (se compila a assets/web/auto3d.js) y su vista previa en el navegador",
   "scripts": {
-    "vista": "node vista/servidor.mjs",
+    "vista": "npm run -s modelo && node vista/servidor.mjs",
     "build": "node compilar.mjs",
     "nativo": "esbuild exportar.ts --bundle --format=esm --platform=node --log-level=error --outfile=node_modules/.cache/exportar.mjs && node node_modules/.cache/exportar.mjs",
-    "modelo": "npm install git+https://github.com/SebastianEPH/rav4-model.git#main && npm run build && npm run nativo"
+    "modelo": "rav4-model && npm run -s build && npm run -s nativo"
   },
   "dependencies": {
     "rav4-model": "github:SebastianEPH/rav4-model#main",

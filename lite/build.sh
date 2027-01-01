@@ -8,6 +8,9 @@ SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/opt/homebrew/share/android-commandline
 BT="$SDK/build-tools/34.0.0"; [ -d "$BT" ] || BT="$(ls -d "$SDK"/build-tools/* 2>/dev/null | sort -V | tail -1)"
 JAR="$SDK/platforms/android-33/android.jar"; [ -f "$JAR" ] || JAR="$(ls "$SDK"/platforms/*/android.jar 2>/dev/null | sort -V | tail -1)"
 KS="${1:-../debug.keystore}"
+# El carro 3D viene de otro repositorio (rav4-model): antes de compilar se trae su último commit. El CI usa los archivos ya generados
+if [ -z "$CI" ] && [ -z "$MODELO_LISTO" ] && [ -d ../auto3d/node_modules ]; then (cd ../auto3d && npm run -s modelo) || echo "Modelo 3D: se usa el que ya estaba"; fi
+export MODELO_LISTO=1
 rm -rf build && mkdir -p build/classes build/dex
 $BT/aapt2 compile --dir res -o build/res.zip
 $BT/aapt2 link -I $JAR -A assets --manifest AndroidManifest.xml --min-sdk-version 21 --target-sdk-version 28 \
