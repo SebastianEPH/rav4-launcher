@@ -109,6 +109,7 @@ public class Lite extends Activity {
         updateClock();
         // todo lo demás, recién después del primer cuadro
         h.post(new Runnable() { public void run() { startServices(); } });
+        conectar();   // el adaptador OBD2, en su propio hilo y sin esperar a nada: mientras se dibuja la pantalla ya se lo está llamando
     }
 
     @Override
@@ -218,7 +219,6 @@ public class Lite extends Activity {
         started = true;
         if (!unlocked()) registerReceiver(unlockRx, new IntentFilter(Intent.ACTION_USER_UNLOCKED));
         onUnlocked();
-        conectar();
         registerReceiver(voltageRx, new IntentFilter("com.nwd.action.ACTION_CAN_BATTERY_VOLTAGE"));
         IntentFilter pf = new IntentFilter();
         pf.addAction(Intent.ACTION_PACKAGE_ADDED);

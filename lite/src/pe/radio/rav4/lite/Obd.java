@@ -76,20 +76,35 @@ final class Obd implements Runnable {
     void pausar(boolean si) {
         if (si == pausado) return;
         pausado = si;
-        anotar(si ? "Contacto apagado: se suelta el adaptador" : "Contacto encendido: se vuelve a buscar el adaptador");
+        hito(si ? "Contacto apagado: se suelta el adaptador" : "Contacto encendido: se vuelve a buscar el adaptador");
+        if (!si) insistir();
         if (si) cerrar(); else synchronized (pausa) { pausa.notifyAll(); }
     }
 
     private volatile boolean prisa;   // hay que intentarlo ya, sin terminar la espera
     private volatile boolean descansa;
     private long llamado;
+    /** Hasta cuándo se insiste sin pausa: al encender, cada segundo sin datos se nota. Después se afloja, por si el adaptador no está puesto. */
+    private volatile long apuro;
+    private static final long INSISTE = 120000;
+    private volatile long empezo;      // desde cuándo se lo está llamando
+    private boolean apurado() { return SystemClock.elapsedRealtime() < apuro; }
+    private void insistir() { empezo = SystemClock.elapsedRealtime(); apuro = empezo + INSISTE; }
+
+    /** Lo importante de la conexión, también en registro.txt, que guarda muchos encendidos (obd.txt solo los dos últimos). */
+    private void hito(String s) {
+        anotar(s);
+        if (Build.VERSION.SDK_INT >= 26) pe.radio.orbita360.Registro.anotar("obd: " + s);
+    }
+    private static String seg(long ms) { return String.format(Locale.US, "%.1f s", ms / 1000f); }
 
     /** La radio despertó o el carro encendió: se intenta de inmediato. Abrirle la conexión es lo que despierta al adaptador. */
     void despertar(String por) {
         long t = SystemClock.elapsedRealtime();
         if (fase == VIVO || fase == CONECTANDO || fase == APAGADO && !descansa || t - llamado < 4000) return;
         llamado = t;
-        anotar("A despertar el adaptador: " + por);
+        hito("A despertar el adaptador: " + por);
+        if (!apurado()) insistir();
         prisa = true; pausado = false; descansa = false;
         synchronized (pausa) { pausa.notifyAll(); }
     }
@@ -106,7 +121,9 @@ final class Obd implements Runnable {
 
     // ======================= ciclo: conectar, trabajar, reconectar =======================
     @Override public void run() {
-        abrirRegistro();
+        new Thread("obd-registro") { public void run() { abrirRegistro(); } }.start();   // recién encendida la radio, la memoria puede tardar: no se la espera
+        insistir();
+        hito("Se empieza a llamar al adaptador, a los " + seg(empezo) + " de encendida la radio");
         int fallas = 0;
         while (sigue) {
             if (pausado) { reposar(); fallas = 0; continue; }
@@ -117,7 +134,8 @@ final class Obd implements Runnable {
                 abrio = true;
                 fase = CONECTANDO; mensaje = "Preparando el adaptador";
                 preparar();
-                fallas = 0;
+                hito("Adaptador listo en " + seg(SystemClock.elapsedRealtime() - empezo) + (fallas == 0 ? "" : ", al intento " + (fallas + 1)));
+                fallas = 0; estrena = true;
                 trabajar();
             } catch (Exception e) {
                 if (!sigue) break;
@@ -126,10 +144,13 @@ final class Obd implements Runnable {
                 fallas++;
                 if (abrio) { reconexiones++; mensaje = "Se cortó la conexión. Reconectando"; }
                 fase = BUSCANDO;
-                anotar((abrio ? "Conexión perdida: " : "Sin conexión: ") + e.getMessage());
+                String que = (abrio ? "Conexión perdida: " : "Sin conexión: ") + e.getMessage();
+                if (abrio) insistir();
+                if (abrio || fallas <= 5) hito(que); else anotar(que);
             } finally { cerrar(); }
-            // como rav4-scanner: cada 3 segundos y sin rendirse. Un adaptador dormido despierta a fuerza de llamarlo
-            if (!pausado) { if (actual != null && fallas % 2 == 1) try { actual.fetchUuidsWithSdp(); } catch (RuntimeException x) { } dormir(3000); }
+            // Un adaptador dormido despierta a fuerza de llamarlo: recién encendido se lo llama sin descanso; después, cada 3 segundos y sin rendirse
+            if (!pausado && apurado()) dormir(250);
+            else if (!pausado) { if (actual != null && fallas % 2 == 1) try { actual.fetchUuidsWithSdp(); } catch (RuntimeException x) { } dormir(3000); }
         }
         cerrar();
         synchronized (registro) { try { if (archivo != null) archivo.close(); } catch (IOException e) { } archivo = null; }
@@ -159,12 +180,11 @@ final class Obd implements Runnable {
         } else {
             BluetoothAdapter bt = BluetoothAdapter.getDefaultAdapter();
             if (bt == null) throw falla("Android no ve ningún Bluetooth en esta radio");
-            if (!bt.isEnabled()) { mensaje = "Encendiendo el Bluetooth"; anotar("Bluetooth apagado: se enciende"); bt.enable(); for (int i = 0; i < 40 && !bt.isEnabled() && sigue; i++) dormir(250); }
-            if (!bt.isEnabled()) throw falla("El Bluetooth de Android está apagado");
+            esperarBluetooth(bt);
             BluetoothDevice d = emparejado(bt);
             if (d == null) d = buscar(bt);
             if (d == null) throw falla("No encuentro el adaptador OBD2. Revisa que esté enchufado y con el contacto puesto");
-            nombre = d.getName() == null ? d.getAddress() : d.getName();
+            nombre = d.getName() != null ? d.getName() : prefs.getString("obd.nombre", "el adaptador OBD2");
             mensaje = "Conectando con " + nombre;
             actual = d;
             BluetoothSocket s = conectar(bt, d);
@@ -176,13 +196,31 @@ final class Obd implements Runnable {
         leer(in, out);
     }
 
+    /** Al encender el carro el launcher abre antes que el Bluetooth: se entra apenas esté listo, sin pausas fijas. */
+    private void esperarBluetooth(BluetoothAdapter bt) throws IOException {
+        if (bt.isEnabled()) return;
+        long t0 = SystemClock.elapsedRealtime(), pedido = 0;
+        hito("El Bluetooth todavía no está encendido: se espera");
+        mensaje = "Encendiendo el Bluetooth";
+        while (!bt.isEnabled()) {
+            long t = SystemClock.elapsedRealtime();
+            if (!sigue || pausado) throw new IOException("detenido");
+            if (t - t0 > 90000) throw falla("El Bluetooth de Android está apagado");
+            if (bt.getState() == BluetoothAdapter.STATE_OFF && (pedido == 0 || t - pedido > 3000)) { pedido = t; bt.enable(); }
+            SystemClock.sleep(100);
+        }
+        hito("Bluetooth listo a los " + seg(SystemClock.elapsedRealtime() - t0));
+    }
+
     private IOException falla(String m) { mensaje = m; return new IOException(m); }
 
     // ======================= encontrarlo solo: nunca se le pregunta al dueño cuál es =======================
-    private int turno;
+    private int turno, llamadas;
     /** El último que funcionó; si no, el que ya esté emparejado. Con varios, se van turnando. */
     private BluetoothDevice emparejado(BluetoothAdapter bt) {
         String bueno = prefs.getString("obd.bueno", "");
+        // Ya se sabe cuál es: se lo llama directo por su dirección. Recién encendido, Android puede dar vacía la lista de emparejados, y buscarlo de nuevo cuesta 16 segundos
+        if (BluetoothAdapter.checkBluetoothAddress(bueno) && ++llamadas % 4 != 0) return bt.getRemoteDevice(bueno);
         java.util.List<BluetoothDevice> l = new java.util.ArrayList<BluetoothDevice>();
         for (BluetoothDevice d : bt.getBondedDevices()) if (esObd(d)) { if (d.getAddress().equals(bueno)) l.add(0, d); else l.add(d); }
         return l.isEmpty() ? null : l.get(turno++ % l.size());
@@ -336,7 +374,7 @@ final class Obd implements Runnable {
         anotar("ATZ → " + r);
         // si contestó vacío, eso era de antes y falta la respuesta verdadera: sin esperarla, todas quedarían corridas un lugar
         dormir(r.replace("ATZ", "").trim().isEmpty() ? 1500 : 200);
-        if (actual != null) prefs.edit().putString("obd.bueno", actual.getAddress()).putInt("obd.forma", forma).remove("obd.mac").apply();
+        if (actual != null) prefs.edit().putString("obd.bueno", actual.getAddress()).putInt("obd.forma", forma).putString("obd.nombre", nombre).remove("obd.mac").apply();
         cmd("ATE0", 5000);
         cmd("ATSP6", 5000);   // CAN de 11 bits a 500 kbps
         formato = modulo = "";
@@ -370,6 +408,7 @@ final class Obd implements Runnable {
         try { v.put("voltaje", Float.parseFloat(r)); } catch (NumberFormatException e) { }
     }
 
+    private static final String CUALQUIERA = "*";   // basta con oír algo
     /**
      * Escucha el bus sin transmitir nada, hasta `hasta`, hasta oír `espera` o tras `silencio` ms sin mensajes.
      * @return true si el adaptador cortó solo (memoria llena).
@@ -397,7 +436,7 @@ final class Obd implements Runnable {
             if (lineas != null) { procesar(lineas); oido = ahora; }
             if (corte) { synchronized (buf) { buf.setLength(0); } return true; }
             boolean todos = espera.length > 0;
-            for (String e : espera) if (!vistos.contains(e)) todos = false;
+            for (String e : espera) if (e.equals(CUALQUIERA) ? vistos.isEmpty() : !vistos.contains(e)) todos = false;
             if (todos || ahora >= hasta || ahora - oido > silencio) break;
         }
         escribir("\r");   // cualquier tecla detiene la escucha
@@ -426,6 +465,7 @@ final class Obd implements Runnable {
      * van de a una. Así nunca se dejan de oír más que lo que tarda una pregunta.
      */
     private long calladoDesde;
+    private boolean estrena;   // conexión nueva que todavía no da datos
     private void trabajar() throws IOException {
         calladoDesde = 0;
         boolean vivo = false;
@@ -460,10 +500,10 @@ final class Obd implements Runnable {
                     escuchar("000", "00A", SystemClock.elapsedRealtime() + 120, 1200, "0B4", "1C4");   // velocidad y revoluciones; también pasa 620
                     escuchar("220", "261", SystemClock.elapsedRealtime() + 150, 1200, "3BC");          // palanca; también 620, 622 y 638
                 }
-            } else escuchar("000", "00A", t0 + 3000, 3000, "1C4");
+            } else escuchar("000", "00A", t0 + 3000, 3000, CUALQUIERA);
             vivo = ultima >= t0;
             if (vivo) {
-                if (fase != VIVO) anotar("Llegan mensajes del carro");
+                if (fase != VIVO) { String s = "Llegan mensajes del carro"; if (estrena) { estrena = false; hito(s + ", " + seg(SystemClock.elapsedRealtime() - empezo) + " después de empezar a llamar"); } else anotar(s); }
                 fase = VIVO; mensaje = "En vivo"; calladoDesde = 0; asomado = false;
             } else {
                 // A un carro apagado no se le pregunta nada, para no despertar sus computadoras. Solo se le habla al adaptador, que así no se duerme
@@ -581,15 +621,24 @@ final class Obd implements Runnable {
 
     // ======================= registro (solo archivo) =======================
     private void abrirRegistro() {
-        try {
-            File dir = null;
-            for (File f : ctx.getExternalFilesDirs(null)) if (f != null) dir = f;   // el último es el USB, si hay uno puesto
-            if (dir == null) return;
-            File f = new File(dir, "obd.txt"), antes = new File(dir, "obd_anterior.txt");
-            if (f.exists()) { antes.delete(); f.renameTo(antes); }
-            archivo = new FileWriter(f);
-        } catch (Exception e) { archivo = null; }
+        for (int i = 0; i < 60 && sigue; i++) {
+            try {
+                File dir = null;
+                for (File f : ctx.getExternalFilesDirs(null)) if (f != null && android.os.Environment.MEDIA_MOUNTED.equals(android.os.Environment.getExternalStorageState(f))) dir = f;   // el último es el USB, si hay uno puesto
+                if (dir != null) synchronized (registro) {
+                    if (!sigue) return;
+                    File f = new File(dir, "obd.txt"), antes = new File(dir, "obd_anterior.txt");
+                    if (f.exists()) { antes.delete(); f.renameTo(antes); }
+                    FileWriter w = new FileWriter(f);
+                    w.write(previo.toString()); w.flush(); previo.setLength(0);
+                    archivo = w;
+                    return;
+                }
+            } catch (Exception e) { }
+            SystemClock.sleep(1500);
+        }
     }
+    private final StringBuilder previo = new StringBuilder();   // lo anotado antes de que la memoria de la radio estuviera lista
 
     private static String hora() { return new SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(new Date()); }
 
@@ -664,6 +713,7 @@ final class Obd implements Runnable {
     }
 
     private void escribirArchivo(String l, boolean ya) {
+        if (archivo == null && previo.length() < 60000) previo.append(l).append('\n');
         if (archivo == null || escrito > 5000000) return;
         try { archivo.write(l + "\n"); escrito += l.length() + 1; if (ya) archivo.flush(); } catch (IOException e) { archivo = null; }
     }

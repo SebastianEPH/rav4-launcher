@@ -111,6 +111,7 @@ final class Camara360 implements Vista360.Anfitrion {
     void alLauncher() { devolver = false; salir(); }
 
     @Override public void alMenu() { enMenu = true; }
+    @Override public android.view.SurfaceView dibujo() { return carro; }
 
     // ======================= ciclo de la pantalla =======================
     void seVe() { if (abierta) vista.arrancar(false); if (enMenu) { enMenu = false; vista.alVolver(); } }

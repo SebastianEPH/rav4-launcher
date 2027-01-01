@@ -318,6 +318,9 @@ Segunda versión pedida por el usuario: **solo el Cockpit (más el tema de prueb
   Se llama `Android-Vlink` en la radio y `V-LINK` en la Mac; `IOS-Vlink` es de iPhone y se descarta siempre. **Confirmado en el carro (01-01-2027)**: el Bluetooth de Android de la radio sirve.
 - **Se duerme y se despierta solo** (como `../rav4-scanner`): tras 4 min sin que el carro hable se suelta para que el adaptador descanse, y se asoma cada minuto. Lo despiertan el aviso de contacto, la pantalla al encenderse, el fin
   del arranque, un hueco de más de 15 s o 13.2 V (`Lite.contacto`, `Obd.despertar`). No fiarse solo del aviso de contacto: en el carro no llegó el de encendido. Si se corta, reintenta cada 3 s. Probado con el carro simulado; falta en el carro.
+- **Al encender, el adaptador es lo primero** (pedido del dueño: pasó medio minuto sin datos del carro). `Lite.onCreate` arranca `Obd` en su hilo antes que nada; espera al Bluetooth mirando cada 0.1 s (el launcher abre antes que él), llama al adaptador
+  por su dirección guardada sin depender de la lista de emparejados (vacía, obligaba a buscar 16 s) y reintenta cada 0.25 s durante 2 min (`INSISTE`); después, cada 3 s. Con el primer mensaje del carro ya pasa a «En vivo».
+  Los tiempos de cada encendido quedan en `registro.txt` (líneas `obd:`), que guarda muchos; `obd.txt` solo los dos últimos. Probado con el carro simulado; **falta en el carro**: pedir esas líneas.
 - **Ícono OBD2**: solo sale tras 8 s sin encontrar adaptador. Al tocarlo muestra cómo va y deja buscar de nuevo.
 - **Luces, qué está confirmado en este carro** (registro real del 01-01-2027): direccionales (614 byte 3, bits 5-4) y posición (622 byte 3, bit 4). **Sin confirmar**: intermitentes (el dueño las puso y no llegó el bit 3 de 614), bajas, altas, neblineros y luz de día: son de otras Toyota.
   No cambiar códigos a ojo. Ajustes de Órbita → «Comprobar luces» graba el bus entero (también los mensajes impares, que normalmente no se oyen) con cada luz puesta, en `prueba_luces.txt` del USB: se comparan los pasos. `luces.txt` anota cada cambio mientras se maneja.
@@ -358,6 +361,8 @@ Segunda versión pedida por el usuario: **solo el Cockpit (más el tema de prueb
 - Arranca sola recién después de abrirla una vez a mano y que dé imagen; mientras tanto manda la de fábrica. Tras 3 fallos del codificador deja de grabar, para no cortar la imagen.
 - **En el carro (01-01-2027) las cámaras salían giradas 90°** por aplicar el giro que declara Android; corregido en la 1.3.98 (ver `../orbita-360/CLAUDE.md`). La muestra y los videos grabados en el carro con la 1.3.96 confirman que la imagen llega derecha y en orden; falta ver la pantalla corregida en el carro.
 - **Calibrar sin lona**: menú de la cámara → Calibración → «Empezar a tomar fotos» (carro quieto, USB puesto); las fotos se procesan en `../config-360-rav4` con `auto/fotos.py` y la `calibracion.json` nueva vuelve en `Orbita360/` del USB → «Traer del USB».
+- **Modo test** (menú de la cámara → Calibración, apagado de fábrica): muestra el botón «Guardar» en la cámara. Cada toque, una carpeta nueva `OrbitaPruebas/<fecha_hora>` en el USB; ver `../orbita-360/CLAUDE.md`. Es lo que se usa para corregir uniones y deformaciones
+  en la Mac. Solo agrega el botón: el dueño pidió no cambiar cómo se abre ni cómo se ve la cámara.
 - **«Guardar informe»** (menú de la cámara, y Ajustes de Órbita): fotos, registros y ajustes a `OrbitaInforme/` del USB. Solo con el botón.
 - **Convive con la app 360 original** (pedido del dueño: no desactivarla hasta ver que la nuestra funciona). Desde la 1.3.97 se le pide la cámara (`Camara.pedirla`, ver `../orbita-360/CLAUDE.md`); si en reversa su pantalla tapa la nuestra, `Camara360.destapar` vuelve adelante. Falta confirmarlo en la radio. La original no sale en la lista de apps (`Lite.HIDDEN`).
 - Falta: decidir la Completa. Lite necesita Android 8.
@@ -379,7 +384,7 @@ Actualizar el suyo una sola vez, al terminar. La página tiene las reglas de la 
 ### Lite en dos versiones: QA y productiva
 - **La QA sirve sin el carro**: siempre usa un carro de ejemplo (`Qa.java`) que se maneja con el botón «Demo», visible también sobre la cámara: palanca, velocidad, timón, puertas, luces, cinturones, aire y recorridos,
   al instante o a los 5/10 s (para ir a CarPlay). La cámara 360 muestra una foto (`lite/360qa`) y la graba. Las fotos son de la casa del dueño: se meten solo al compilar en su Mac y **ese APK no se publica ni se comparte**.
-  Versión: siempre un número mayor que la última entregada al dueño (`VERSION_CODE=182 VERSION_NAME=1.3.82 lite/build.sh`). Entregada al dueño: productiva 1.3.101.2 (versionCode 201, 01-01-2027, en su USB); la publicada es la 1.3.101. La próxima debe ser mayor, también la publicada.
+  Versión: siempre un número mayor que la última entregada al dueño (`VERSION_CODE=182 VERSION_NAME=1.3.82 lite/build.sh`). Entregada al dueño: productiva 1.3.101.3 (versionCode 201, 01-01-2027, en su USB); la publicada es la 1.3.101. La próxima debe ser mayor, también la publicada.
 `lite/build.sh` genera `OrbitaLite.apk` (productiva: `lite/src` + `lite/prod`) y `OrbitaQA.apk` (`lite/src` + `lite/qa`, con el botón Demo y el probador
 del aviso de puertas). **Nada de demo en `lite/src`**: va en `lite/qa` y se engancha por `Extra`/`Version`; el build falla si se cuela. El CI solo publica la productiva.
 El aviso se oculta en reversa (palanca R u orden de la radio) y pita si el carro va a más de 5 km/h.
