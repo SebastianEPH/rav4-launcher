@@ -164,8 +164,9 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
             boolean em = si(v, "emergencia"), baja = si(v, "luz_baja"), pos = si(v, "luz_posicion"), fr = si(v, "freno"), r = "R".equals(v.get("marcha"));
             boolean gi = em || "Izquierda".equals(v.get("direccional")), gd = em || "Derecha".equals(v.get("direccional"));
             float[] q = new float[LUCES];
-            q[BAJA] = baja ? 1 : 0; q[ALTA] = si(v, "luz_alta") ? 1 : 0; q[DIA] = si(v, "luz_dia") ? 1 : 0; q[POSICION] = q[COLA] = pos || baja ? 1 : 0; q[NIEBLA] = si(v, "luz_niebla") ? 1 : 0;
-            q[FRENO] = fr ? 1 : pos || baja ? 0.36f : 0; q[TERCERA] = fr ? 1 : 0; q[REVERSA] = r ? 1 : 0; q[AUX] = q[AUX_BORDE] = si(v, "luz_auxiliar") ? 1 : 0; q[BARRA] = si(v, "luz_barra") ? 1 : 0;
+            q[BAJA] = baja ? 1 : 0; q[ALTA] = si(v, "luz_alta") ? 1 : 0; q[DIA] = si(v, "luz_dia") ? 1 : 0; q[COLA] = pos || baja ? 1 : 0; q[POSICION] = pos || baja || si(v, "luz_dia") ? 1 : 0;   // la luz de día, si la hay, es el mismo bloque blanco
+             q[NIEBLA] = si(v, "luz_niebla") ? 1 : 0;
+            q[FRENO] = fr ? 1 : pos || baja ? 0.36f : 0; q[TERCERA] = fr ? 1 : 0; q[REVERSA] = r ? 1 : 0; q[AUX] = q[AUX_BORDE] = q[BARRA] = 1;   // los faros redondos y la barra, siempre encendidos (pedido del dueño)
             for (int i = 0; i < LUCES; i++) if (i != GIRO_I && i != GIRO_D && q[i] != quiere[i]) { quiere[i] = q[i]; cambia = true; }
             float k = reposo ? 0 : r ? -vel : vel;
             Object w = v.get("volante");
@@ -475,7 +476,9 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
             + "vec3 sol(vec3 N,vec3 V,vec3 L,vec3 F,float a2){vec3 H=normalize(L+V);float h=max(dot(N,H),0.),l=max(dot(N,L),0.),v=max(dot(N,V),.05),k=h*h*(a2-1.)+1.;return F*(a2/(3.1416*k*k)*l*.25/max(mix(l*v,1.,.35),.05));}\n"
             + "void main(){vec3 N=normalize(n),V=normalize(ojo-w),al=c.rgb;float met=c.a,rug=max(d.x,.05),ao=clamp(o*.84+.16,0.,1.),bar=d.y;"
             + "if(!gl_FrontFacing){N=-N;if(d.w<1.5&&d.z>.99){al=vec3(.0075,.0091,.0103);met=0.;rug=.95;bar=0.;ao*=.6;}}"
-            + "float nv=clamp(dot(N,V),.001,1.);vec3 R=reflect(-V,N),L1=vec3(.28,.874,.396),L2=vec3(-.811,.351,-.473);float s1=smoothstep(.12,.55,ao),so=clamp(ao*1.3+.02,0.,1.);"
+            + "float nv=clamp(dot(N,V),.001,1.);vec3 R=reflect(-V,N);"
+            + "if(d.w>3.5){vec3 t=tono(env(R,1.)*(.04+.96*pow(1.-nv,5.))+env(R,4.)*.03);float a=clamp(d.z+max(t.r,max(t.g,t.b)),0.,1.);f=vec4(t/a,a);return;}"   // el parabrisas: se ve lo de adentro y encima el reflejo
+            + "vec3 L1=vec3(.28,.874,.396),L2=vec3(-.811,.351,-.473);float s1=smoothstep(.12,.55,ao),so=clamp(ao*1.3+.02,0.,1.);"
             + "vec3 F0=mix(vec3(.04),al,met);vec4 r=rug*vec4(-1.,-.0275,-.572,.022)+vec4(1.,.0425,1.04,-.04);float q=min(r.x*r.x,exp2(-9.28*nv))*r.x+r.y;vec2 ab=vec2(-1.04,1.04)*q+r.zw;"
             + "vec3 dn=fwidth(N);rug=min(1.,sqrt(rug*rug+min(.12,dot(dn,dn)*.35)));float a2=rug*rug*rug*rug;if(d.w>2.5)so*=.12;else if(d.w>.5&&d.w<1.5)so*=.42;float ext=d.w>.5&&d.w<1.5?1.35:1.;vec3 dif=al*(1.-met)*ext*(env(N,6.)*ao*amb*mix(1.,1.25,step(1.1,ext))+(mix(1.5,1.9,step(1.1,ext))*max(dot(N,L1),0.)*s1+1.35*max(dot(N,L2),0.)*mix(.3,1.,s1))/3.1416);"
             + "vec3 esp=env(R,min(rug*5.,5.))*(F0*ab.x+ab.y)*so*amb+sol(N,V,L1,F0,a2)*(d.w>2.5?.25:1.9)*s1;vec3 x=dif+esp;"

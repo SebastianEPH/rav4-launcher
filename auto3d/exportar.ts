@@ -30,6 +30,8 @@ function material(x: any, nodo: number, adentro = false): number {
   let i = mats.findIndex(q => q.clave === clave); if (i >= 0) return i;
   // Lunas polarizadas: casi negras y sin transparencia. El parabrisas es claro (pedido del dueño): se exporta transparente y por él se ven el tablero, el timón y los asientos
   if (polarizada(x)) return mats.push({ clave, vidrio: false, A: [0.0035, 0.0042, 0.005, 0], B: [0.1, 0, 1, 3], E: [0, 0, 0, -1] }) - 1;
+  // El parabrisas: transparente, y Carro3D le suma el reflejo del estudio
+  if (x.name === 'parabrisas') return mats.push({ clave, vidrio: true, A: [0, 0, 0, 0], B: [0.05, 0, 0.08, 4], E: [0, 0, 0, -1] }) - 1;
   const pintura = x === m.pintura, c = pintura ? new T.Color('#47474c') : adentro && x.metalness < 0.1 ? x.color.clone().multiplyScalar(x.roughness > 0.8 ? 2.2 : 3.4) : x.color, e = x.emissive ?? new T.Color(0);
   i = mats.push({ clave, vidrio: !!x.transparent, exacto: x.name === 'desempanador', A: [c.r, c.g, c.b, pintura ? 0.35 : basico ? 0 : x.metalness],
     B: [basico ? 1 : x.roughness, x.clearcoat ? 1 : 0, x.transparent ? x.opacity : 1, pintura ? 1 : dos ? 2 : 0],
@@ -205,7 +207,7 @@ for (const k of NODOS.slice(1, 6)) { const p = m.puertas[k as keyof typeof m.pue
 for (const e of ejes) mov.push(...e.toArray());
 mov.push(Math.max(...verts.filter(q => q[7] === 8).map(q => q[1]!)) - eje.y);
 { const t = m.puertas.maletera; let ang = 0; if (brazo) { brazo.getWorldPosition(p0); t.nodo.rotation[t.eje] = t.abierta; brazo.updateMatrix(); ang = brazo.rotation.y; t.nodo.rotation[t.eje] = 0; brazo.updateMatrix(); } mov.push(p0.x, p0.z, (ang * 180) / Math.PI); }
-const BRILLOS: [string, number, number, number, number][] = [['baja', 1, .73, .82, 1], ['alta', 1.25, .8, .87, 1], ['dia', .45, 1, 1, 1], ['niebla', .7, 1, .84, .58], ['freno', .5, 1, .06, .03], ['tercera', .3, 1, .06, .03], ['cola', .25, 1, .06, .03], ['reversa', .6, 1, 1, 1], ['giroDer', .65, 1, .26, .01], ['auxiliar', .6, 1, .78, .36], ['barra', .55, 1, .5, .08]];
+const BRILLOS: [string, number, number, number, number][] = [['baja', 1, .73, .82, 1], ['alta', 1.25, .8, .87, 1], ['posicion', .45, 1, 1, 1], ['niebla', .7, 1, .84, .58], ['freno', .5, 1, .06, .03], ['tercera', .3, 1, .06, .03], ['cola', .25, 1, .06, .03], ['reversa', .6, 1, 1, 1], ['giroDer', .65, 1, .26, .01], ['auxiliar', .6, 1, .78, .36], ['barra', .55, 1, .5, .08]];
 const dest = BRILLOS.flatMap(([n, tam, r, g, b]) => (m.focos[n === 'giroDer' ? 'giro' : n] ?? []).map((p, i) => [LUCES.indexOf(n), p[0] + Math.sign(p[0]) * 0.025, p[1], p[2], tam, r, g, b, n === 'tercera' || n === 'reversa' || (n === 'freno' && i === 1) ? 1 : 0]));
 mov.push(dest.length, ...dest.flat());
 // Placas: dónde va el número (nodo, centro, hacia la derecha, hacia arriba). El número no está aquí: lo pone la radio desde su configuracion.json

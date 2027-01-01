@@ -157,7 +157,7 @@ final class Qa extends Extra {
 
         titulo("Luces y freno");
         f = fila(); llave(f, "Posición", "luz_posicion"); llave(f, "Bajas", "luz_baja"); llave(f, "Altas", "luz_alta"); llave(f, "Niebla", "luz_niebla");
-        f = fila(); llave(f, "Freno", "freno"); llave(f, "De mano", "freno_mano"); llave(f, "Auxiliares", "luz_auxiliar"); llave(f, "Barra led", "luz_barra");
+        f = fila(); llave(f, "Freno", "freno"); llave(f, "De mano", "freno_mano");
 
         titulo("Aire acondicionado");
         f = fila();

@@ -155,7 +155,7 @@ export class Escena {
     const em = v.emergencia === true, q = this.quiere;
     this.giro = { izq: em || v.direccional === 'Izquierda', der: em || v.direccional === 'Derecha' };
     const baja = v.luz_baja === true, alta = v.luz_alta === true, pos = v.luz_posicion === true, freno = v.freno === true;
-    q.baja = baja ? 1 : 0; q.alta = alta ? 1 : 0; q.dia = v.luz_dia === true ? 1 : 0; q.posicion = pos || baja ? 1 : 0; q.niebla = v.luz_niebla === true ? 1 : 0; q.cola = pos || baja ? 1 : 0; q.freno = freno ? 1 : pos || baja ? 0.36 : 0; q.tercera = freno ? 1 : 0; q.reversa = v.marcha === 'R' ? 1 : 0;
+    q.baja = baja ? 1 : 0; q.alta = alta ? 1 : 0; q.dia = v.luz_dia === true ? 1 : 0; q.posicion = pos || baja || v.luz_dia === true ? 1 : 0; q.niebla = v.luz_niebla === true ? 1 : 0; q.cola = pos || baja ? 1 : 0; q.freno = freno ? 1 : pos || baja ? 0.36 : 0; q.tercera = freno ? 1 : 0; q.reversa = v.marcha === 'R' ? 1 : 0;
     this.km = typeof v.velocidad === 'number' ? v.velocidad * (v.marcha === 'R' ? -1 : 1) : 0;
     this.modelo.cinturon.visible = v.cinturon_suelto !== true;
     // Las ruedas giran bastante menos que el volante
