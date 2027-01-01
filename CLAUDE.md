@@ -357,7 +357,11 @@ Segunda versión pedida por el usuario: **solo el Cockpit (más el tema de prueb
 http://localhost:4180/lite.html (`npm run vista`; otro puerto con `PUERTO=4181`). La pantalla es la productiva, sin demo; los botones están **fuera** de ella y mueven un carro simulado
 (`auto3d/vista/carro.mjs`, habla como el adaptador en el puerto 35000). Se instala en el emulador `lite/build/OrbitaVista.apk` (`VISTA=1 lite/build.sh`): mismo `lite/src`, solo cambia
 que se conecta a ese carro (`lite/vista`). No se entrega. Nada en la pantalla debe decir simulador ni demo.
-Con `-gpu host` el emulador se cae al salir de Órbita: arrancarlo con `-gpu swiftshader_indirect` (más lento, unos 11 cuadros por segundo; la fluidez real se mide en la radio).
+**Encender y apagar**: doble clic en `Ver Órbita.command` (abre el servidor en el 4181 con `SOLO_LITE=1`, sin armar las otras vistas, y la página). El emulador se maneja con el botón de la página (`auto3d/vista/energia.mjs`) y se apaga solo
+a los 5 min sin nadie mirando. Pedido del dueño: le calentaba la Mac. Usa `-gpu host` (mucho menos procesador que `swiftshader_indirect`).
+- Con `-gpu host` el emulador **se cae si se mata una app que dibuja en 3D** (`force-stop` o instalar encima). Antes de apagarlo, `sync`: si no, se pierde la app recién instalada.
+- **Nunca debe verse Android** (pedido del dueño): en la vista previa, lo que saldría de Órbita solo muestra un aviso (`Version.deja`, en `lite/vista`) y, si aparece otra pantalla, `energia.mjs` vuelve a Órbita.
+- Nunca dejar dos emuladores encendidos, y apagar al terminar.
 
 **El emulador 5554 y el puerto 4181 son los que mira el dueño**: no instalar ni probar ahí mientras trabaja (se le cerraba la app y creyó que fallaba). Para probar: otro emulador y `EMU=5582 PUERTO=4182 PUERTO_OBD=35001`, desviando en ese emulador el puerto 35000 al 35001.
 Actualizar el suyo una sola vez, al terminar. La página tiene las reglas de la cámara y del carro en vivo; las imágenes de la cámara salen de `../orbita-360/vista/datos/escenas` (no se suben).

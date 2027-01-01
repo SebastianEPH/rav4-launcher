@@ -9,6 +9,15 @@ import android.content.IntentFilter;
 final class Version {
     static final boolean QA = true;
     static Extra extra() { return null; }
+    /** Aquí nunca se sale de Órbita: el dueño no quiere ver pantallas de Android, y al salir el emulador se congela. */
+    static boolean deja(Lite a, Intent i) {
+        android.content.ComponentName c = i.resolveActivity(a.getPackageManager());
+        if (c != null && c.getPackageName().equals(a.getPackageName())) return true;
+        String n = c == null ? "" : c.getPackageName(), que = n.contains("zjinnova") ? "CarPlay" : "";
+        if (que.isEmpty()) { String x = String.valueOf(i.getAction()); que = x.contains("WIFI") ? "los ajustes de Wi-Fi" : x.contains("BLUETOOTH") ? "los ajustes de Bluetooth" : x.contains("SETTINGS") ? "los ajustes de la radio" : "esa app"; }
+        android.widget.Toast.makeText(a, "En la radio, esto abre " + que, android.widget.Toast.LENGTH_SHORT).show();
+        return false;
+    }
     static void iniciar(final Lite a) {
         // qué regla de la cámara manda ahora: la página lo lee de este archivo
         final android.os.Handler h = new android.os.Handler(); final java.io.File f = new java.io.File(a.getExternalFilesDir(null), "vista/reglas.json");

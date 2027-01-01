@@ -9,7 +9,7 @@ body { background: #1b2025; color: #eef2f4; font: 15px/1.45 -apple-system, "Sego
 main { max-width: 1680px; margin: 0 auto; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr) 340px; align-items: start; }
 .pantalla { text-align: center; }
 canvas { width: min(100%, calc((100vh - 250px) * 1.6)); min-width: min(100%, 640px); aspect-ratio: 1.6; border-radius: 14px; border: 8px solid #0c0f11; background: #0c0f11; touch-action: none; cursor: pointer; user-select: none; }
-#t { color: #a9b4bb; font-size: 13px; margin-top: 6px; }
+#energia { display: flex; align-items: center; gap: 14px; margin-top: 10px; text-align: left; } #t { color: #c3ccd1; font-size: 14px; } #llave { font-weight: 600; padding: 10px 22px; min-width: 130px; } #llave.prender { background: #2f9e5b; border-color: #2f9e5b; } #llave:disabled { opacity: .6; cursor: default; }
 #ahora { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; text-align: left; } #ahora div { background: #252c32; border-radius: 10px; padding: 8px 14px; font-weight: 600; min-height: 56px; } #ahora small { display: block; color: #f2b23a; font-weight: 600; }
 .abajo { grid-column: 1 / -1; columns: 290px; column-gap: 16px; } .abajo section { break-inside: avoid; margin-bottom: 16px; }
 section { background: #252c32; border-radius: 14px; padding: 14px 16px 16px; }
@@ -26,7 +26,7 @@ ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; font-size
 </head>
 <body>
 <main>
-<div class="pantalla"><canvas id="p" width="1280" height="800" aria-label="Pantalla de Órbita Lite"></canvas><p id="t" role="status">Conectando con el emulador</p>
+<div class="pantalla"><canvas id="p" width="1280" height="800" aria-label="Pantalla de Órbita Lite"></canvas><div id="energia"><button id="llave">Encender</button><span id="t" role="status"></span></div>
   <div id="ahora"><div><small>Cámara 360</small><span id="porque" role="status"></span></div><div><small>Carro del inicio</small><span id="porqueCarro" role="status"></span></div></div></div>
 <section aria-label="Manejar">
   <h2>Manejar</h2>
@@ -44,7 +44,7 @@ ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; font-size
 <div class="abajo">
   <section><h2>Reglas de la cámara 360</h2><ol id="lista"></ol></section>
   <section><h2>Reglas del carro del inicio</h2><ol id="listaCarro"><li data-r="abierto">1. Algo abierto<small>Mira ese lado</small></li><li data-r="km/h">2. A 30 km/h o más<small>De atrás, derecho; hasta bajar de 25</small></li><li data-r="Palanca">3. La palanca no está en P<small>De atrás, mirando adelante; gira hacia donde dobla</small></li><li data-r="En P">4. En P<small>De frente</small></li><li data-r="dedo">Si lo mueves con el dedo<small>Se queda ahí hasta que cambie la situación</small></li></ol></section>
-  <section><h2>Cámara 360</h2><div class="f" id="maniobra"></div><h3>Imágenes</h3><div class="f" id="escenas"></div><h3>Dónde estoy</h3><div class="f" id="donde"><button data-otra="0">En Órbita</button><button data-otra="1">En otra app</button></div></section>
+  <section><h2>Cámara 360</h2><div class="f" id="maniobra"></div><h3>Imágenes</h3><div class="f" id="escenas"></div></section>
   <section><h2>Colores</h2><h3>Oscuros</h3><div class="f tono" id="oscuros"></div><h3>Claros</h3><div class="f tono" id="claros"></div></section>
   <section><h2>Luces</h2><div class="f" id="luces"></div><h2 style="margin-top:18px">Aire y motor</h2><div class="f" id="aire"></div><h3>Motor</h3><label>Temperatura<input type="range" id="temp_motor" min="10" max="125"><output></output></label></section>
   <section><h2>Puertas y asientos</h2><h3>Abrir o cerrar</h3><div class="f" id="puertas"></div><h3>Abrir en 5 segundos</h3><div class="f" id="luego"></div><h3>Asientos</h3><div class="f" id="asientos"></div><h3>Otros</h3><div class="f" id="otros"></div></section>
@@ -52,18 +52,31 @@ ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; font-size
 </main>
 <script>
 {
-const p = document.querySelector('#p'), t = document.querySelector('#t'), x = p.getContext('2d'), OK = 'Órbita Lite productiva, en vivo. Puedes tocar la pantalla y arrastrar el carro.', dormir = ms => new Promise(r => setTimeout(r, ms));
+const p = document.querySelector('#p'), t = document.querySelector('#t'), x = p.getContext('2d');
 window.cuadros = 0;
 const L = 1280 * 800 * 4, foto = new ImageData(1280, 800);
-async function video() {
-  const r = await fetch('/video'); if (!r.ok) throw 0;
-  const l = r.body.getReader(); let n = 0;
+let n = 0;
+async function video(signal) {
+  const r = await fetch('/video', { signal }); if (!r.ok) throw 0;
+  const l = r.body.getReader();
   for (;;) {
     const { done, value } = await l.read(); if (done) return;
     for (let i = 0; i < value.length;) { const k = Math.min(L - n, value.length - i); foto.data.set(value.subarray(i, i + k), n); n += k; i += k; if (n === L) { n = 0; x.putImageData(foto, 0, 0); window.cuadros++; } }
   }
 }
-(async () => { for (;;) { try { t.textContent = OK; await video(); } catch { t.textContent = 'El emulador está apagado.'; await dormir(2000); } await dormir(300); } })();
+// Solo se pide imagen con el emulador encendido y esta pestaña a la vista: así no gasta de más
+const llave = document.querySelector('#llave'), vacia = () => { x.fillStyle = '#0c0f11'; x.fillRect(0, 0, 1280, 800); };
+let energia = { estado: '' }, viendo = null;
+const TEXTO = { apagado: 'Apagado: no gasta nada. Tarda unos 20 segundos en encender.', encendiendo: 'Encendiendo, unos 20 segundos…', listo: 'Encendido. Si cierras esta página se apaga solo a los 5 minutos.', apagando: 'Apagando…' };
+const ver = async () => { if (viendo || document.hidden || energia.estado !== 'listo') return; viendo = new AbortController(); n = 0; try { await video(viendo.signal); } catch { } viendo = null; };
+const pregunta = async (o) => {
+  try { energia = await (await fetch('/energia', o)).json(); } catch { energia = { estado: 'nada' }; }
+  const e = energia.estado; llave.disabled = e !== 'apagado' && e !== 'listo'; llave.textContent = e === 'listo' ? 'Apagar' : e === 'encendiendo' ? 'Encendiendo…' : e === 'apagando' ? 'Apagando…' : 'Encender'; llave.classList.toggle('prender', e !== 'listo');
+  t.textContent = TEXTO[e] ?? 'La página perdió su servidor. Ábrela otra vez con «Ver Órbita».'; if (e !== 'listo') { viendo?.abort(); vacia(); } else ver();
+};
+llave.onclick = () => pregunta({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ si: energia.estado !== 'listo' }) });
+document.addEventListener('visibilitychange', () => { if (document.hidden) viendo?.abort(); else pregunta(); });
+pregunta(); setInterval(() => { if (!document.hidden) pregunta(); }, 2000);
 // El dedo va en tiempo real; si el anterior aún no llegó, solo se manda la última posición
 let abajo = false, va = false, falta = null;
 const mandar = async m => { if (va) { falta = m; return; } va = true; await fetch('/dedo', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(m) }).catch(() => {}); va = false; if (falta) { const f = falta; falta = null; mandar(f); } };
@@ -86,7 +99,7 @@ const uno = (q, b) => document.querySelectorAll(q + ' button').forEach(y => y.se
 for (const [d, t, i] of [['#oscuros', 'El de ahora', 0], ['#oscuros', 'Negro puro', 4], ['#oscuros', 'Azul noche', 5], ['#oscuros', 'Grafito', 6], ['#oscuros', 'Ámbar', 7], ['#claros', 'Claro', 1], ['#claros', 'Cielo', 2], ['#claros', 'Máximo contraste', 3]]) { const b = boton(d, t, () => { uno('.tono', b); poner('/vista', { tono: i }); }); }
 fetch('/escenas').then(r => r.json()).then(l => l.forEach(n => { const b = boton('#escenas', n.replace(/^\d+ |\.png$/g, ''), () => { uno('#escenas', b); poner('/vista', { escena: n }); }); }));
 // Reglas: la app dice cuál manda; aquí solo se muestra
-let reglas = ''; const verReglas = async () => { try { const t = await (await fetch('/reglas')).text(); if (t !== reglas) { reglas = t; const o = JSON.parse(t); $('#porque').textContent = (o.abierta ? 'Abierta. ' : 'Cerrada. ') + (o.porque || ''); $('#porqueCarro').textContent = o.carro ?? ''; document.querySelectorAll('#listaCarro li').forEach(l => { if ((o.carro ?? '').includes(l.dataset.r)) l.setAttribute('aria-current', 'true'); else l.removeAttribute('aria-current'); }); $('#lista').replaceChildren(...o.lista.map((x, i) => { const l = document.createElement('li'), m = document.createElement('small'); l.textContent = `${i + 1}. ${x.cuando}`; m.textContent = x.hace; l.append(m); if (x.id === o.regla) l.setAttribute('aria-current', 'true'); return l; })); } } catch { } setTimeout(verReglas, 500); }; verReglas();
+let reglas = ''; const verReglas = async () => { try { if (document.hidden || document.querySelector('#llave').textContent !== 'Apagar') throw 0; const t = await (await fetch('/reglas')).text(); if (t !== reglas) { reglas = t; const o = JSON.parse(t); $('#porque').textContent = (o.abierta ? 'Abierta. ' : 'Cerrada. ') + (o.porque || ''); $('#porqueCarro').textContent = o.carro ?? ''; document.querySelectorAll('#listaCarro li').forEach(l => { if ((o.carro ?? '').includes(l.dataset.r)) l.setAttribute('aria-current', 'true'); else l.removeAttribute('aria-current'); }); $('#lista').replaceChildren(...o.lista.map((x, i) => { const l = document.createElement('li'), m = document.createElement('small'); l.textContent = `${i + 1}. ${x.cuando}`; m.textContent = x.hace; l.append(m); if (x.id === o.regla) l.setAttribute('aria-current', 'true'); return l; })); } } catch { } setTimeout(verReglas, 700); }; verReglas();
 { const PASOS = [['Enciendo el carro', { marcha: 'P', freno_mano: true, velocidad: 0, direccional: 'Apagada', emergencia: false }], ['Suelto el freno de mano', { freno_mano: false }], ['Reversa', { marcha: 'R', velocidad: 4 }], ['Neutro', { marcha: 'N', velocidad: 0 }], ['Adelante, despacio', { marcha: 'D', velocidad: 8 }], ['Otra reversa', { marcha: 'R', velocidad: 3 }], ['Adelante otra vez', { marcha: 'D', velocidad: 6 }], ['Neutro', { marcha: 'N', velocidad: 0 }], ['Freno de mano: terminé', { freno_mano: true }]];
   let n = 0; const b = $('#cochera'), t = b.textContent; b.onclick = () => { if (n >= PASOS.length) { n = 0; b.textContent = t; return; } cambia(PASOS[n][1]); n++; b.textContent = n < PASOS.length ? `${n}. ${PASOS[n - 1][0]}  ›  sigue: ${PASOS[n][0]}` : `${n}. ${PASOS[n - 1][0]}  ›  empezar de nuevo`; }; }
 boton('#maniobra', 'Abrir la cámara', () => poner('/vista', { camara: true })); boton('#maniobra', 'Volver al inicio', () => poner('/vista', { camara: false }));
@@ -101,7 +114,6 @@ for (const [k, t] of [['contacto', 'Contacto'], ['seguros', 'Seguros']]) boton('
 for (const [k, t] of [['ventilador', 'Ventilador'], ['ac', 'A/C'], ['desemp_tras', 'Desempañador trasero'], ['recirculacion', 'Recirculación']]) boton('#aire', t, si(k), k);
 for (const [k, t] of [['cinturon', 'Conductor sin cinturón'], ['copiloto', 'Copiloto sentado'], ['cinturon_copiloto', 'Cinturón del copiloto']]) boton('#asientos', t, si(k), k);
 for (const k of ['velocidad', 'rpm', 'temp_motor', 'volante']) $('#' + k).oninput = e => cambia({ [k]: +e.target.value });
-document.querySelectorAll('#donde button').forEach(x => x.onclick = () => { poner('/app', { otra: x.dataset.otra === '1' }); document.querySelectorAll('#donde button').forEach(y => y.setAttribute('aria-pressed', String(y === x))); });
 const parar = () => { pasos.forEach(clearTimeout); pasos = []; $('#recorrido').setAttribute('aria-pressed', 'false'); };
 $('#cero').onclick = () => { parar(); cambia({ ...cero }); };
 $('#recorrido').onclick = () => { if (pasos.length) { parar(); return; } $('#recorrido').setAttribute('aria-pressed', 'true');

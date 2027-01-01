@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { vigilar } from '../compilar.mjs';
 import { dedo, imagen } from './emulador.mjs';
 import { carro } from './carro.mjs';
+import { apagar, encender, estado, mira } from './energia.mjs';
 
 const AQUI = fileURLToPath(new URL('.', import.meta.url)), WEB = fileURLToPath(new URL('../../assets/web/', import.meta.url));
 const PUERTO = Number(process.env.PUERTO ?? 4180), TIPOS = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
@@ -19,7 +20,7 @@ const oyentes = new Set();
 let reloj;
 const avisar = () => { clearTimeout(reloj); reloj = setTimeout(() => { for (const o of oyentes) o.write('data: cambio\n\n'); }, 150); };
 
-await vigilar();
+if (!process.env.SOLO_LITE) await vigilar(); // la versión web no hace falta para ver Lite
 watch(WEB, avisar);
 watch(AQUI, (_, f) => { if (f === 'index.html') avisar(); });
 
@@ -34,10 +35,18 @@ createServer(async (q, r) => {
       await appendFile(join(AQUI, 'notas.md'), `## ${new Date().toLocaleString('es-PE')}\n\n${String(n.texto)}\n\nPantalla en ese momento: \`${JSON.stringify(n.estado)}\`\n\n`);
       r.writeHead(204).end(); return;
     }
+    if (url.pathname === '/energia') {
+      if (q.method === 'POST') {
+        if (!/^application\/json/.test(q.headers['content-type'] ?? '')) { r.writeHead(415).end(); return; }
+        let c = ''; for await (const t of q) { c += t; if (c.length > 100) { r.writeHead(413).end(); return; } }
+        if (JSON.parse(c).si) encender(); else apagar();
+      }
+      r.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(estado())); return;
+    }
     // /radio.html: la pantalla del emulador. Solo habla con el emulador, nunca con otro equipo conectado por ADB
     if (url.pathname === '/pantalla') { const d = await adb('exec-out', 'screencap', '-p'); r.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'no-store' }).end(d); return; }
     if (url.pathname === '/video') { // fotos RGBA seguidas; si el navegador se atrasa, se saltan
-      let para = () => {}; const fin = () => { para(); r.end(); };
+      let para = () => {}; const fin = () => { para(); r.end(); }; let cuenta = true; mira(1); r.on('close', () => { if (cuenta) { cuenta = false; mira(-1); } });
       para = imagen(d => { if (!r.writableNeedDrain && d.length === 4096000) r.write(d); }, fin);
       r.writeHead(200, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' }); q.on('close', para); r.on('close', para); return;
     }
@@ -68,11 +77,6 @@ createServer(async (q, r) => {
       if (e.length) await adb('shell', 'am', 'broadcast', '-a', 'pe.radio.rav4.lite.VISTA', ...e);
       if (typeof x.escena === 'string' && (await readdir(ESCENAS)).includes(x.escena)) { const d = '/sdcard/Android/data/pe.radio.rav4.lite/files/vista/camaras.png'; await adb('push', join(ESCENAS, x.escena), d); await adb('shell', 'touch', d); }
       r.writeHead(204).end(); return;
-    }
-    if (url.pathname === '/app' && q.method === 'POST') {
-      if (!/^application\/json/.test(q.headers['content-type'] ?? '')) { r.writeHead(415).end(); return; }
-      let c = ''; for await (const t of q) { c += t; if (c.length > 200) { r.writeHead(413).end(); return; } }
-      await adb('shell', 'am', 'start', ...(JSON.parse(c).otra ? ['-a', 'android.settings.SETTINGS'] : ['-n', 'pe.radio.rav4.lite/.Lite'])); r.writeHead(204).end(); return;
     }
     const web = url.pathname.startsWith('/web/'), base = web ? WEB : AQUI, f = normalize(join(base, decodeURIComponent(web ? url.pathname.slice(5) : url.pathname === '/' ? 'index.html' : url.pathname)));
     if (!f.startsWith(base.endsWith(sep) ? base : base + sep)) { r.writeHead(403).end(); return; }

@@ -664,6 +664,8 @@ public class Lite extends Activity {
     }
     private static int rgb(float[] e, int i) { return 0xFF000000 | Math.round(e[i] * 255) << 16 | Math.round(e[i + 1] * 255) << 8 | Math.round(e[i + 2] * 255); }
 
+    @Override public void startActivity(Intent i) { if (Version.deja(this, i)) super.startActivity(i); }
+
     /** Por qué el carro se ve desde donde se ve. */
     String porqueCarro() { return auto == null ? "" : auto.carro().porque(); }
 
