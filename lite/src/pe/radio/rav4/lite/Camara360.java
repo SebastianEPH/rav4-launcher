@@ -1,6 +1,5 @@
 package pe.radio.rav4.lite;
 
-import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -13,6 +12,7 @@ import android.widget.TextView;
 
 import java.util.Map;
 
+import pe.radio.orbita360.Cuadro;
 import pe.radio.orbita360.Escena;
 import pe.radio.orbita360.Informe;
 import pe.radio.orbita360.Registro;
@@ -181,7 +181,7 @@ final class Camara360 implements Vista360.Anfitrion {
         } }, "informe").start();
     }
 
-    private void avisar(String t, String m) { if (!act.isFinishing()) new AlertDialog.Builder(act, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(t).setMessage(m).setPositiveButton("Listo", null).show(); }
+    private void avisar(String t, String m) { new Cuadro(act, Tono::c).aviso(t, m, "Listo", null, null); }
 
     // ======================= lo que dice el carro =======================
     /** `v` = datos del carro, o null si no están llegando. Se puede llamar seguido: solo cuenta lo que cambia. */

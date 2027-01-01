@@ -38,6 +38,7 @@ final class Colores {
     }
     /** El que toca a esta hora. */
     int toca(int minuto) { return elegido(Horario.dia(minuto)); }
+    String resumen() { return "De día, " + NOMBRE[elegido(true)] + " · de noche, " + NOMBRE[elegido(false)]; }
     boolean abierto() { return panel != null; }
     void cerrar() { if (panel != null) panel.dismiss(); }
 

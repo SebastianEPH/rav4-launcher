@@ -122,7 +122,7 @@ final class Tablero extends View {
         // el logo que sale al encender la radio, del color de las letras: negro en los estilos claros, blanco en los oscuros
         // pegado al borde de la pantalla, a la altura de la hora (más abajo estorbaba): se sale hacia arriba de esta vista
         getLocationInWindow(lugar);
-        float ly = 14 * u - lugar[1], lh = 230 * u * logo.getHeight() / logo.getWidth();
+        float ly = 30 * u - lugar[1], lh = 230 * u * logo.getHeight() / logo.getWidth();
         r.set(w * 0.45f - 115 * u, ly, w * 0.45f + 115 * u, ly + lh);
         r.offset(0, -falta(0) * 90 * u);
         donde.set(r); donde.offset(lugar[0], lugar[1]);

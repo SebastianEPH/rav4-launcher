@@ -36,6 +36,8 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import java.text.Collator;
+import pe.radio.orbita360.Cuadro;
+
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
@@ -640,14 +642,13 @@ public class Lite extends Activity {
     void menu360() { if (camara != null && camara.abierta) camara.alMenu(); startActivity(new Intent().setClassName(this, "pe.radio.orbita360.Menu")); }
 
     private void ajustes() {
-        final String[] q = {"Colores", "Cámara 360", "Adaptador OBD2", "Guardar informe en el USB", "Actualizar Órbita"};
-        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Órbita Lite " + version()).setItems(q, new android.content.DialogInterface.OnClickListener() { public void onClick(android.content.DialogInterface d, int i) {
-            if (i == 0) { closeDrawer(); colores.abrir(); }
-            else if (i == 1) menu360();
-            else if (i == 2) { closeDrawer(); if (auto != null) auto.elegir(); }
-            else if (i == 3) { closeDrawer(); if (camara != null) camara.informe(); }
-            else new Upd(Lite.this, android.R.style.Theme_DeviceDefault_Dialog_Alert).check();
-        } }).setNegativeButton("Cerrar", null).show();
+        Obd o = obd;
+        new Cuadro(this, Tono::c).menu("Ajustes de Órbita", "Versión " + version().replaceFirst("(-local)?(-vista)?$", ""),
+                new Cuadro.Fila(Cuadro.COLORES, "Colores", colores.resumen(), () -> { closeDrawer(); colores.abrir(); }),
+                new Cuadro.Fila(Cuadro.CAMARA, "Cámara 360", "Cómo se abre, guías, grabaciones y calibración", this::menu360),
+                new Cuadro.Fila(Cuadro.OBD, "Adaptador OBD2", o == null ? "Se conecta solo" : o.fase == Obd.VIVO ? "Conectado al carro" : o.mensaje, () -> { closeDrawer(); if (auto != null) auto.elegir(); }),
+                new Cuadro.Fila(Cuadro.INFORME, "Guardar informe", "Fotos y registros en el USB, para revisar una falla", () -> { closeDrawer(); if (camara != null) camara.informe(); }),
+                new Cuadro.Fila(Cuadro.BAJAR, "Actualizar Órbita", "Busca si hay una versión nueva", () -> new Upd(Lite.this, android.R.style.Theme_DeviceDefault_Dialog_Alert).check()));
     }
 
     private void launch(App a) {

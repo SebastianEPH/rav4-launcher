@@ -1,8 +1,6 @@
 package pe.radio.rav4.lite;
 
-import android.app.AlertDialog;
 import android.content.Context;
-import android.content.DialogInterface;
 import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -206,10 +204,8 @@ final class Auto extends LinearLayout {
     /** No hay nada que elegir: la app sabe cuál es. Muestra cómo va y deja buscarlo de nuevo. */
     void elegir() {
         Obd o = act.obd;
-        new AlertDialog.Builder(act, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Adaptador OBD2")
-                .setMessage((o == null ? "" : o.mensaje + "\n\n") + "Se conecta solo. Si tarda: que esté enchufado, con el contacto puesto, y que ningún celular ni computadora lo esté usando.")
-                .setPositiveButton("Buscar de nuevo", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int i) { act.desconectar(); act.conectar(); } })
-                .setNegativeButton("Cerrar", null).show();
+        new pe.radio.orbita360.Cuadro(act, Tono::c).aviso("Adaptador OBD2", (o == null ? "" : o.mensaje + "\n\n") + "Se conecta solo. Si tarda: que esté enchufado, con el contacto puesto, y que ningún celular ni computadora lo esté usando.",
+                "Buscar de nuevo", () -> { act.desconectar(); act.conectar(); }, "Cerrar");
     }
 
     /** Conector OBD2 (16 pines). El color dice cómo va la conexión; al tocarlo se elige el adaptador. */
