@@ -15,21 +15,26 @@ import java.io.InputStream;
 
 /** Solo QA: en vez de la cámara de la radio entrega una foto guardada, para probar sin el carro. No toca la cámara real ni guarda la calibración. */
 final class Camara {
-    static final boolean GRABA = false;   // no prueba el codificador de la radio: así un fallo de grabación no ensucia la prueba de la cámara
+    static final boolean GRABA = true;
+    /** El codificador normal del emulador mezcla pedazos de otras imágenes; en la radio se usa el suyo. */
+    static final String CODIFICADOR = android.os.Build.HARDWARE.equals("ranchu") ? "OMX.google.h264.encoder" : null;
+    static final String DECODIFICADOR = android.os.Build.HARDWARE.equals("ranchu") ? "OMX.google.h264.decoder" : null;
     interface Aviso { void camara(boolean viva, String error); }
 
     private final Servicio s;
     private final Aviso aviso;
-    private final Surface pantalla, video;
+    private final Surface pantalla;
+    private final Grabador g;
+    private byte[] nv21;
     private final HandlerThread hilo = new HandlerThread("camara", android.os.Process.THREAD_PRIORITY_BACKGROUND);
     private final Handler h;
     private final Paint suave = new Paint(Paint.FILTER_BITMAP_FLAG);
     private Bitmap imagen;
     private boolean quiere, visible, grabando, viva;
 
-    Camara(Context c, Surface pantalla, Surface video, Aviso aviso) {
+    Camara(Context c, Surface pantalla, Grabador g, Aviso aviso) {
         s = (Servicio) c;
-        this.pantalla = pantalla; this.video = video; this.aviso = aviso;
+        this.pantalla = pantalla; this.g = g; this.aviso = aviso;
         if (s.cal == null) try { s.cal = new Calibracion(new String(leer("vista360/calibracion.json"), "UTF-8")); } catch (Exception e) { Registro.falla("calibración de ejemplo", e); }
         hilo.start(); h = new Handler(hilo.getLooper());
     }
@@ -48,7 +53,21 @@ final class Camara {
     void terminar() { cerrar(); hilo.quitSafely(); }
     void mostrar(boolean si) { h.post(() -> { visible = si; faltan = 4; h.removeCallbacks(cuadro); h.post(cuadro); }); }
     private int faltan;   // la foto no cambia: unos cuadros al abrir y se deja quieta
-    void grabar(boolean si) { h.post(() -> grabando = si); }
+    void grabar(boolean si) { h.post(() -> { grabando = si; h.removeCallbacks(filma); if (si) h.post(filma); }); }
+
+    /** La foto, 20 veces por segundo, en el formato de la cámara de la radio. */
+    private final Runnable filma = new Runnable() { public void run() {
+        if (!grabando || !quiere || imagen == null) return;
+        h.postDelayed(this, 50);
+        if (nv21 == null) nv21 = Vista360.nv21(imagen);
+        final int w = Calibracion.W, al = Calibracion.H * 4;
+        final long us = System.nanoTime() / 1000;
+        g.h.removeCallbacksAndMessages(nv21);
+        g.h.postAtTime(() -> {
+            java.nio.ByteBuffer y = java.nio.ByteBuffer.wrap(nv21, 0, w * al).slice(), v = java.nio.ByteBuffer.wrap(nv21, w * al, w * al / 2).slice(), u = java.nio.ByteBuffer.wrap(nv21, w * al + 1, w * al / 2 - 1).slice();
+            g.cuadro(y, w, u, v, w, 2, w, al, us);
+        }, nv21, 0);
+    } };
 
     private final Runnable cuadro = new Runnable() { public void run() {
         if (!quiere) return;

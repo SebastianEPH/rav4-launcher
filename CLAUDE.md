@@ -335,7 +335,7 @@ Segunda versión pedida por el usuario: **solo el Cockpit (más el tema de prueb
 - «Ver la cámara completa» (menú → Vistas, encendida): cada cámara entera con los bordes redondos; apagada recorta los lados.
 - **Tocar el carro** va y viene: en el launcher, un toque corto (< 0.28 s) abre la cámara y mantenerlo o arrastrar lo gira; en la cámara, tocarlo la quita desde cualquier vista (`Escena.enCarro`) y vuelve a lo que había antes: CarPlay u otra app si se vino de ahí, o el inicio.
 - Luces de emergencia: muestran la cámara de atrás.
-- **Entrada al encender** (`Lite.entrada`): a oscuras y de frente, encienden los faros, el carro da una vuelta (`Carro3D.entrada`) y los íconos llegan cada grupo desde su lado. Si la cámara 360 se abre antes, se corta al instante (`listo`).
+- **Entrada al encender** (`Lite.entrada`), **una sola vez por encendido de la radio** (`BOOT_COUNT`; atarla al aviso de contacto la dejó en bucle en la mesa): a oscuras y de frente, encienden los faros, el carro da una vuelta (`Carro3D.entrada`) y los íconos llegan cada grupo desde su lado. Si la cámara 360 se abre antes, se corta al instante (`listo`).
 - **Pantalla de apps de Lite**: solo apps, sin títulos ni botones; 5×3 con íconos de 128.
 - Con la 360 en pantalla no sale el aviso de puertas. R cuenta solo si dura 0.25 s (de P a D se pasa por R).
 - Arranca sola recién después de abrirla una vez a mano y que dé imagen; mientras tanto manda la de fábrica. Tras 3 fallos del codificador deja de grabar, para no cortar la imagen.
@@ -350,8 +350,8 @@ Con `-gpu host` el emulador se cae al salir de Órbita: arrancarlo con `-gpu swi
 
 ### Lite en dos versiones: QA y productiva
 - **La QA sirve sin el carro**: siempre usa un carro de ejemplo (`Qa.java`) que se maneja con el botón «Demo», visible también sobre la cámara: palanca, velocidad, timón, puertas, luces, cinturones, aire y recorridos,
-  al instante o a los 5/10 s (para ir a CarPlay). La cámara 360 muestra una foto (`lite/360qa`) y no graba. Las fotos son de la casa del dueño: se meten solo al compilar en su Mac y **ese APK no se publica ni se comparte**.
-  Versión: siempre un número mayor que la última entregada al dueño (`VERSION_CODE=182 VERSION_NAME=1.3.82 lite/build.sh`). En la radio van 1.3.80 y 1.3.81 QA: la próxima publicada debe ser mayor.
+  al instante o a los 5/10 s (para ir a CarPlay). La cámara 360 muestra una foto (`lite/360qa`) y la graba. Las fotos son de la casa del dueño: se meten solo al compilar en su Mac y **ese APK no se publica ni se comparte**.
+  Versión: siempre un número mayor que la última entregada al dueño (`VERSION_CODE=182 VERSION_NAME=1.3.82 lite/build.sh`). Entregada al dueño: productiva 1.3.86 (01-01-2027). La próxima debe ser mayor, también la publicada.
 `lite/build.sh` genera `OrbitaLite.apk` (productiva: `lite/src` + `lite/prod`) y `OrbitaQA.apk` (`lite/src` + `lite/qa`, con el botón Demo y el probador
 del aviso de puertas). **Nada de demo en `lite/src`**: va en `lite/qa` y se engancha por `Extra`/`Version`; el build falla si se cuela. El CI solo publica la productiva.
 El aviso se oculta en reversa (palanca R u orden de la radio) y pita si el carro va a más de 5 km/h.

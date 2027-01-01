@@ -237,7 +237,7 @@ public class Lite extends Activity {
         marcha.run();
         puertasTick.run();
         showAuto(true);   // única pantalla
-        auto.carro().alListo = new Runnable() { public void run() { if (!entro) entrada(); } };
+        auto.carro().alListo = new Runnable() { public void run() { if (entro) return; if (recienEncendida()) entrada(); else listo(); } };
         h.postDelayed(new Runnable() { public void run() { if (!entro) listo(); } }, 5000);
     }
 
@@ -855,6 +855,14 @@ public class Lite extends Activity {
     private View arriba;
     private boolean entro;
 
+    /** Una sola vez por encendido de la radio. Ni los avisos de contacto (sueltan muchos) ni que la app se reinicie la repiten. */
+    private boolean recienEncendida() {
+        int n = Build.VERSION.SDK_INT >= 24 ? Settings.Global.getInt(getContentResolver(), Settings.Global.BOOT_COUNT, -1) : -1;
+        if (n == prefs.getInt("entrada.encendido", -2)) return false;
+        prefs.edit().putInt("entrada.encendido", n).apply();
+        return true;
+    }
+
     /** El carro hace su entrada y después llegan los íconos, cada grupo desde su lado. */
     void entrada() {
         if (!autoOn() || isOpen() || camara != null && camara.abierta) { listo(); return; }
@@ -977,9 +985,7 @@ public class Lite extends Activity {
     private void contacto(Intent i) {
         Object x = i.getExtras() == null ? null : i.getExtras().get("extra_mcu_state");   // la radio lo manda como byte
         if (!(x instanceof Number)) return;
-        boolean antes = accOn;
         accOn = ((Number) x).intValue() == 1;
-        if (accOn && !antes && visible && entro) entrada();   // se encendió el carro y la radio venía de estar dormida
         if (obd != null) obd.pausar(!accOn);
     }
     private boolean accOn = true;
