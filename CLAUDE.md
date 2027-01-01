@@ -341,6 +341,9 @@ que se conecta a ese carro (`lite/vista`). No se entrega. Nada en la pantalla de
 Con `-gpu host` el emulador se cae al salir de Órbita: arrancarlo con `-gpu swiftshader_indirect` (más lento, unos 11 cuadros por segundo; la fluidez real se mide en la radio).
 
 ### Lite en dos versiones: QA y productiva
+- **La QA sirve sin el carro**: siempre usa datos de ejemplo (`Qa.mano`) y la cámara 360 muestra una foto (`lite/360qa`, no toca la cámara real). Las fotos son de la casa del dueño: se meten solo al compilar
+  en su Mac y **ese APK no se publica ni se comparte**. Para instalarla encima de la publicada: `VERSION_CODE=<100+n> VERSION_NAME=1.3.<n> lite/build.sh` con el número del último Release.
+- Tocar el carro en la vista de arriba de la 360 vuelve al launcher.
 `lite/build.sh` genera `OrbitaLite.apk` (productiva: `lite/src` + `lite/prod`) y `OrbitaQA.apk` (`lite/src` + `lite/qa`, con el botón Demo y el probador
 del aviso de puertas). **Nada de demo en `lite/src`**: va en `lite/qa` y se engancha por `Extra`/`Version`; el build falla si se cuela. El CI solo publica la productiva.
 El aviso se oculta en reversa (palanca R u orden de la radio) y pita si el carro va a más de 5 km/h.

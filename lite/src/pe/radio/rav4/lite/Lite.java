@@ -228,9 +228,10 @@ public class Lite extends Activity {
 
     private void askPermissionsOnce() {
         if (Build.VERSION.SDK_INT < 23 || isFinishing()) return;
-        if (checkSelfPermission("android.permission.WRITE_EXTERNAL_STORAGE") != PackageManager.PERMISSION_GRANTED && !prefs.getBoolean("askedStorage", false)) {   // para leer configuracion.json
-            prefs.edit().putBoolean("askedStorage", true).apply();
-            requestPermissions(new String[]{"android.permission.WRITE_EXTERNAL_STORAGE", "android.permission.READ_EXTERNAL_STORAGE"}, 1);
+        if ((checkSelfPermission("android.permission.WRITE_EXTERNAL_STORAGE") != PackageManager.PERMISSION_GRANTED || checkSelfPermission("android.permission.CAMERA") != PackageManager.PERMISSION_GRANTED)
+                && !prefs.getBoolean("askedStorageCam", false)) {   // para leer configuracion.json y para la cámara 360
+            prefs.edit().putBoolean("askedStorageCam", true).apply();
+            requestPermissions(new String[]{"android.permission.WRITE_EXTERNAL_STORAGE", "android.permission.READ_EXTERNAL_STORAGE", "android.permission.CAMERA"}, 1);
         }
         else if (!Settings.System.canWrite(this) && !prefs.getBoolean("askedWrite", false)) {
             prefs.edit().putBoolean("askedWrite", true).apply();
@@ -247,6 +248,7 @@ public class Lite extends Activity {
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
         Config.leer(this, prefs);
+        if (camara != null) camara.iniciar();
         if (code == 1) h.postDelayed(new Runnable() { public void run() { askPermissionsOnce(); } }, 800);
     }
 
@@ -854,9 +856,9 @@ public class Lite extends Activity {
         public void run() {
             h.removeCallbacks(this);
             if (aviso == null) aviso = new Aviso(Lite.this);
-            if (camara != null) camara.avisar(vivo() ? obd.v : null, enReversa(), curKmh, visible);
             Map<String, Object> otro = extra == null ? null : extra.puertas();
-            aviso.actualizar(otro != null ? otro : vivo() ? obd.v : null, otro != null ? ((Number) otro.get("velocidad")).floatValue() : curKmh, (extra == null || !extra.siempre()) && (visible || (camara != null && camara.viendo) || (otro != null ? "R".equals(otro.get("marcha")) : enReversa())));
+            if (camara != null) { if (otro != null) camara.avisar(otro, "R".equals(otro.get("marcha")), ((Number) otro.get("velocidad")).floatValue(), visible); else camara.avisar(vivo() ? obd.v : null, enReversa(), curKmh, visible); }
+            aviso.actualizar(otro != null ? otro : vivo() ? obd.v : null, otro != null ? ((Number) otro.get("velocidad")).floatValue() : curKmh, (camara != null && camara.viendo) || (extra == null || !extra.siempre()) && (visible || (otro != null ? "R".equals(otro.get("marcha")) : enReversa())));
             h.postDelayed(this, otro != null ? 100 : 500);   // con el carro real no espera: el adaptador lo llama apenas cambia una puerta
         }
     };

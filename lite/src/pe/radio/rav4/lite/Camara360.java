@@ -31,7 +31,7 @@ final class Camara360 {
         public void onReceive(Context c, Intent i) { viendo = i.getBooleanExtra("si", false); if (viendo) manual = false; else enviado = ""; ((Lite) act).revisarPuertas(); }
     };
 
-    Camara360(Activity a, SharedPreferences p, Handler h) { act = a; prefs = p; this.h = h; activa = p.getBoolean("camara360", false); a.registerReceiver(rx, new IntentFilter("pe.radio.orbita360.VIENDO")); }
+    Camara360(Activity a, SharedPreferences p, Handler h) { act = a; prefs = p; this.h = h; activa = Version.QA || p.getBoolean("camara360", false); a.registerReceiver(rx, new IntentFilter("pe.radio.orbita360.VIENDO")); }
 
     void soltar() { try { act.unregisterReceiver(rx); } catch (Exception e) { } }
 

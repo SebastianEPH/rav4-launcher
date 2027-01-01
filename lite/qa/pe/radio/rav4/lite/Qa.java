@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
+import android.os.Handler;
 import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.View;
@@ -17,7 +18,7 @@ import android.widget.TextView;
 import java.util.HashMap;
 import java.util.Map;
 
-/** Solo QA: botón "Demo" con el recorrido de ejemplo y el probador del aviso de puertas encima de otras apps. */
+/** Solo QA: siempre con datos de ejemplo, para probar en la radio sin el carro. El botón «Demo» abre la lista de cosas para simular. */
 final class Qa extends Extra {
     private Lite act;
     private Auto auto;
@@ -29,23 +30,50 @@ final class Qa extends Extra {
     @Override void montar(Lite a, Auto au, LinearLayout barra) {
         act = a; auto = au;
         boton = au.boton("Demo", new View.OnClickListener() { public void onClick(View v) {
-            if (panel != null) salir(); else { demo = new Demo(); abrirPanel(); boton.setText("Salir del demo"); auto.pintar(); }
+            if (panel != null) cerrarPanel(); else abrirPanel();
         } });
         barra.addView(boton);
     }
 
-    private void salir() { demo = null; prueba = null; contar(null); cerrarPanel(); boton.setText("Demo"); act.revisarPuertas(); auto.pintar(); }
+    // ======================= carro de ejemplo, quieto con el motor encendido =======================
+    private final Map<String, Object> mano = new HashMap<String, Object>();
+    private final Handler h = new Handler();
+    private String haciendo = "";
+    { cero(); }
+
+    private void cero() {
+        mano.putAll(new Demo().v);
+        mano.put("rpm", 780); mano.put("voltaje", 14.1f); mano.put("compresor", false); mano.put("copiloto", false); mano.put("cinturon_copiloto", false);
+        haciendo = "";
+    }
+
+    private void parar() { h.removeCallbacksAndMessages(null); demo = null; prueba = null; contar(null); }
+
+    /** Pasos: segundo, clave, valor, clave, valor… Al final todo vuelve a cero. */
+    private void maniobra(String nombre, int fin, Object[]... pasos) {
+        parar(); cero();
+        haciendo = nombre;
+        for (final Object[] p : pasos) h.postDelayed(new Runnable() { public void run() {
+            for (int i = 1; i < p.length; i += 2) mano.put((String) p[i], p[i + 1]);
+            act.revisarPuertas();
+        } }, ((Integer) p[0]) * 1000L);
+        h.postDelayed(new Runnable() { public void run() { cero(); act.revisarPuertas(); } }, fin * 1000L);
+    }
+
+    private static Object[] en(Object... x) { return x; }
+
+    private void cambiar(String k) { mano.put(k, !Boolean.TRUE.equals(mano.get(k))); act.revisarPuertas(); }
 
     @Override Map<String, Object> datos() {
         if (prueba != null) return prueba.v;
-        if (demo == null) return null;
+        if (demo == null) return mano;
         demo.avanzar();
         return demo.v;
     }
 
     @Override Map<String, Object> puertas() {
         if (prueba == null) {   // el recorrido completo también avisa cuando se está en otra app
-            if (demo == null) return null;
+            if (demo == null) return mano;
             demo.avanzar();
             return demo.v;
         }
@@ -58,9 +86,9 @@ final class Qa extends Extra {
 
     @Override boolean siempre() { return prueba != null; }
 
-    @Override String titulo() { return prueba != null ? prueba.nombre : "Modo demo: " + demo.texto; }
+    @Override String titulo() { return prueba != null ? prueba.nombre : "Modo demo" + (demo != null ? ": " + demo.texto : haciendo.isEmpty() ? "" : ": " + haciendo); }
     @Override String detalle() { return "Datos de ejemplo, no son de tu carro"; }
-    @Override void soltar() { prueba = null; contar(null); }
+    @Override void soltar() { parar(); }
 
     // ======================= lista de opciones, siempre a la vista mientras el demo está encendido =======================
     private int dp(float x) { return Math.round(x * act.getResources().getDisplayMetrics().density); }
@@ -72,14 +100,27 @@ final class Qa extends Extra {
         aviso = texto("", 13, 0xFFFFC14D);
         aviso.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { Aviso.pedirPermiso(act); } });
         c.addView(aviso);
-        titulo(c, "SE MUEVE SOLO");
-        opcion(c, "Recorrido: puertas, luces y manejo", new Runnable() { public void run() { prueba = null; contar(null); demo = new Demo(); act.revisarPuertas(); } });
+        titulo(c, "CÁMARA 360");
+        opcion(c, "Poner reversa (10 s)", new Runnable() { public void run() { maniobra("Reversa", 11, en(1, "marcha", "R"), en(4, "volante", -250), en(7, "volante", 250)); } });
+        opcion(c, "Direccional izquierda", new Runnable() { public void run() { maniobra("Direccional izquierda", 8, en(1, "direccional", "Izquierda", "marcha", "D", "velocidad", 30)); } });
+        opcion(c, "Direccional derecha", new Runnable() { public void run() { maniobra("Direccional derecha", 8, en(1, "direccional", "Derecha", "marcha", "D", "velocidad", 30)); } });
+        opcion(c, "Ir despacio y luego acelerar", new Runnable() { public void run() { maniobra("Tráfico lento", 22, en(0, "marcha", "D", "velocidad", 40, "rpm", 1700, "freno_mano", false), en(3, "velocidad", 15), en(5, "velocidad", 5, "rpm", 900), en(10, "velocidad", 20), en(14, "velocidad", 35, "rpm", 1700)); } });
+        opcion(c, "Estacionarme", new Runnable() { public void run() { maniobra("Estacionarse", 27, en(0, "marcha", "D", "velocidad", 30, "freno_mano", false, "direccional", "Derecha"), en(5, "velocidad", 0, "freno", true, "direccional", "Apagada"), en(7, "marcha", "R", "freno", false, "velocidad", 4, "volante", -300),
+                en(12, "volante", 200), en(16, "velocidad", 0, "volante", 0, "freno", true), en(18, "marcha", "P", "freno", false, "freno_mano", true), en(23, "puerta_di", true)); } });
+        titulo(c, "CINTURONES Y AIRE");
+        opcion(c, "Conductor sin cinturón", new Runnable() { public void run() { parar(); cambiar("cinturon"); } });
+        opcion(c, "Copiloto sin cinturón", new Runnable() { public void run() { parar(); cambiar("copiloto"); } });
+        opcion(c, "Aire acondicionado", new Runnable() { public void run() { parar(); cambiar("ac"); cambiar("ventilador"); cambiar("compresor"); mano.put("vent_nivel", Boolean.TRUE.equals(mano.get("ventilador")) ? 3 : 0); } });
+        titulo(c, "TODO");
+        opcion(c, "Recorrido completo", new Runnable() { public void run() { parar(); demo = new Demo(); act.revisarPuertas(); } });
+        opcion(c, "Volver a cero", new Runnable() { public void run() { parar(); cero(); act.revisarPuertas(); } });
         titulo(c, "ABRIR EN 5 SEGUNDOS");
         for (int i = 0; i < 5; i++) { final int m = 1 << i; opcion(c, Aviso.NOMBRES[i], new Runnable() { public void run() { probar(m, 0, "P"); } }); }
         opcion(c, "Todas a la vez", new Runnable() { public void run() { probar(31, 0, "P"); } });
         opcion(c, "Conductor, manejando a 40 km/h", new Runnable() { public void run() { probar(1, 40, "D"); } });
         titulo(c, "ENCIMA DE CARPLAY");
-        opcion(c, "Abrir CarPlay y la puerta en 10 s", new Runnable() { public void run() { carplay(); } });
+        opcion(c, "Abrir CarPlay y la puerta en 10 s", new Runnable() { public void run() { carplay(true); } });
+        opcion(c, "Abrir CarPlay y reversa en 10 s", new Runnable() { public void run() { carplay(false); } });
         ScrollView s = new ScrollView(act);
         s.addView(c);
         GradientDrawable g = new GradientDrawable();
@@ -105,13 +146,13 @@ final class Qa extends Extra {
 
     private void titulo(LinearLayout c, String s) { TextView t = texto(s, 12, 0xFF00E5FF); t.setPadding(dp(4), dp(10), 0, dp(4)); c.addView(t); }
 
-    private void opcion(LinearLayout c, String s, final Runnable r) {
+    private void opcion(LinearLayout c, final String s, final Runnable r) {
         TextView t = texto(s, 16, 0xFFFFFFFF);
         t.setPadding(dp(14), dp(11), dp(14), dp(11));
         GradientDrawable g = new GradientDrawable();
         g.setColor(0x1FFFFFFF); g.setCornerRadius(dp(12));
         t.setBackground(g);
-        t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { r.run(); } });
+        t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { if (!s.contains("CarPlay")) cerrarPanel(); r.run(); } });
         LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-1, -2);
         l.bottomMargin = dp(6);
         c.addView(t, l);
@@ -119,13 +160,14 @@ final class Qa extends Extra {
 
     private void probar(int puertas, int vel, String marcha) { lanzar(new Prueba(puertas, 5, 6, vel, marcha)); }
 
-    private void lanzar(Prueba p) { permiso(); prueba = p; act.revisarPuertas(); auto.pintar(); }
+    private void lanzar(Prueba p) { parar(); cero(); prueba = p; act.revisarPuertas(); auto.pintar(); }
 
-    private void carplay() {
+    private void carplay(boolean puerta) {
         if (!permiso()) return;
         Intent i = act.getPackageManager().getLaunchIntentForPackage("com.zjinnova.zlink");
         if (i == null) { aviso.setVisibility(View.VISIBLE); aviso.setText("No encuentro la app de CarPlay (ZLINK) en esta radio."); return; }
-        lanzar(new Prueba(1, 10, 8, 0, "P"));
+        cerrarPanel();
+        if (puerta) lanzar(new Prueba(1, 10, 8, 0, "P")); else maniobra("Reversa", 20, en(10, "marcha", "R"));
         try { act.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception e) { }
     }
 
