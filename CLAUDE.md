@@ -321,7 +321,7 @@ Segunda versión pedida por el usuario: **solo el Cockpit (más el tema de prueb
   3B1 es impar y no entra en la escucha de medio bus: se busca aparte cada 5 s.
 - **Mantener 3 segundos el espacio vacío encima del carro abre ZLINK** (CarPlay), sin ninguna señal ni animación (`Carro3D.encima`). Arrastrar ahí sigue girando el carro.
 - Sin botones de vista: la cámara va sola y el carro se gira con el dedo.
-- **Temperatura del motor** (`Clima.motor`, encima del aire): barra de frío (menos de 70 °C), normal y caliente (desde 105 °C). Límites generales, no de la ficha de Toyota.
+- **Temperatura del motor** (`Clima.motor`, encima del aire): simple, como el indicador del tablero (pedido del dueño): ícono, C, línea con marca y H; sin número ni zonas de colores. Roja desde 105 °C (límite general, no de la ficha de Toyota).
 - **Aire** (`Clima.java`, abajo a la derecha): A/C, ventilador y temperatura de afuera; **sin desempañador** (el dueño pidió quitarlo). confirmados en el carro A/C (3B0), compresor (380 byte 0 bit **7**, no 6), ventilador y temperatura exterior (380). Sin confirmar: nivel, recirculación y
   desempañador delantero (381). El carro no dio la temperatura elegida ni la de cabina.
 
@@ -357,7 +357,7 @@ Con `-gpu host` el emulador se cae al salir de Órbita: arrancarlo con `-gpu swi
 ### Lite en dos versiones: QA y productiva
 - **La QA sirve sin el carro**: siempre usa un carro de ejemplo (`Qa.java`) que se maneja con el botón «Demo», visible también sobre la cámara: palanca, velocidad, timón, puertas, luces, cinturones, aire y recorridos,
   al instante o a los 5/10 s (para ir a CarPlay). La cámara 360 muestra una foto (`lite/360qa`) y la graba. Las fotos son de la casa del dueño: se meten solo al compilar en su Mac y **ese APK no se publica ni se comparte**.
-  Versión: siempre un número mayor que la última entregada al dueño (`VERSION_CODE=182 VERSION_NAME=1.3.82 lite/build.sh`). Entregada al dueño: productiva 1.3.86 (01-01-2027); la 1.3.92 está lista, falta copiarla al USB. La próxima debe ser mayor, también la publicada.
+  Versión: siempre un número mayor que la última entregada al dueño (`VERSION_CODE=182 VERSION_NAME=1.3.82 lite/build.sh`). Entregada al dueño: productiva 1.3.86 (01-01-2027); la 1.3.93 está lista, falta copiarla al USB. La próxima debe ser mayor, también la publicada.
 `lite/build.sh` genera `OrbitaLite.apk` (productiva: `lite/src` + `lite/prod`) y `OrbitaQA.apk` (`lite/src` + `lite/qa`, con el botón Demo y el probador
 del aviso de puertas). **Nada de demo en `lite/src`**: va en `lite/qa` y se engancha por `Extra`/`Version`; el build falla si se cuela. El CI solo publica la productiva.
 El aviso se oculta en reversa (palanca R u orden de la radio) y pita si el carro va a más de 5 km/h.

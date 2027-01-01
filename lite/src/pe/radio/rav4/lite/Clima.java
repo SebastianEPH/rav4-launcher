@@ -11,9 +11,9 @@ import java.util.Map;
 
 /** Abajo a la derecha: la temperatura del motor y, debajo, el aire acondicionado. Solo muestra lo que el carro manda: un dato que no llegó queda con raya o no aparece. */
 final class Clima extends View {
-    private static final int TXT = 0xFFF2F5F7, DIM = 0x8AE2EAF0, FRIO = 0xFF64D2FF, BIEN = 0xFF5FD38A, ROJO = 0xFFFF453A;
-    /** Refrigerante: por debajo, el motor aún está frío; desde TIBIO trabaja normal (lo usual es 80 a 100); desde CALOR hay que parar. */
-    private static final int MIN = 30, TIBIO = 70, CALOR = 105, MAX = 125;
+    private static final int TXT = 0xFFF2F5F7, DIM = 0x8AE2EAF0, FRIO = 0xFF64D2FF, ROJO = 0xFFFF453A;
+    /** Refrigerante: los extremos de la línea y desde dónde se pone roja. Lo usual es 80 a 100 °C, que queda al centro. */
+    private static final int MIN = 50, CALOR = 105, MAX = 126;
     private final android.graphics.RectF r = new android.graphics.RectF();
     private int motor = SIN;
     private static final int SIN = -999;
@@ -48,7 +48,7 @@ final class Clima extends View {
         String[] nombre = {"A/C", "Ventilador", "Afuera", "Aire"};
         int n = dato[3] == null ? 3 : 4;
         float paso = 122 * u, x = getWidth() - n * paso, y = getHeight() - 29 * u;
-        motor(c, getWidth() - 3 * paso, getWidth() - 6 * u);
+        motor(c, getWidth() - 3 * paso, getWidth() - 3 * paso + 190 * u);
         for (int i = 0; i < n; i++, x += paso) {
             if (dato[i] == null) continue;
             icono(c, i, x + 12 * u, y, color[i]);
@@ -60,29 +60,27 @@ final class Clima extends View {
         }
     }
 
-    /** Barra de frío a caliente con la bolita donde está el motor ahora. */
+    /** Como el indicador del tablero del carro: C, una línea con su marca y H. Al centro = normal. Solo cambia de color si se calienta. */
     private void motor(Canvas c, float a, float b) {
-        int zona = motor == SIN ? -1 : motor < TIBIO ? 0 : motor < CALOR ? 1 : 2;
-        int[] col = {FRIO, BIEN, ROJO}, lim = {MIN, TIBIO, CALOR, MAX};
-        String[] nombre = {"Frío", "Normal", "Caliente"};
-        p.setStyle(Paint.Style.FILL);
-        p.setTypeface(Typeface.DEFAULT); p.setTextSize(13 * u); p.setColor(DIM); p.setTextAlign(Paint.Align.LEFT);
-        c.drawText("Temperatura del motor", a, 15 * u, p);
-        p.setTypeface(medio); p.setTextSize(18 * u); p.setColor(zona < 0 ? DIM : zona == 2 ? ROJO : TXT); p.setTextAlign(Paint.Align.RIGHT);
-        c.drawText(zona < 0 ? "—" : motor + " °C", b, 16 * u, p);
-        float y = 31 * u, h = 3 * u;
-        for (int i = 0; i < 3; i++) {
-            float x0 = a + (b - a) * (lim[i] - MIN) / (MAX - MIN) + (i > 0 ? 2 * u : 0), x1 = a + (b - a) * (lim[i + 1] - MIN) / (MAX - MIN) - (i < 2 ? 2 * u : 0);
-            p.setColor(i == zona ? col[i] : col[i] & 0xFFFFFF | 0x48000000);
-            r.set(x0, y - h, x1, y + h); c.drawRoundRect(r, h, h, p);
-            p.setTypeface(i == zona ? medio : Typeface.DEFAULT); p.setTextSize(12 * u); p.setTextAlign(Paint.Align.CENTER); p.setColor(i == zona ? col[i] : DIM);
-            c.drawText(nombre[i], (x0 + x1) / 2, y + 20 * u, p);
-        }
-        if (zona < 0) return;
-        float x = a + (b - a) * (Math.max(MIN, Math.min(MAX, motor)) - MIN) / (MAX - MIN);
-        x = Math.max(a + 7 * u, Math.min(b - 7 * u, x));
-        p.setColor(0xFF12181D); c.drawCircle(x, y, 9.5f * u, p);
-        p.setColor(TXT); c.drawCircle(x, y, 7 * u, p);
+        boolean hay = motor != SIN, mal = hay && motor >= CALOR;
+        float y = getHeight() - 72 * u, x0 = a + 44 * u, x1 = b - 16 * u;
+        // termómetro dentro del agua, el símbolo de los tableros
+        c.save(); c.translate(a + 12 * u, y); c.scale(0.75f * u, 0.75f * u);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.7f); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeJoin(Paint.Join.ROUND); p.setColor(mal ? ROJO : DIM);
+        path.reset();
+        path.moveTo(0, -10); path.lineTo(0, 2); path.moveTo(0, -9); path.lineTo(4, -9); path.moveTo(0, -5); path.lineTo(4, -5);
+        path.moveTo(-10, 4); path.quadTo(-7.5f, 1.5f, -5, 4); path.moveTo(5, 4); path.quadTo(7.5f, 1.5f, 10, 4);
+        path.moveTo(-10, 9.5f); path.quadTo(-7.5f, 7, -5, 9.5f); path.quadTo(-2.5f, 12, 0, 9.5f); path.quadTo(2.5f, 7, 5, 9.5f); path.quadTo(7.5f, 12, 10, 9.5f);
+        c.drawPath(path, p);
+        p.setStyle(Paint.Style.FILL); c.drawCircle(0, 3.5f, 2.6f, p);
+        c.restore();
+        p.setTypeface(medio); p.setTextSize(11 * u); p.setTextAlign(Paint.Align.CENTER); p.setColor(DIM);
+        c.drawText("C", x0 - 10 * u, y + 4 * u, p);
+        p.setColor(mal ? ROJO : DIM); c.drawText("H", x1 + 11 * u, y + 4 * u, p);
+        p.setColor(0x38FFFFFF); r.set(x0, y - u, x1, y + u); c.drawRoundRect(r, 2 * u, 2 * u, p);
+        if (!hay) return;
+        float x = x0 + (x1 - x0) * (Math.max(MIN, Math.min(MAX, motor)) - MIN) / (MAX - MIN);
+        p.setColor(mal ? ROJO : TXT); r.set(x - 2 * u, y - 6 * u, x + 2 * u, y + 6 * u); c.drawRoundRect(r, 2.5f * u, 2.5f * u, p);
     }
 
     /** Íconos propios de trazo, en una cuadrícula de 24. */
