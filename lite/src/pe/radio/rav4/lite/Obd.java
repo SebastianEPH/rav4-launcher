@@ -15,7 +15,6 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.text.SimpleDateFormat;
-import java.util.ArrayDeque;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -59,9 +58,8 @@ final class Obd implements Runnable {
     private final Set<String> vistos = new HashSet<String>();
     private final Map<String, String> crudo = new TreeMap<String, String>();
     private final Map<String, Long> anotado = new HashMap<String, Long>();
-    private final ArrayDeque<String> registro = new ArrayDeque<String>();
+    private final Object registro = new Object();   // candado del archivo
     private FileWriter archivo; private long escrito = 0;
-    volatile String ruta = "";
 
     private interface Closer { void close() throws IOException; }
 
@@ -135,7 +133,7 @@ final class Obd implements Runnable {
             if (bt == null) throw falla("Android no ve ningún Bluetooth en esta radio");
             if (!bt.isEnabled()) throw falla("El Bluetooth de Android está apagado");
             BluetoothDevice d = elegir(bt);
-            if (d == null) throw falla("Ningún adaptador OBD emparejado. Toca «Adaptador»");
+            if (d == null) throw falla("Ningún adaptador OBD emparejado. Toca el ícono OBD2");
             nombre = d.getName() == null ? d.getAddress() : d.getName();
             mensaje = "Conectando con " + nombre;
             BluetoothSocket s = conectar(bt, d);
@@ -469,7 +467,7 @@ final class Obd implements Runnable {
         }
     }
 
-    // ======================= registro (pantalla y archivo) =======================
+    // ======================= registro (solo archivo) =======================
     private void abrirRegistro() {
         try {
             File dir = null;
@@ -478,17 +476,14 @@ final class Obd implements Runnable {
             File f = new File(dir, "obd.txt"), antes = new File(dir, "obd_anterior.txt");
             if (f.exists()) { antes.delete(); f.renameTo(antes); }
             archivo = new FileWriter(f);
-            ruta = f.getAbsolutePath();
         } catch (Exception e) { archivo = null; }
     }
 
     private static String hora() { return new SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(new Date()); }
 
-    private void anotar(String s) {
+    void anotar(String s) {
         String l = hora() + "  " + s;
         synchronized (registro) {
-            registro.addLast(l);
-            if (registro.size() > 60) registro.removeFirst();
             escribirArchivo(l, true);
         }
     }
@@ -509,17 +504,6 @@ final class Obd implements Runnable {
     private void escribirArchivo(String l, boolean ya) {
         if (archivo == null || escrito > 5000000) return;
         try { archivo.write(l + "\n"); escrito += l.length() + 1; if (ya) archivo.flush(); } catch (IOException e) { archivo = null; }
-    }
-
-    String textoRegistro() {
-        StringBuilder s = new StringBuilder(ritmoPuertas).append(ritmoPuertas.isEmpty() ? "" : "\n\n");
-        synchronized (registro) {
-            for (String l : registro) s.append(l).append('\n');
-            s.append("\nMensajes distintos recibidos del carro: ").append(crudo.size()).append('\n');
-            for (Map.Entry<String, String> e : crudo.entrySet()) s.append(e.getKey()).append(' ').append(e.getValue().substring(3)).append('\n');
-        }
-        if (ruta.length() > 0) s.append("\nArchivo: ").append(ruta);
-        return s.toString();
     }
 
     private void dormir(long ms) {

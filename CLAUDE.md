@@ -260,16 +260,17 @@ Segunda versión pedida por el usuario: **solo el Cockpit (más el tema de prueb
 - Funciones automáticas: brillo mínimo 18 %, brillo por horario fijo (`7:90,19:55,22:25`, curva) con la misma protección
   anti-parpadeo, y "Buscar actualización" (botón en el cajón; `Upd.java`, deja elegir Lite o Completa).
 - **Tema "Auto 3D"** (botón arriba a la derecha): `Carro3D.java` dibuja el carro con OpenGL ES 3 directo (sin WebView ni librerías) y `Tablero.java` los datos encima;
-  "Todos los datos" muestra la lista completa. El modelo es `lite/assets/carro.bin`, con sombras y reflejos ya calculados: se genera con `cd auto3d && npm run nativo`
-  (`exportar.ts`; si cambia el formato, cambiarlo también en `Carro3D.java`). Tiempos y cuadros por segundo reales: botón "Registro".
+  El modelo es `lite/assets/carro.bin`, con sombras y reflejos ya calculados: se genera con `cd auto3d && npm run nativo`
+  (`exportar.ts`; si cambia el formato, cambiarlo también en `Carro3D.java`). Tiempos y cuadros por segundo reales: en `obd.txt`, cada minuto.
 - **Botón Demo** (`Demo.java`): TEMPORAL, pedido por el usuario para ver el tema sin adaptador. Quitarlo cuando ya use los datos reales.
-- **Lista de datos** (antes tema "Auto · OBD"; se recuerda en la pref `auto`): puertas, luces, seguros, palanca,
+- **Pantalla limpia (pedido del dueño)**: sin «Todos los datos», «Registro» ni «Adaptador»; solo un ícono OBD2 (color = estado de la conexión) que al tocarlo abre la lista de Bluetooth. No volver a ponerlos.
+- **Datos del carro** (el tema elegido se recuerda en la pref `auto`): puertas, luces, seguros, palanca,
   aire, etc. leídos con el adaptador OBD2 Bluetooth (Vgate iCar Pro 2S, ELM327). `Obd.java` = conexión y decodificación (protocolo portado de
   `../rav4-scanner`: `servidor/elm.ts`, `servidor/motor.ts`, `compartido/can.ts`); `Auto.java` = pantalla.
   - **Para que el adaptador no se apague**: una sola conexión siempre abierta y nunca callada (escucha `ATMA`; con el carro apagado pide `ATRV` cada
     pocos segundos) y reconexión sola (cada 2 s, luego 8 s). Admite **una sola conexión**: al volver al Cockpit se suelta.
   - Con el carro apagado no se le pregunta nada al carro, solo al adaptador. Usa Bluetooth clásico (`V-LINK`); `IOS-Vlink` es solo para iPhone.
-  - Registro: botón "Registro" y archivo `Android/data/pe.radio.rav4.lite/files/obd.txt` (en el USB si hay uno puesto).
+  - Registro: solo en el archivo `Android/data/pe.radio.rav4.lite/files/obd.txt` (en el USB si hay uno puesto).
   - En el emulador no hay Bluetooth: `Obd` se conecta por TCP a `10.0.2.2:35000`; ahí se expone `enlaceSimulado` de `../rav4-scanner/servidor/simulador.ts`.
   - **Falta confirmar en la radio** que Android permita usar su Bluetooth con el adaptador. Si no, buscar un OBD por USB.
 - Las vistas (`Gfx.java`) son copia liviana de `Views` (Road/Gauge/Compass/Bar). Si se cambia el Cockpit, copiar a mano.
