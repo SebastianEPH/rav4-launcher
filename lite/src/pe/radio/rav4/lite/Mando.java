@@ -11,7 +11,7 @@ import android.view.View;
 
 /** Accesos de la columna izquierda (cámara 360, volumen, brillo, Bluetooth, Wi-Fi) y la barra para arrastrar que abren los dos primeros. */
 final class Mando extends View {
-    static final int VOLUMEN = 0, BRILLO = 1, BLUETOOTH = 2, WIFI = 3, CAMARA = 4, APPS = 5;
+    static final int VOLUMEN = 0, BRILLO = 1, BLUETOOTH = 2, WIFI = 3, CAMARA = 4, APPS = 5, CELULAR = 6;
     private static final int TXT = 0xFFF2F5F7;
 
     interface Cambio { void poner(float valor, boolean fin); }
@@ -29,7 +29,7 @@ final class Mando extends View {
         super(c);
         this.tipo = tipo; this.cambio = cambio;
         u = getResources().getDisplayMetrics().density;
-        setContentDescription(new String[]{"Volumen", "Brillo", "Bluetooth", "Wi-Fi", "Cámara 360", "Todas las apps"}[tipo]);
+        setContentDescription(new String[]{"Volumen", "Brillo", "Bluetooth", "Wi-Fi", "Cámara 360", "Todas las apps", "Teléfono en la pantalla"}[tipo]);
     }
 
     /** `v`: de 0 a 1; `on`: encendido o conectado. Mientras se arrastra manda el dedo. */
@@ -81,6 +81,11 @@ final class Mando extends View {
             r.set(-3.6f, -6.5f, 3.6f, 6.5f); c.drawRoundRect(r, 2.4f, 2.4f, p);
             c.drawLine(-2, -2.2f, 2, -2.2f, p);
             r.set(-10, -10, 10, 10); path.addArc(r, -50, 100); path.addArc(r, 130, 100);
+        } else if (tipo == CELULAR) {   // la pantalla de la radio con el teléfono delante
+            path.moveTo(0, 5.5f); path.lineTo(-7.5f, 5.5f); path.quadTo(-10, 5.5f, -10, 3); path.lineTo(-10, -6); path.quadTo(-10, -8.5f, -7.5f, -8.5f); path.lineTo(7.5f, -8.5f); path.quadTo(10, -8.5f, 10, -6); path.lineTo(10, -5);
+            path.moveTo(-5, 9); path.lineTo(0, 9);
+            r.set(3.5f, -1.5f, 10.5f, 10); c.drawRoundRect(r, 1.9f, 1.9f, p);
+            c.drawPoint(7, 7.2f, p);
         } else if (tipo == APPS) {   // cuatro cuadros redondeados
             for (int k = 0; k < 4; k++) { float a = k % 2 == 0 ? -8.5f : 1.5f, b = k < 2 ? -8.5f : 1.5f; r.set(a, b, a + 7, b + 7); c.drawRoundRect(r, 2.2f, 2.2f, p); }
         } else {

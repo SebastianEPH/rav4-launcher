@@ -310,7 +310,7 @@ Segunda versión pedida por el usuario: **solo el Cockpit (más el tema de prueb
 ### Pantalla de Lite: decisiones del dueño
 - Única pantalla: el carro 3D. Sin botón «Cockpit» (su código sigue porque se ve un instante al arrancar).
 - **Las puertas abiertas NUNCA van en rojo**: conservan su pintura, con una franja de luz blanca muy leve. El aviso encima de otras apps dice solo «Puerta abierta».
-- **Columna izquierda**: proyección (máx. 2 apps) y accesos a cámara 360, volumen y brillo (abren una barra para arrastrar), Bluetooth y Wi-Fi (`Mando.java`, `Estado.java`).
+- **Columna izquierda**: proyección (máx. 2 apps; ZLINK con ícono propio de trazo, `Mando.CELULAR`, pedido del dueño) y accesos a cámara 360, volumen y brillo (abren una barra para arrastrar), Bluetooth y Wi-Fi (`Mando.java`, `Estado.java`).
 - **El adaptador OBD2 se conecta SOLO** (pedido del dueño: no preguntarle cuál es). `Obd`: el último que funcionó → el emparejado → buscarlo y emparejarlo con 1234, y recién después conectar (hacerlo a la vez falla: pasó en el carro).
   Se llama `Android-Vlink` en la radio y `V-LINK` en la Mac; `IOS-Vlink` es de iPhone y se descarta siempre. **Confirmado en el carro (01-01-2027)**: el Bluetooth de Android de la radio sirve.
 - **Se duerme y se despierta solo** (como `../rav4-scanner`): tras 4 min sin que el carro hable se suelta para que el adaptador descanse, y se asoma cada minuto. Lo despiertan el aviso de contacto, la pantalla al encenderse, el fin
@@ -355,7 +355,7 @@ Con `-gpu host` el emulador se cae al salir de Órbita: arrancarlo con `-gpu swi
 ### Lite en dos versiones: QA y productiva
 - **La QA sirve sin el carro**: siempre usa un carro de ejemplo (`Qa.java`) que se maneja con el botón «Demo», visible también sobre la cámara: palanca, velocidad, timón, puertas, luces, cinturones, aire y recorridos,
   al instante o a los 5/10 s (para ir a CarPlay). La cámara 360 muestra una foto (`lite/360qa`) y la graba. Las fotos son de la casa del dueño: se meten solo al compilar en su Mac y **ese APK no se publica ni se comparte**.
-  Versión: siempre un número mayor que la última entregada al dueño (`VERSION_CODE=182 VERSION_NAME=1.3.82 lite/build.sh`). Entregada al dueño: productiva 1.3.86 (01-01-2027); la 1.3.89 está lista, falta copiarla al USB. La próxima debe ser mayor, también la publicada.
+  Versión: siempre un número mayor que la última entregada al dueño (`VERSION_CODE=182 VERSION_NAME=1.3.82 lite/build.sh`). Entregada al dueño: productiva 1.3.86 (01-01-2027); la 1.3.90 está lista, falta copiarla al USB. La próxima debe ser mayor, también la publicada.
 `lite/build.sh` genera `OrbitaLite.apk` (productiva: `lite/src` + `lite/prod`) y `OrbitaQA.apk` (`lite/src` + `lite/qa`, con el botón Demo y el probador
 del aviso de puertas). **Nada de demo en `lite/src`**: va en `lite/qa` y se engancha por `Extra`/`Version`; el build falla si se cuela. El CI solo publica la productiva.
 El aviso se oculta en reversa (palanca R u orden de la radio) y pita si el carro va a más de 5 km/h.

@@ -521,7 +521,15 @@ public class Lite extends Activity {
 
     private void fillDock(List<App> d) {
         dock.removeAllViews();
+        boolean celular = false;
         for (final App a : d) {
+            if (!celular && a.pkg.contains("zjinnova")) {   // ZLINK: ícono propio, a juego con los demás de la columna (pedido del dueño). En la lista de apps va el suyo
+                celular = true;
+                View m = new Mando(this, Mando.CELULAR, null);
+                m.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { launch(a); } });
+                dock.addView(m, new LinearLayout.LayoutParams(-1, dp(72)));
+                continue;
+            }
             ImageView iv = new ImageView(this);
             iv.setImageDrawable(a.icon);   // ícono real, sin placa ni contorno
             iv.setPadding(dp(10), dp(10), dp(10), dp(10));
