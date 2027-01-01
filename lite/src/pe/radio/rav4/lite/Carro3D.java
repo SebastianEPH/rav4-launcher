@@ -993,7 +993,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
             int forma = l == AUX_BORDE ? 1 : l == BARRA ? 2 : 0;
             if (forma == 0) GLES30.glDisable(GLES30.GL_DEPTH_TEST); else { GLES30.glEnable(GLES30.GL_DEPTH_TEST); f = Math.min(1, f * 1.25f); }   // a estos los tapa lo que sobresalga más de 1.3 cm, como la visera del faro
             GLES30.glUniform1f(u(progDestello, "forma"), forma);
-            GLES30.glBlendEquation(forma == 2 ? GLES30.GL_MAX : GLES30.GL_FUNC_ADD);   // la barra no suma: así conserva su amarillo patito en vez de aclararse a limón
+            GLES30.glBlendEquation(forma == 2 ? GLES30.GL_MAX : GLES30.GL_FUNC_ADD);   // la barra no suma: así sale su amarillo puro, sin aclararse
             GLES30.glUniform3f(u(progDestello, "c"), c[0], c[1], c[2]);
             if (forma == 0) GLES30.glUniform2f(u(progDestello, "t"), h[4] / 2 * P[0], h[4] / 2 * P[5]);
             else GLES30.glUniform2f(u(progDestello, "t"), (forma == 1 ? 0.0705f : 0.2447f) + ALCANCE, (forma == 1 ? 0.0705f : 0.0075f) + ALCANCE);
