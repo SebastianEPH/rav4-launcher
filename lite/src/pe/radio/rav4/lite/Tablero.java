@@ -36,12 +36,17 @@ final class Tablero extends View {
 
     void poner(Map<String, Object> v, boolean vivo, float vel, float bat, String aviso) {
         this.v = v; this.vivo = vivo; this.vel = vel; this.bat = bat; this.aviso = aviso;
-        String s = v.toString() + vivo + Math.round(vel) + bat + aviso + (gira() ? SystemClock.uptimeMillis() % 720 < 380 : "");
+        String s = v.toString() + vivo + Math.round(vel) + bat + aviso + (gira() ? SystemClock.uptimeMillis() % 720 < 380 : "") + (sinCinturon() != 0 ? SystemClock.uptimeMillis() / 90 : "");
         if (!s.equals(antes)) { antes = s; invalidate(); }
     }
 
     private boolean si(String k) { return vivo && Boolean.TRUE.equals(v.get(k)); }
     private boolean gira() { return si("emergencia") || (vivo && ("Izquierda".equals(v.get("direccional")) || "Derecha".equals(v.get("direccional")))); }
+
+    /** Quién va sin cinturón: 1 conductor, 2 copiloto, 3 los dos. El carro no avisa si hay alguien en el asiento del conductor: se supone que sí, con su puerta cerrada. */
+    private int sinCinturon() {
+        return (si("cinturon") && "ON".equals(v.get("llave")) && !si("puerta_di") ? 1 : 0) | (si("copiloto") && Boolean.FALSE.equals(v.get("cinturon_copiloto")) ? 2 : 0);
+    }
 
     @Override public boolean onTouchEvent(MotionEvent e) { return carro != null && carro.tocar(e); }
 
@@ -111,6 +116,13 @@ final class Tablero extends View {
             texto(c, s, cx, by + 7 * u, 20, grave ? 0xFFFFFFFF : 0xFF1C1200, true, M);
         } else if (aviso.length() > 0) texto(c, aviso, cx, by + 7 * u, 18, DIM, false, M);
 
+        int sin = sinCinturon();
+        if (sin == 0) desdeCinturon = 0;
+        else {
+            if (desdeCinturon == 0) desdeCinturon = SystemClock.uptimeMillis();
+            asientos(c, sin, Math.min(1, (SystemClock.uptimeMillis() - desdeCinturon) / 260f));
+        }
+
         // testigos
         for (int i = 0; i < TESTIGOS.length; i++) {
             String k = TESTIGOS[i];
@@ -118,6 +130,51 @@ final class Tablero extends View {
             int col = !on ? (sabe ? 0x61F2F5F7 : 0x24F2F5F7) : i == 2 ? 0xFF3B9DFF : i >= 4 && i <= 6 ? ROJO : i == 7 ? TXT : VERDE;
             testigo(c, i, (28 + i * 49) * u, h - 29 * u, 1.35f * u, col);
         }
+    }
+
+    private long desdeCinturon;
+
+    /** Los cinco asientos vistos desde arriba, con el frente hacia arriba. Solo aparece si alguien va sin cinturón. */
+    private void asientos(Canvas c, int sin, float entra) {
+        if (entra < 1) postInvalidateOnAnimation();
+        float late = 0.5f + 0.5f * (float) Math.sin(SystemClock.uptimeMillis() / 900.0 * 2 * Math.PI), ancho = 238 * u, alto = 262 * u;
+        c.save();
+        c.translate(getWidth() - 244 * u + (1 - entra) * 40 * u, 340 * u);
+        c.saveLayerAlpha(0, 0, ancho, alto, Math.round(255 * entra));
+        p.setStyle(Paint.Style.FILL); p.setColor(0xE60E1418);
+        r.set(0, 0, ancho, alto); c.drawRoundRect(r, 22 * u, 22 * u, p);
+        texto(c, "Sin cinturón", ancho / 2, 32 * u, 19, ROJO, true, Paint.Align.CENTER);
+        texto(c, sin == 3 ? "Conductor y copiloto" : sin == 1 ? "Conductor" : "Copiloto", ancho / 2, 53 * u, 14, DIM, false, Paint.Align.CENTER);
+        boolean cop = si("copiloto");
+        asiento(c, 74, 74, 62, (sin & 1) != 0 ? 2 : 1, late);
+        asiento(c, 164, 74, 62, (sin & 2) != 0 ? 2 : cop ? 1 : 0, late);
+        for (int i = 0; i < 3; i++) asiento(c, 53 + i * 66, 172, 54, 0, late);   // atrás el carro no tiene sensores: siempre apagados
+        c.restore();
+        c.restore();
+    }
+
+    /** `como`: 0 vacío o sin dato, 1 con cinturón, 2 sin cinturón (late en rojo y el cinturón se cruza una y otra vez). */
+    private void asiento(Canvas c, float x, float y, float w, int como, float late) {
+        c.save(); c.translate(x * u, y * u); float e = w / 58 * u; c.scale(e, e);
+        if (como == 2) { p.setStyle(Paint.Style.FILL); p.setColor(Math.round(20 + 70 * late) << 24 | 0xFF5A4D); r.set(-35, -5, 35, 83); c.drawRoundRect(r, 17, 17, p); }
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(como == 2 ? 0xFF4A2022 : como == 1 ? 0xFF3A464E : 0xFF1F282D);
+        r.set(-24, 2, 24, 50); c.drawRoundRect(r, 11, 11, p);          // base
+        r.set(-27, 46, 27, 66); c.drawRoundRect(r, 9, 9, p);           // respaldo
+        r.set(-13, 67, 13, 77); c.drawRoundRect(r, 5, 5, p);           // cabecera
+        if (como > 0) {
+            int piel = como == 2 ? 0xFFFFD9D5 : 0xFFE6EDF1;
+            p.setColor(piel); r.set(-20, 34, 20, 56); c.drawRoundRect(r, 11, 11, p);   // hombros
+            p.setColor(como == 2 ? 0xFF4A2022 : 0xFF3A464E); c.drawCircle(0, 44, 12.5f, p);
+            p.setColor(piel); c.drawCircle(0, 44, 10, p);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeWidth(4.5f);
+            float k = como == 1 ? 1 : Math.min(1, SystemClock.uptimeMillis() % 1800 / 1100f);
+            k = k * k * (3 - 2 * k);
+            p.setColor(como == 1 ? VERDE : ROJO);
+            c.drawLine(-19, 34, -19 + 36 * k, 34 - 24 * k, p);
+            if (como == 2) { p.setStyle(Paint.Style.FILL); c.drawCircle(17, 10, 4 + 1.5f * late, p); }
+        }
+        c.restore();
     }
 
     private void flecha(Canvas c, float x, float y, int s) {

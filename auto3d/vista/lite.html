@@ -35,6 +35,8 @@ label { display: grid; grid-template-columns: 74px 1fr 74px; gap: 8px; align-ite
   <label>Motor<input type="range" id="rpm" min="0" max="6000" step="50"><output></output></label>
   <label>Volante<input type="range" id="volante" min="-450" max="450" step="10"><output></output></label>
   <h2>Luces</h2><div class="f" id="luces"></div>
+  <h2>Asientos</h2><div class="f" id="asientos"></div>
+  <h2>Aire acondicionado</h2><div class="f" id="aire"></div>
   <h2>Otros</h2><div class="f" id="otros"></div>
   <h2>Todo junto</h2><div class="f"><button id="recorrido">Recorrido automático</button><button id="cero">Volver a cero</button></div>
 </aside></div>
@@ -73,7 +75,9 @@ boton('#puertas', 'Todas', () => { const a = !P.every(([k]) => c[k]); cambia(Obj
 for (const m of ['P', 'R', 'N', 'D']) boton('#palanca', m, () => cambia({ marcha: m }), 'marcha', m);
 for (const [k, t] of [['luz_posicion', 'Posición'], ['luz_baja', 'Bajas'], ['luz_alta', 'Altas'], ['luz_niebla', 'Neblineros'], ['emergencia', 'Emergencia']]) boton('#luces', t, si(k), k);
 for (const d of ['Izquierda', 'Derecha']) boton('#luces', 'Direccional ' + d.toLowerCase(), () => cambia({ direccional: c.direccional === d ? 'Apagada' : d }), 'direccional', d);
-for (const [k, t] of [['contacto', 'Contacto'], ['seguros', 'Seguros'], ['cinturon', 'Cinturón suelto'], ['freno_mano', 'Freno de mano'], ['freno', 'Pisar freno'], ['ac', 'Aire']]) boton('#otros', t, si(k), k);
+for (const [k, t] of [['contacto', 'Contacto'], ['seguros', 'Seguros'], ['freno_mano', 'Freno de mano'], ['freno', 'Pisar freno']]) boton('#otros', t, si(k), k);
+for (const [k, t] of [['ventilador', 'Ventilador'], ['ac', 'A/C'], ['desemp_tras', 'Desempañador trasero'], ['recirculacion', 'Recirculación']]) boton('#aire', t, si(k), k);
+for (const [k, t] of [['cinturon', 'Conductor sin cinturón'], ['copiloto', 'Copiloto sentado'], ['cinturon_copiloto', 'Cinturón del copiloto']]) boton('#asientos', t, si(k), k);
 for (const k of ['velocidad', 'rpm', 'volante']) $('#' + k).oninput = e => cambia({ [k]: +e.target.value });
 document.querySelectorAll('#donde button').forEach(x => x.onclick = () => { poner('/app', { otra: x.dataset.otra === '1' }); document.querySelectorAll('#donde button').forEach(y => y.setAttribute('aria-pressed', String(y === x))); });
 const parar = () => { pasos.forEach(clearTimeout); pasos = []; $('#recorrido').setAttribute('aria-pressed', 'false'); };

@@ -330,7 +330,7 @@ final class Obd implements Runnable {
     private void trabajar() throws IOException {
         boolean vivo = false;
         int cortes = 0, turno = 0;
-        long clima = 0, km = 0, fondo = 0;
+        long clima = 0, km = 0, fondo = 0, asientos = 0;
         while (sigue) {
             long t0 = SystemClock.elapsedRealtime();
             if (vivo) {
@@ -338,6 +338,9 @@ final class Obd implements Runnable {
                 if (tranquilo && t0 >= clima) {
                     escuchar("200", "25E", t0 + 900, 1200, "381");   // deja pasar 381 y también 620
                     clima = SystemClock.elapsedRealtime() + (vistos.contains("381") ? 8000 : 30000);
+                } else if (t0 >= asientos && t0 - movido > 1500) {
+                    escuchar("220", "26E", t0 + 1300, 1200, "3B1");   // el carro lo manda una vez por segundo; también pasa 620
+                    asientos = SystemClock.elapsedRealtime() + (vistos.contains("3B1") ? 5000 : 30000);
                 } else if (tranquilo && t0 >= km) {
                     escuchar("600", "7CE", t0 + 900, 1200, "611");   // 611 y también 620
                     km = SystemClock.elapsedRealtime() + (vistos.contains("611") ? 60000 : 30000);
@@ -345,7 +348,7 @@ final class Obd implements Runnable {
                     preguntar(turno++);
                     fondo = SystemClock.elapsedRealtime() + 2500;
                 }
-                long t = SystemClock.elapsedRealtime(), hasta = Math.max(t + 1000, Math.min(fondo, clima));
+                long t = SystemClock.elapsedRealtime(), hasta = Math.max(t + 1000, Math.min(asientos, Math.min(fondo, clima)));
                 if (cortes < 3) {   // medio bus de corrido: todo lo que se ve en pantalla llega al instante
                     boolean c = escuchar("000", "001", hasta, 1200);
                     long duro = SystemClock.elapsedRealtime() - t;
@@ -375,11 +378,8 @@ final class Obd implements Runnable {
     /** Una sola pregunta por vez: la temperatura seguido; lo demás, que cambia lento, de vez en cuando. */
     private void preguntar(int turno) throws IOException {
         if (turno % 2 == 0) { int x = dato("7E0", "0105"); if (x >= 0) v.put("temp_motor", x - 40); return; }
-        switch (turno / 2 % 3) {
-            case 0: voltaje(); break;
-            case 1: { int x = dato("7C0", "2129"); if (x >= 0) v.put("combustible", x / 2f); break; }
-            default: { int x = dato("7C4", "2122"); if (x >= 0) v.put("exterior", Math.round((x * 0.35f - 23.3f) * 10) / 10f); }
-        }
+        if (turno / 2 % 2 == 0) { voltaje(); return; }
+        int x = dato("7C0", "2129"); if (x >= 0) v.put("combustible", x / 2f);
     }
 
     // ---- qué tan al instante llegan las puertas ----
@@ -449,6 +449,8 @@ final class Obd implements Runnable {
             poner("maletera", bit(b, 5, 1));
             v.put("llave", bit(b, 4, 5) ? "ON" : bit(b, 4, 4) ? "Accesorios" : "Apagada");
             v.put("freno_mano", bit(b, 7, 4)); v.put("cinturon", bit(b, 7, 6));
+        } else if (id.equals("3B1") && n >= 4) {   // airbag. Códigos de 2 bits: 1 = sí, 2 = no; otro = no sabe
+            sino("copiloto", b[3] >> 2 & 3); sino("cinturon_copiloto", b[3] & 3);
         } else if (id.equals("614") && n >= 4) {
             int d = b[3] >> 4 & 3;
             v.put("direccional", d == 1 ? "Izquierda" : d == 2 ? "Derecha" : "Apagada");
@@ -460,12 +462,17 @@ final class Obd implements Runnable {
         else if (id.equals("3BC") && n >= 2) {
             int m = b[1] & 0x3F;
             v.put("marcha", m == 0 ? "D" : m == 1 ? "S" : m == 8 ? "N" : m == 16 ? "R" : m == 32 ? "P" : "–");
-        } else if (id.equals("380") && n >= 2) { v.put("ac", bit(b, 0, 6)); v.put("ventilador", bit(b, 1, 7)); }
+        } else if (id.equals("380") && n >= 2) {   // en esta RAV4 el compresor es el bit 7; el 6, de otras Toyota, no cambia
+            v.put("compresor", bit(b, 0, 7)); v.put("ventilador", bit(b, 1, 7));
+            if (n >= 7) v.put("exterior", Math.round((byte) b[6] * 6.25f) / 10f);
+        } else if (id.equals("3B0") && n >= 6) { v.put("ac", bit(b, 5, 3)); v.put("desemp_tras", bit(b, 0, 7)); }
         else if (id.equals("381") && n >= 3) {
-            v.put("ac_auto", bit(b, 1, 7)); v.put("desempanador", bit(b, 1, 5)); v.put("desemp_tras", bit(b, 1, 4));
+            v.put("ac_auto", bit(b, 1, 7)); v.put("desempanador", bit(b, 1, 5)); v.put("aire_afuera", bit(b, 1, 1));
             v.put("recirculacion", bit(b, 1, 2)); v.put("vent_nivel", b[2] & 15);
         }
     }
+
+    private void sino(String k, int c) { if (c == 1 || c == 2) v.put(k, c == 1); else v.remove(k); }
 
     // ======================= registro (solo archivo) =======================
     private void abrirRegistro() {

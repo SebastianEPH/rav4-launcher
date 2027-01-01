@@ -308,6 +308,15 @@ Segunda versión pedida por el usuario: **solo el Cockpit (más el tema de prueb
 - **NUNCA escribir la placa real** en código, documentación, commits, capturas subidas ni APK: el repositorio es público. En la Mac está en `OrbitaLauncher/` (ignorado por git), listo para copiar al USB.
 - `carro.bin` solo trae dónde van las placas; el número lo dibuja `Carro3D.placas`.
 
+### Pantalla de Lite: decisiones del dueño
+- Única pantalla: el carro 3D. Sin botón «Cockpit» (su código sigue porque se ve un instante al arrancar).
+- **Las puertas abiertas NUNCA van en rojo**: conservan su pintura, con una franja de luz blanca muy leve. El aviso encima de otras apps dice solo «Puerta abierta».
+- **Cinturones** (`Tablero.asientos`): abajo a la derecha, solo si alguien va sin cinturón. Conductor: mensaje 620 (no hay sensor de ocupación: se supone que está si el contacto está puesto
+  y su puerta cerrada). Copiloto sentado y su cinturón: 3B1, bytes 3 bits 3-2 y 1-0 (1 = sí, 2 = no; el 2 se vio en el carro, **el 1 falta confirmarlo**). Atrás no hay señales.
+  3B1 es impar y no entra en la escucha de medio bus: se busca aparte cada 5 s.
+- **Aire** (`Clima.java`, franja de arriba): confirmados en el carro A/C (3B0), compresor (380 byte 0 bit **7**, no 6), ventilador y temperatura exterior (380). Sin confirmar: nivel, recirculación y
+  desempañador delantero (381). El carro no dio la temperatura elegida ni la de cabina.
+
 ### Ver la productiva en el navegador, con botones afuera
 http://localhost:4180/lite.html (`npm run vista`; otro puerto con `PUERTO=4181`). La pantalla es la productiva, sin demo; los botones están **fuera** de ella y mueven un carro simulado
 (`auto3d/vista/carro.mjs`, habla como el adaptador en el puerto 35000). Se instala en el emulador `lite/build/OrbitaVista.apk` (`VISTA=1 lite/build.sh`): mismo `lite/src`, solo cambia

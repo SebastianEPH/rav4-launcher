@@ -74,7 +74,6 @@ public class Lite extends Activity {
     private TextView clock, date, topBatt, tripBig, tripSub, battV, battState, motorV, motorSub;
     private LinearLayout dock, row;
     private View gaugeView, rightView;
-    private TextView themeBtn;
     private Auto auto;   // se crea recién al elegir ese tema
     private FrameLayout drawer;
     private LinearLayout dots;
@@ -221,7 +220,7 @@ public class Lite extends Activity {
         tick.run();
         marcha.run();
         puertasTick.run();
-        if (prefs.getBoolean("auto", false)) showAuto(true);
+        showAuto(true);   // única pantalla: el Cockpit solo se ve un instante, mientras esta se arma
     }
 
     private void askPermissionsOnce() {
@@ -277,16 +276,6 @@ public class Lite extends Activity {
         top.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
         topBatt = txt("", 15, Gfx.ACC, true);
         top.addView(topBatt);
-        themeBtn = txt("Auto 3D  ›", 14, Gfx.ACC, true);
-        themeBtn.setPadding(dp(14), dp(8), dp(14), dp(8));
-        GradientDrawable tb = new GradientDrawable();
-        tb.setCornerRadius(dp(14));
-        tb.setStroke(dp(1), 0x6600E5FF);
-        themeBtn.setBackground(tb);
-        themeBtn.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { showAuto(!autoOn()); } });
-        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-2, -2);
-        tl.leftMargin = dp(16);
-        top.addView(themeBtn, tl);
         col.addView(top, new LinearLayout.LayoutParams(-1, -2));
 
         row = new LinearLayout(this);
@@ -339,7 +328,7 @@ public class Lite extends Activity {
 
     private boolean autoOn() { return auto != null && auto.getVisibility() == View.VISIBLE; }
 
-    /** Cambia entre el Cockpit y el tema Auto · OBD; se recuerda para el próximo arranque. */
+    /** Pone la pantalla del carro 3D en lugar del Cockpit. */
     private void showAuto(boolean on) {
         if (on && auto == null) {
             auto = new Auto(this, prefs, root, road);
@@ -354,8 +343,6 @@ public class Lite extends Activity {
             auto.setVisibility(on ? View.VISIBLE : View.GONE);
             if (on) auto.encender(); else auto.apagar();
         }
-        themeBtn.setText(on ? "‹  Cockpit" : "Auto 3D  ›");
-        prefs.edit().putBoolean("auto", on).apply();
     }
 
     private View tripCard() {

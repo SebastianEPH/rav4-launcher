@@ -41,6 +41,8 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
     private final float[] metaPuerta = new float[5], abre = new float[5], quiere = new float[LUCES], brillo = new float[LUCES];
     private volatile boolean giroI, giroD, apagado;
     private volatile float kmh, metaGuia;
+    private float late, barrido;   // pulso de la puerta abierta y altura de la franja de luz que la recorre
+    private boolean soloPulso;
     private float guia, giroRueda, pista, movil = 0.16f, tenue = 1;
     // ---- cámara ----
     private float az = 40, el = 13, dist = 10.3f, campo = 26;
@@ -276,8 +278,8 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
 
     private static final String VS = "#version 300 es\nprecision highp float;layout(location=0) in vec4 a;layout(location=1) in vec4 b;uniform mat4 mvp,m;uniform vec4 A[64],B[64];uniform vec3 E[64];uniform vec4 alarma;"
             + "out vec3 n,w,e;flat out vec4 c,d;out float o;void main(){vec3 p=a.xyz*(3./32767.);w=(m*vec4(p,1.)).xyz;n=mat3(m)*b.xyz;float ton=floor((a.w+.5)/64.);int i=int(a.w+.5-ton*64.);c=A[i];c.rgb*=ton/255.;d=B[i];e=E[i];"
-            + "if(d.w>.5&&d.w<1.5&&alarma.a>0.){c.rgb=mix(c.rgb,vec3(.686,.032,.025),alarma.a);c.a*=1.-alarma.a;e+=vec3(.22,.005,.002)*alarma.a;}o=b.w;gl_Position=mvp*vec4(p,1.);}";
-    private static final String FS = "#version 300 es\nprecision highp float;in vec3 n,w,e;flat in vec4 c,d;in float o;uniform vec3 ojo;uniform samplerCube cubo;uniform float amb;out vec4 f;\n" + LUZ
+            + "if(d.w>.5&&d.w<1.5&&alarma.a>0.){c.rgb*=1.+.15*alarma.a*alarma.x;}o=b.w;gl_Position=mvp*vec4(p,1.);}";
+    private static final String FS = "#version 300 es\nprecision highp float;in vec3 n,w,e;flat in vec4 c,d;in float o;uniform vec3 ojo;uniform samplerCube cubo;uniform float amb;uniform vec4 alarma;out vec4 f;\n" + LUZ
             + "vec3 env(vec3 r,float l){vec3 s=textureLod(cubo,r,l).rgb;return s*s*8.;}\n"
             + "vec3 sol(vec3 N,vec3 V,vec3 L,vec3 F,float a2){vec3 H=normalize(L+V);float h=max(dot(N,H),0.),l=max(dot(N,L),0.),v=max(dot(N,V),.05),k=h*h*(a2-1.)+1.;return F*(a2/(3.1416*k*k)*l*.25/max(mix(l*v,1.,.35),.05));}\n"
             + "void main(){vec3 N=normalize(n),V=normalize(ojo-w),al=c.rgb;float met=c.a,rug=max(d.x,.05),ao=clamp(o*.84+.16,0.,1.),bar=d.y;"
@@ -287,6 +289,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
             + "vec3 dn=fwidth(N);rug=min(1.,sqrt(rug*rug+min(.12,dot(dn,dn)*.35)));float a2=rug*rug*rug*rug;if(d.w>3.5)so*=.55;else if(d.w>2.5)so*=.12;float ext=d.w>.5&&d.w<1.5?1.35:1.;vec3 dif=al*(1.-met)*ext*(env(N,6.)*ao*amb*mix(1.,1.25,step(1.1,ext))+(mix(1.5,1.9,step(1.1,ext))*max(dot(N,L1),0.)*s1+1.35*max(dot(N,L2),0.)*mix(.3,1.,s1))/3.1416);"
             + "vec3 esp=env(R,min(rug*5.,5.))*(F0*ab.x+ab.y)*so*amb+sol(N,V,L1,F0,a2)*(d.w>2.5?.25:1.9)*s1;vec3 x=dif+esp;"
             + "if(bar>.5){float k=.04+.96*pow(1.-nv,5.);x=x*(1.-k)+env(R,1.1)*k*so*amb+sol(N,V,L1,vec3(.04),.0001)*.4*s1;}"
+            + "if(d.w>.5&&d.w<1.5&&alarma.a>0.){float z=w.y-alarma.y;x+=vec3(.8,.92,1.)*alarma.a*(.012*alarma.x+.09*exp(-z*z*90.));}"
             + "x+=e;float al2=d.z;if(al2<.99){float g=dot(env(R,.1),vec3(.33))*(.04+.96*pow(1.-nv,5.));al2=clamp(al2+g*.35,0.,1.);}f=vec4(tono(x),al2);}";
     // Fondo y piso
     private static final String VF = "#version 300 es\nprecision highp float;layout(location=0) in vec2 a;out vec2 q;void main(){q=a;gl_Position=vec4(a,.9999,1.);}";
@@ -479,10 +482,10 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         if (error.isEmpty()) { int e = GLES30.glGetError(); if (e != 0) { error = "OpenGL " + e; Log.e("Carro3D", error); } }
 
         cuadros++;
-        if (t - cuadrosT > 1000) { fps = cuadrosT == 0 || t - cuadrosT > 2000 ? 0 : (int) (cuadros * 1000L / (t - cuadrosT)); cuadros = 0; cuadrosT = t; medirFluidez(sigue); }
+        if (t - cuadrosT > 1000) { fps = cuadrosT == 0 || t - cuadrosT > 2000 ? 0 : (int) (cuadros * 1000L / (t - cuadrosT)); cuadros = 0; cuadrosT = t; medirFluidez(sigue && !soloPulso); }
         if (sigue && !tapado) {
             // manejando bastan unos 30 cuadros por segundo; al girar el carro o cambiar de vista, todos los que dé
-            if (!corre) { long queda = 30 - (SystemClock.uptimeMillis() - t); if (queda > 0) SystemClock.sleep(queda); }
+            if (!corre) { long queda = (soloPulso ? 50 : 30) - (SystemClock.uptimeMillis() - t); if (queda > 0) SystemClock.sleep(queda); }
             requestRender();
         }
     }
@@ -506,7 +509,11 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
             az = az0 + (az1 - az0) * k; el = el0 + (el1 - el0) * k; dist = dist0 + (dist1 - dist0) * k; campo = campo0 + (campo1 - campo0) * k;
             s = true;
         }
-        return s;
+        boolean abierta = false;
+        for (float a : abre) abierta |= a > 0;
+        soloPulso = abierta && !s;
+        if (abierta) { float f = t % 1500 / 1500f; late = 0.5f - 0.5f * (float) Math.cos(f * 2 * Math.PI); barrido = 0.1f + 1.9f * f; }
+        return s || abierta;
     }
 
     private void camara() {
@@ -598,7 +605,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
     private void pieza(Datos d, int nodo, int ini, int n, boolean todo, int p, int b) {
         // Ruedas y repuesto tienen caras opuestas pegadas: sin descartar la de atrás se pelean y salen manchas
         if (nodo >= 6) GLES30.glEnable(GLES30.GL_CULL_FACE); else GLES30.glDisable(GLES30.GL_CULL_FACE);
-        GLES30.glUniform4f(u(prog, "alarma"), 0, 0, 0, nodo >= 1 && nodo <= 5 ? abre[nodo - 1] : 0);
+        GLES30.glUniform4f(u(prog, "alarma"), late, barrido, 0, nodo >= 1 && nodo <= 5 ? abre[nodo - 1] : 0);
         if (nodo < 6 || nodo == 7) { nodo(nodo); dibujar(ini, n); return; }
         for (int r = nodo == 10 ? 1 : 0; r < (nodo == 9 ? 1 : nodo == 10 ? 2 : 4); r++) {
             if (!todo && (d.ruedas[r * 3 + p] & b) == 0) continue;

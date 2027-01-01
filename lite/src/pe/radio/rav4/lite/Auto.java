@@ -38,6 +38,7 @@ final class Auto extends LinearLayout {
     private final float density;
     private final TextView estado, detalle;
     private final IconoObd icono;
+    private final Clima clima;
     private final Carro3D carro3d;
     private final Tablero tablero;
     private final LinearLayout vistas;
@@ -65,7 +66,9 @@ final class Auto extends LinearLayout {
         detalle.setPadding(0, dp(4), 0, 0);
         ts.addView(estado);
         ts.addView(detalle);
-        top.addView(ts, new LayoutParams(0, -2, 1f));
+        top.addView(ts, new LayoutParams(dp(300), -2));
+        clima = new Clima(a);
+        top.addView(clima, new LayoutParams(0, -1, 1f));
         if (act.extra != null) act.extra.montar(act, this, top);
         icono = new IconoObd(a);
         icono.setOnClickListener(new OnClickListener() { public void onClick(View v) { elegir(); } });
@@ -182,6 +185,7 @@ final class Auto extends LinearLayout {
         Map<String, Object> v = otro != null ? otro : o.v;
         float vel = vivo && v.get("velocidad") instanceof Number ? ((Number) v.get("velocidad")).floatValue() : 0;
         carro3d.actualizar(v, vivo, vel, otro == null && o.fase == Obd.REPOSO);
+        clima.poner(v, vivo);
         tablero.poner(v, vivo, vel, bat, carro3d.error.isEmpty() ? "" : "Esta radio no pudo dibujar el carro en 3D. Los datos siguen en vivo");
         long t = SystemClock.elapsedRealtime();
         if (t - medido > 60000) { if (medido > 0) o.anotar(carro3d.resumen()); medido = t; }   // al archivo, para revisar después cómo anduvo en la radio

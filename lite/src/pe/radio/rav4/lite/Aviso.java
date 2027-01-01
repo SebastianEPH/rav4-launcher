@@ -19,9 +19,7 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 
 /**
@@ -60,14 +58,13 @@ final class Aviso {
             if (!puesto) poner();
             if (!puesto) return;
             if (cerrando) { cerrando = false; h.removeCallbacks(fin); caja.animate().cancel(); caja.setAlpha(1); }
-            List<String> n = new ArrayList<String>();
-            for (int i = 0; i < PUERTAS.length; i++) if ((ahora & 1 << i) != 0) n.add(NOMBRES[i]);
             boolean marcha = vel > 5;
             if (marcha && (!sono || (ahora & ~abiertas) != 0)) sonar();
             sono = marcha;
-            titulo.setText(n.size() == 1 ? n.get(0) + " abierta" : n.size() == 5 ? "Todo abierto" : n.size() + " puertas abiertas");
+            titulo.setText(ahora == 16 ? "Maletera abierta" : (ahora & 15 & (ahora & 15) - 1) == 0 ? "Puerta abierta" : "Puertas abiertas");
             titulo.setTextColor(marcha ? 0xFFFF6B60 : 0xFFFFC14D);
-            detalle.setText(marcha ? "¡Cuidado! El carro está en movimiento" : n.size() == 1 ? "Toca para ocultar" : lista(n));
+            detalle.setVisibility(marcha ? View.VISIBLE : View.GONE);
+            detalle.setText(marcha ? "¡Cuidado! El carro está en movimiento" : "");
             pintar(ahora);
         } else if (puesto && !cerrando) {
             if (ahora != 0) quitar();   // se ocultó tocando
@@ -82,12 +79,6 @@ final class Aviso {
             }
         }
         abiertas = ahora;
-    }
-
-    private static String lista(List<String> n) {
-        StringBuilder s = new StringBuilder();
-        for (int i = 0; i < n.size(); i++) s.append(i == 0 ? "" : i == n.size() - 1 ? " y " : ", ").append(n.get(i).replace("Puerta del ", "").replace("Puerta ", "").toLowerCase(new java.util.Locale("es")));
-        return Character.toUpperCase(s.charAt(0)) + s.substring(1);
     }
 
     private void pintar(int ahora) {
