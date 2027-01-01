@@ -281,15 +281,22 @@ final class Auto extends LinearLayout {
 
         @Override protected void onDraw(Canvas c) {
             float u = getWidth() / 60f;   // dibujado en una cuadrícula de 60 × 48
-            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.4f * u); p.setStrokeJoin(Paint.Join.ROUND); p.setColor(color);
+            // cuerpo macizo con esquinas redondeadas y una oreja a cada lado
+            p.setColor(color); p.setStyle(Paint.Style.FILL);
+            c.drawRoundRect(1 * u, 11 * u, 59 * u, 20 * u, 3 * u, 3 * u, p);
             path.reset();
-            path.moveTo(9 * u, 5 * u); path.lineTo(51 * u, 5 * u); path.lineTo(46 * u, 28 * u); path.lineTo(14 * u, 28 * u); path.close();
+            path.moveTo(11 * u, 4 * u); path.lineTo(49 * u, 4 * u); path.lineTo(46 * u, 27 * u); path.lineTo(14 * u, 27 * u); path.close();
+            p.setStyle(Paint.Style.FILL_AND_STROKE); p.setStrokeWidth(5 * u); p.setStrokeJoin(Paint.Join.ROUND);
             c.drawPath(path, p);
-            p.setStyle(Paint.Style.FILL);
-            for (int f = 0; f < 2; f++) for (int i = 0; i < 8; i++) {
-                float x = (30 + (i - 3.5f) * (f == 0 ? 4.3f : 3.6f)) * u, y = (f == 0 ? 10 : 18.5f) * u;
-                c.drawRect(x - 0.95f * u, y, x + 0.95f * u, y + 5 * u, p);
+            // huecos: tornillos, dos filas de 8 pines y la guía del medio
+            p.setStyle(Paint.Style.FILL); p.setColor(0xFF0D1317);
+            c.drawCircle(4.6f * u, 15.5f * u, 1.7f * u, p); c.drawCircle(55.4f * u, 15.5f * u, 1.7f * u, p);
+            for (int f = 0; f < 2; f++) for (int k = 0; k < 8; k++) {
+                float x = (30 + (k - 3.5f) * (f == 0 ? 4.7f : 4.2f)) * u, y = (f == 0 ? 5 : 20.5f) * u;
+                c.drawRect(x - 1.15f * u, y, x + 1.15f * u, y + 5 * u, p);
             }
+            c.drawRoundRect(17 * u, 13.6f * u, 43 * u, 16.8f * u, 1.5f * u, 1.5f * u, p);
+            p.setColor(color);
             p.setTextAlign(Paint.Align.CENTER); p.setTypeface(Typeface.DEFAULT_BOLD); p.setTextSize(12.5f * u);
             c.drawText("OBD2", 30 * u, 44 * u, p);
         }
