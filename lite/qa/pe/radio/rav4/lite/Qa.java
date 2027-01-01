@@ -1,8 +1,7 @@
 package pe.radio.rav4.lite;
 
-import android.app.AlertDialog;
 import android.content.Context;
-import android.content.DialogInterface;
+import android.content.Intent;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
@@ -10,7 +9,9 @@ import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.util.HashMap;
@@ -18,21 +19,22 @@ import java.util.Map;
 
 /** Solo QA: botón "Demo" con el recorrido de ejemplo y el probador del aviso de puertas encima de otras apps. */
 final class Qa extends Extra {
-    private static final int ESTILO = android.R.style.Theme_DeviceDefault_Dialog_Alert;
-    private final boolean[] marcadas = {true, false, false, false, false};
     private Lite act;
     private Auto auto;
-    private TextView boton, cuenta;
+    private TextView boton, cuenta, aviso;
+    private View panel;
     private Demo demo;
     private Prueba prueba;
 
     @Override void montar(Lite a, Auto au, LinearLayout barra) {
         act = a; auto = au;
         boton = au.boton("Demo", new View.OnClickListener() { public void onClick(View v) {
-            if (demo == null) elegir(); else { demo = null; boton.setText("Demo"); auto.pintar(); }
+            if (panel != null) salir(); else { demo = new Demo(); abrirPanel(); boton.setText("Salir del demo"); auto.pintar(); }
         } });
         barra.addView(boton);
     }
+
+    private void salir() { demo = null; prueba = null; contar(null); cerrarPanel(); boton.setText("Demo"); act.revisarPuertas(); auto.pintar(); }
 
     @Override Map<String, Object> datos() {
         if (prueba != null) return prueba.v;
@@ -50,37 +52,75 @@ final class Qa extends Extra {
         return v;
     }
 
-    @Override String titulo() { return prueba != null ? "Prueba de puertas" : "Modo demo: " + demo.texto; }
+    @Override String titulo() { return prueba != null ? prueba.nombre : "Modo demo: " + demo.texto; }
     @Override String detalle() { return "Datos de ejemplo, no son de tu carro"; }
     @Override void soltar() { prueba = null; contar(null); }
 
-    private void elegir() {
-        new AlertDialog.Builder(act, ESTILO).setTitle("Demo")
-                .setItems(new String[]{"Recorrido completo: puertas, luces y manejo", "Probar el aviso de puertas encima de otra app"}, new DialogInterface.OnClickListener() { public void onClick(DialogInterface x, int i) {
-                    if (i == 0) { demo = new Demo(); boton.setText("Salir del demo"); auto.pintar(); } else probarPuertas();
-                } }).setNegativeButton("Cerrar", null).show();
+    // ======================= lista de opciones, siempre a la vista mientras el demo está encendido =======================
+    private int dp(float x) { return Math.round(x * act.getResources().getDisplayMetrics().density); }
+
+    private void abrirPanel() {
+        LinearLayout c = new LinearLayout(act);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setPadding(dp(12), dp(10), dp(12), dp(10));
+        aviso = texto("", 13, 0xFFFFC14D);
+        aviso.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { Aviso.pedirPermiso(act); } });
+        c.addView(aviso);
+        titulo(c, "SE MUEVE SOLO");
+        opcion(c, "Recorrido: puertas, luces y manejo", new Runnable() { public void run() { prueba = null; contar(null); demo = new Demo(); act.revisarPuertas(); } });
+        titulo(c, "ABRIR EN 5 SEGUNDOS");
+        for (int i = 0; i < 5; i++) { final int m = 1 << i; opcion(c, Aviso.NOMBRES[i], new Runnable() { public void run() { probar(m, 0, "P"); } }); }
+        opcion(c, "Todas a la vez", new Runnable() { public void run() { probar(31, 0, "P"); } });
+        opcion(c, "Conductor, manejando a 40 km/h", new Runnable() { public void run() { probar(1, 40, "D"); } });
+        titulo(c, "ENCIMA DE CARPLAY");
+        opcion(c, "Abrir CarPlay y la puerta en 10 s", new Runnable() { public void run() { carplay(); } });
+        ScrollView s = new ScrollView(act);
+        s.addView(c);
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(0xF20E1016); g.setCornerRadius(dp(18)); g.setStroke(1, 0x4400E5FF);
+        s.setBackground(g);
+        FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(dp(330), -1, Gravity.RIGHT);
+        l.topMargin = dp(112); l.bottomMargin = dp(96); l.rightMargin = dp(16);
+        panel = s;
+        ((FrameLayout) act.findViewById(android.R.id.content)).addView(s, l);
+        permiso();
     }
 
-    private void probarPuertas() {
-        if (!Aviso.permitido(act)) {
-            new AlertDialog.Builder(act, ESTILO).setTitle("Falta un permiso")
-                    .setMessage("Para avisar encima de CarPlay y otras apps, activa \"Mostrar sobre otras apps\" para Órbita en la pantalla que se abrirá. Después vuelve y repite la prueba.")
-                    .setPositiveButton("Abrir permiso", new DialogInterface.OnClickListener() { public void onClick(DialogInterface x, int i) { Aviso.pedirPermiso(act); } }).setNegativeButton("Cancelar", null).show();
-            return;
-        }
-        new AlertDialog.Builder(act, ESTILO).setTitle("¿Qué se abre? Luego entra a CarPlay y espera")
-                .setMultiChoiceItems(Aviso.NOMBRES, marcadas, new DialogInterface.OnMultiChoiceClickListener() { public void onClick(DialogInterface x, int i, boolean si) { marcadas[i] = si; } })
-                .setPositiveButton("En 5 segundos", new DialogInterface.OnClickListener() { public void onClick(DialogInterface x, int i) { probar(5); } })
-                .setNeutralButton("En 15 segundos", new DialogInterface.OnClickListener() { public void onClick(DialogInterface x, int i) { probar(15); } })
-                .setNegativeButton("Cancelar", null).show();
+    private void cerrarPanel() { if (panel != null) ((FrameLayout) panel.getParent()).removeView(panel); panel = null; }
+
+    private boolean permiso() {
+        boolean si = Aviso.permitido(act);
+        aviso.setVisibility(si ? View.GONE : View.VISIBLE);
+        aviso.setText("Falta el permiso para mostrar encima de otras apps. Toca aquí y actívalo para Órbita.");
+        return si;
     }
 
-    private void probar(int espera) {
-        int m = 0;
-        for (int i = 0; i < 5; i++) if (marcadas[i]) m |= 1 << i;
-        if (m == 0) return;
-        prueba = new Prueba(m, espera);
-        act.revisarPuertas();
+    private TextView texto(String s, float sp, int color) { TextView t = new TextView(act); t.setText(s); t.setTextSize(sp); t.setTextColor(color); return t; }
+
+    private void titulo(LinearLayout c, String s) { TextView t = texto(s, 12, 0xFF00E5FF); t.setPadding(dp(4), dp(10), 0, dp(4)); c.addView(t); }
+
+    private void opcion(LinearLayout c, String s, final Runnable r) {
+        TextView t = texto(s, 16, 0xFFFFFFFF);
+        t.setPadding(dp(14), dp(11), dp(14), dp(11));
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(0x1FFFFFFF); g.setCornerRadius(dp(12));
+        t.setBackground(g);
+        t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { r.run(); } });
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-1, -2);
+        l.bottomMargin = dp(6);
+        c.addView(t, l);
+    }
+
+    private void probar(int puertas, int vel, String marcha) { lanzar(new Prueba(puertas, 5, 6, vel, marcha)); }
+
+    private void lanzar(Prueba p) { permiso(); prueba = p; act.revisarPuertas(); auto.pintar(); }
+
+    private void carplay() {
+        if (!permiso()) return;
+        Intent i = act.getPackageManager().getLaunchIntentForPackage("com.zjinnova.zlink");
+        if (i == null) { aviso.setVisibility(View.VISIBLE); aviso.setText("No encuentro la app de CarPlay (ZLINK) en esta radio."); return; }
+        lanzar(new Prueba(1, 10, 8, 0, "P"));
+        try { act.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception e) { }
     }
 
     /** Cartelito de la cuenta regresiva, encima de todo y sin estorbar los toques; null lo quita. */
@@ -104,17 +144,18 @@ final class Qa extends Extra {
         cuenta.setText(s);
     }
 
-    /** Simula que unas puertas se abren después de unos segundos y se cierran 5 segundos más tarde. */
+    /** Simula que unas puertas se abren después de `espera` segundos y se cierran `dura` segundos más tarde. */
     private static final class Prueba {
         final Map<String, Object> v = new HashMap<String, Object>();
+        final String nombre = "Prueba de puertas";
         private final long abre, cierra;
         private final int cuales;
 
-        Prueba(int cuales, int espera) {
+        Prueba(int cuales, int espera, int dura, int vel, String marcha) {
             this.cuales = cuales;
             abre = SystemClock.elapsedRealtime() + espera * 1000L;
-            cierra = abre + 5000;
-            v.put("velocidad", 0); v.put("marcha", "P"); v.put("freno_mano", true);
+            cierra = abre + dura * 1000L;
+            v.put("velocidad", vel); v.put("marcha", marcha); v.put("freno_mano", vel == 0); v.put("rpm", vel == 0 ? 780 : 1600); v.put("luz_baja", vel > 0);
             for (String k : Aviso.PUERTAS) v.put(k, false);
         }
 
