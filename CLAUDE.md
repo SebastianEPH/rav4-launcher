@@ -263,7 +263,7 @@ Segunda versión pedida por el usuario: **solo el Cockpit (más el tema de prueb
   El modelo es `lite/assets/carro.bin`, con sombras y reflejos ya calculados: se genera con `cd auto3d && npm run nativo`
   (`exportar.ts`; si cambia el formato, cambiarlo también en `Carro3D.java`). Tiempos y cuadros por segundo reales: en `obd.txt`, cada minuto.
 - **Botón Demo** (`Demo.java`): TEMPORAL, pedido por el usuario para ver el tema sin adaptador. Quitarlo cuando ya use los datos reales.
-- **Pantalla limpia (pedido del dueño)**: sin «Todos los datos», «Registro» ni «Adaptador»; solo un ícono OBD2 (color = estado de la conexión) que al tocarlo abre la lista de Bluetooth. No volver a ponerlos.
+- **Pantalla limpia (pedido del dueño)**: sin «Todos los datos», «Registro» ni «Adaptador»; solo un ícono OBD2 si no hay conexión. No volver a ponerlos, tampoco la lista de Bluetooth.
 - **Datos del carro** (el tema elegido se recuerda en la pref `auto`): puertas, luces, seguros, palanca,
   aire, etc. leídos con el adaptador OBD2 Bluetooth (Vgate iCar Pro 2S, ELM327). `Obd.java` = conexión y decodificación (protocolo portado de
   `../rav4-scanner`: `servidor/elm.ts`, `servidor/motor.ts`, `compartido/can.ts`); `Auto.java` = pantalla.
@@ -272,7 +272,6 @@ Segunda versión pedida por el usuario: **solo el Cockpit (más el tema de prueb
   - Con el carro apagado no se le pregunta nada al carro, solo al adaptador. Usa Bluetooth clásico (`V-LINK`); `IOS-Vlink` es solo para iPhone.
   - Registro: solo en el archivo `Android/data/pe.radio.rav4.lite/files/obd.txt` (en el USB si hay uno puesto).
   - En el emulador no hay Bluetooth: `Obd` se conecta por TCP a `10.0.2.2:35000`; ahí se expone `enlaceSimulado` de `../rav4-scanner/servidor/simulador.ts`.
-  - **Falta confirmar en la radio** que Android permita usar su Bluetooth con el adaptador. Si no, buscar un OBD por USB.
 - Las vistas (`Gfx.java`) son copia liviana de `Views` (Road/Gauge/Compass/Bar). Si se cambia el Cockpit, copiar a mano.
 - En el emulador abre en ~0.3 s (`am start -W`). Permisos: ubicación y "modificar ajustes del sistema" se piden una vez.
 
@@ -312,7 +311,9 @@ Segunda versión pedida por el usuario: **solo el Cockpit (más el tema de prueb
 - Única pantalla: el carro 3D. Sin botón «Cockpit» (su código sigue porque se ve un instante al arrancar).
 - **Las puertas abiertas NUNCA van en rojo**: conservan su pintura, con una franja de luz blanca muy leve. El aviso encima de otras apps dice solo «Puerta abierta».
 - **Columna izquierda**: proyección (máx. 2 apps) y accesos a cámara 360, volumen y brillo (abren una barra para arrastrar), Bluetooth y Wi-Fi (`Mando.java`, `Estado.java`).
-- **Ícono OBD2**: solo sale tras 8 s sin encontrar adaptador. Para cambiarlo: apps → «Ajustes de Órbita» (última de la lista; ahí van también la configuración de la 360 y Buscar actualización).
+- **El adaptador OBD2 se conecta SOLO** (pedido del dueño: no preguntarle cuál es). `Obd`: el último que funcionó → el emparejado → buscarlo y emparejarlo con 1234, y recién después conectar (hacerlo a la vez falla: pasó en el carro).
+  Se llama `Android-Vlink` en la radio y `V-LINK` en la Mac; `IOS-Vlink` es de iPhone y se descarta siempre. **Confirmado en el carro (01-01-2027)**: el Bluetooth de Android de la radio sirve.
+- **Ícono OBD2**: solo sale tras 8 s sin encontrar adaptador. Al tocarlo muestra cómo va y deja buscar de nuevo.
 - **Cinturones** (`Tablero.asientos`): solo si alguien va sin cinturón. Conductor: mensaje 620 (no hay sensor de ocupación: se supone que está si el contacto está puesto
   y su puerta cerrada). Copiloto sentado y su cinturón: 3B1, bytes 3 bits 3-2 y 1-0 (1 = sí, 2 = no; el 2 se vio en el carro, **el 1 falta confirmarlo**). Atrás no hay señales.
   3B1 es impar y no entra en la escucha de medio bus: se busca aparte cada 5 s.
@@ -351,7 +352,7 @@ Con `-gpu host` el emulador se cae al salir de Órbita: arrancarlo con `-gpu swi
 ### Lite en dos versiones: QA y productiva
 - **La QA sirve sin el carro**: siempre usa un carro de ejemplo (`Qa.java`) que se maneja con el botón «Demo», visible también sobre la cámara: palanca, velocidad, timón, puertas, luces, cinturones, aire y recorridos,
   al instante o a los 5/10 s (para ir a CarPlay). La cámara 360 muestra una foto (`lite/360qa`) y la graba. Las fotos son de la casa del dueño: se meten solo al compilar en su Mac y **ese APK no se publica ni se comparte**.
-  Versión: siempre un número mayor que la última entregada al dueño (`VERSION_CODE=182 VERSION_NAME=1.3.82 lite/build.sh`). Entregada al dueño: productiva 1.3.86 (01-01-2027). La próxima debe ser mayor, también la publicada.
+  Versión: siempre un número mayor que la última entregada al dueño (`VERSION_CODE=182 VERSION_NAME=1.3.82 lite/build.sh`). Entregada al dueño: productiva 1.3.87 (01-01-2027). La próxima debe ser mayor, también la publicada.
 `lite/build.sh` genera `OrbitaLite.apk` (productiva: `lite/src` + `lite/prod`) y `OrbitaQA.apk` (`lite/src` + `lite/qa`, con el botón Demo y el probador
 del aviso de puertas). **Nada de demo en `lite/src`**: va en `lite/qa` y se engancha por `Extra`/`Version`; el build falla si se cuela. El CI solo publica la productiva.
 El aviso se oculta en reversa (palanca R u orden de la radio) y pita si el carro va a más de 5 km/h.

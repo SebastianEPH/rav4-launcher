@@ -1,32 +1,22 @@
 package pe.radio.rav4.lite;
 
 import android.app.AlertDialog;
-import android.bluetooth.BluetoothAdapter;
-import android.bluetooth.BluetoothDevice;
-import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.DialogInterface;
-import android.content.Intent;
-import android.content.IntentFilter;
 import android.content.SharedPreferences;
-import android.content.pm.PackageManager;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Build;
 import android.os.Handler;
 import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.View;
-import android.widget.ArrayAdapter;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 
 /** Tema "Auto": el carro en 3D ({@link Carro3D}) con sus datos encima ({@link Tablero}) y un ícono OBD2 para elegir el adaptador. */
@@ -213,79 +203,13 @@ final class Auto extends LinearLayout {
     private int dp(float x) { return Math.round(x * density); }
 
     // ======================= elegir y emparejar =======================
+    /** No hay nada que elegir: la app sabe cuál es. Muestra cómo va y deja buscarlo de nuevo. */
     void elegir() {
-        final BluetoothAdapter bt = BluetoothAdapter.getDefaultAdapter();
-        if (bt == null && Version.EQUIPOS != null) {   // vista previa: el emulador no tiene Bluetooth
-            new AlertDialog.Builder(act, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Elige el adaptador OBD (buscando…)")
-                    .setItems(Version.EQUIPOS, null).setNeutralButton("Detectar solo", null).setNegativeButton("Cerrar", null).show();
-            return;
-        }
-        if (bt == null) {
-            new AlertDialog.Builder(act, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Sin Bluetooth para las apps")
-                    .setMessage("Android no ofrece ningún Bluetooth. En esta radio puede ir por un módulo aparte que solo usa el teléfono; en ese caso hace falta un adaptador OBD por USB o WiFi.")
-                    .setPositiveButton("Cerrar", null).show();
-            return;
-        }
-        // Android no deja buscar equipos Bluetooth sin el permiso de ubicación aproximada. No se usa para nada más
-        if (Build.VERSION.SDK_INT >= 23 && act.checkSelfPermission("android.permission.ACCESS_COARSE_LOCATION") != PackageManager.PERMISSION_GRANTED)
-            act.requestPermissions(new String[]{"android.permission.ACCESS_COARSE_LOCATION"}, 2);
-        // conectarse y buscar a la vez se estorban: se detiene la conexión mientras se elige
-        act.desconectar();
-        final List<BluetoothDevice> lista = new ArrayList<BluetoothDevice>();
-        final ArrayAdapter<String> filas = new ArrayAdapter<String>(act, android.R.layout.simple_list_item_1);
-        for (BluetoothDevice d : bt.getBondedDevices()) agregar(lista, filas, d);
-        final BroadcastReceiver rx = new BroadcastReceiver() {
-            public void onReceive(Context c, Intent i) {
-                if (BluetoothAdapter.ACTION_STATE_CHANGED.equals(i.getAction())) {
-                    if (bt.isEnabled()) { for (BluetoothDevice d : bt.getBondedDevices()) agregar(lista, filas, d); bt.startDiscovery(); }
-                } else agregar(lista, filas, (BluetoothDevice) i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE));
-            }
-        };
-        IntentFilter f = new IntentFilter(BluetoothDevice.ACTION_FOUND);
-        f.addAction(BluetoothDevice.ACTION_NAME_CHANGED);
-        f.addAction(BluetoothAdapter.ACTION_STATE_CHANGED);
-        act.registerReceiver(rx, f);
-        if (bt.isEnabled()) bt.startDiscovery(); else bt.enable();
-        AlertDialog d = new AlertDialog.Builder(act, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("Elige el adaptador OBD (buscando…)")
-                .setAdapter(filas, new DialogInterface.OnClickListener() { public void onClick(DialogInterface x, int i) {
-                    BluetoothDevice e = lista.get(i);
-                    prefs.edit().putString("obd.mac", e.getAddress()).apply();
-                    bt.cancelDiscovery();
-                    if (e.getBondState() == BluetoothDevice.BOND_NONE) emparejar(e);
-                } })
-                .setNeutralButton("Detectar solo", new DialogInterface.OnClickListener() { public void onClick(DialogInterface x, int i) { prefs.edit().remove("obd.mac").apply(); } })
-                .setNegativeButton("Cerrar", null).create();
-        d.setOnDismissListener(new DialogInterface.OnDismissListener() { public void onDismiss(DialogInterface x) {
-            act.unregisterReceiver(rx);
-            bt.cancelDiscovery();
-            act.conectar();
-        } });
-        d.show();
-    }
-
-    private void agregar(List<BluetoothDevice> lista, ArrayAdapter<String> filas, BluetoothDevice d) {
-        if (d == null || d.getName() == null) return;
-        String s = (Obd.esObd(d) ? "★ " : "") + d.getName() + (d.getBondState() == BluetoothDevice.BOND_BONDED ? "  ·  emparejado" : "") + "\n" + d.getAddress();
-        int i = lista.indexOf(d);
-        if (i >= 0) return;
-        if (Obd.esObd(d)) { lista.add(0, d); filas.insert(s, 0); } else { lista.add(d); filas.add(s); }
-    }
-
-    /** Empareja el equipo elegido y contesta el PIN de estos adaptadores (1234). */
-    private void emparejar(final BluetoothDevice e) {
-        final BroadcastReceiver rx = new BroadcastReceiver() {
-            public void onReceive(Context c, Intent i) {
-                if (!e.equals(i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE))) return;
-                if (i.getIntExtra(BluetoothDevice.EXTRA_PAIRING_VARIANT, -1) != BluetoothDevice.PAIRING_VARIANT_PIN) return;
-                try { if (e.setPin("1234".getBytes("UTF-8"))) abortBroadcast(); } catch (Exception x) { }
-            }
-        };
-        IntentFilter f = new IntentFilter(BluetoothDevice.ACTION_PAIRING_REQUEST);
-        f.setPriority(IntentFilter.SYSTEM_HIGH_PRIORITY - 1);
-        act.registerReceiver(rx, f);
-        h.postDelayed(new Runnable() { public void run() { act.unregisterReceiver(rx); } }, 60000);
-        e.createBond();
+        Obd o = act.obd;
+        new AlertDialog.Builder(act, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Adaptador OBD2")
+                .setMessage((o == null ? "" : o.mensaje + "\n\n") + "Se conecta solo. Si tarda: que esté enchufado, con el contacto puesto, y que ningún celular ni computadora lo esté usando.")
+                .setPositiveButton("Buscar de nuevo", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int i) { act.desconectar(); act.conectar(); } })
+                .setNegativeButton("Cerrar", null).show();
     }
 
     /** Conector OBD2 (16 pines). El color dice cómo va la conexión; al tocarlo se elige el adaptador. */

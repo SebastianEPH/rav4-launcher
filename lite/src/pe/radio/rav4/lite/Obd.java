@@ -47,7 +47,7 @@ final class Obd implements Runnable {
     volatile int porSegundo = 0, reconexiones = 0;
 
     private final Context ctx;
-    private final String mac;
+    private final android.content.SharedPreferences prefs;
     private volatile boolean sigue = true;
     private volatile Closer enlace;
     private OutputStream out;
@@ -63,7 +63,7 @@ final class Obd implements Runnable {
 
     private interface Closer { void close() throws IOException; }
 
-    Obd(Context c, String mac) { ctx = c.getApplicationContext(); this.mac = mac; }
+    Obd(Context c, android.content.SharedPreferences p) { ctx = c.getApplicationContext(); prefs = p; }
 
     void iniciar() { new Thread(this, "obd").start(); }
 
@@ -131,11 +131,14 @@ final class Obd implements Runnable {
         } else {
             BluetoothAdapter bt = BluetoothAdapter.getDefaultAdapter();
             if (bt == null) throw falla("Android no ve ningún Bluetooth en esta radio");
+            if (!bt.isEnabled()) { mensaje = "Encendiendo el Bluetooth"; anotar("Bluetooth apagado: se enciende"); bt.enable(); for (int i = 0; i < 40 && !bt.isEnabled() && sigue; i++) dormir(250); }
             if (!bt.isEnabled()) throw falla("El Bluetooth de Android está apagado");
-            BluetoothDevice d = elegir(bt);
-            if (d == null) throw falla("Ningún adaptador OBD emparejado. Toca el ícono OBD2");
+            BluetoothDevice d = emparejado(bt);
+            if (d == null) d = buscar(bt);
+            if (d == null) throw falla("No encuentro el adaptador OBD2. Revisa que esté enchufado y con el contacto puesto");
             nombre = d.getName() == null ? d.getAddress() : d.getName();
             mensaje = "Conectando con " + nombre;
+            actual = d;
             BluetoothSocket s = conectar(bt, d);
             in = s.getInputStream(); out = s.getOutputStream();
         }
@@ -147,10 +150,67 @@ final class Obd implements Runnable {
 
     private IOException falla(String m) { mensaje = m; return new IOException(m); }
 
-    private BluetoothDevice elegir(BluetoothAdapter bt) {
-        if (mac != null) return bt.getRemoteDevice(mac);
-        for (BluetoothDevice d : bt.getBondedDevices()) if (esObd(d)) return d;
-        return null;
+    // ======================= encontrarlo solo: nunca se le pregunta al dueño cuál es =======================
+    private int turno;
+    /** El último que funcionó; si no, el que ya esté emparejado. Con varios, se van turnando. */
+    private BluetoothDevice emparejado(BluetoothAdapter bt) {
+        String bueno = prefs.getString("obd.bueno", "");
+        java.util.List<BluetoothDevice> l = new java.util.ArrayList<BluetoothDevice>();
+        for (BluetoothDevice d : bt.getBondedDevices()) if (esObd(d)) { if (d.getAddress().equals(bueno)) l.add(0, d); else l.add(d); }
+        return l.isEmpty() ? null : l.get(turno++ % l.size());
+    }
+
+    /** Lo busca, lo empareja con su clave (1234) y recién cuando termina lo devuelve: emparejar y conectar a la vez se estorban. */
+    private BluetoothDevice buscar(final BluetoothAdapter bt) {
+        final Object aviso = new Object();
+        final BluetoothDevice[] hallado = new BluetoothDevice[1];
+        final boolean[] fin = new boolean[1];
+        android.content.BroadcastReceiver rx = new android.content.BroadcastReceiver() {
+            public void onReceive(Context c, android.content.Intent i) {
+                BluetoothDevice d = i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
+                String a = i.getAction();
+                if (BluetoothDevice.ACTION_PAIRING_REQUEST.equals(a)) {
+                    if (d == null || !d.equals(hallado[0]) || i.getIntExtra(BluetoothDevice.EXTRA_PAIRING_VARIANT, -1) != BluetoothDevice.PAIRING_VARIANT_PIN) return;
+                    try { if (d.setPin("1234".getBytes("UTF-8"))) abortBroadcast(); } catch (Exception e) { anotar("clave: " + e); }
+                    return;
+                }
+                synchronized (aviso) {
+                    if (BluetoothAdapter.ACTION_DISCOVERY_FINISHED.equals(a)) fin[0] = true;
+                    else if (d != null && hallado[0] == null && d.getName() != null) { anotar("A la vista: " + d.getName() + (esObd(d) ? "  ← este es" : "")); if (esObd(d)) hallado[0] = d; }
+                    aviso.notifyAll();
+                }
+            }
+        };
+        android.content.IntentFilter f = new android.content.IntentFilter(BluetoothDevice.ACTION_FOUND);
+        for (String a : new String[]{BluetoothDevice.ACTION_NAME_CHANGED, BluetoothDevice.ACTION_BOND_STATE_CHANGED, BluetoothDevice.ACTION_PAIRING_REQUEST, BluetoothAdapter.ACTION_DISCOVERY_FINISHED}) f.addAction(a);
+        f.setPriority(android.content.IntentFilter.SYSTEM_HIGH_PRIORITY - 1);
+        mensaje = "Buscando el adaptador OBD2";
+        ctx.registerReceiver(rx, f);
+        try {
+            if (!bt.startDiscovery()) { anotar("Android no dejó buscar equipos (falta el permiso de ubicación, o la ubicación está apagada)"); return null; }
+            esperar(aviso, 16000, new Listo() { public boolean es() { return hallado[0] != null || fin[0]; } });
+            bt.cancelDiscovery();
+            BluetoothDevice d = hallado[0];
+            if (d == null) { anotar("El adaptador no está a la vista"); return null; }
+            if (d.getBondState() != BluetoothDevice.BOND_BONDED) {
+                mensaje = "Emparejando " + d.getName();
+                anotar("Se empareja " + d.getName());
+                dormir(500);
+                d.createBond();
+                final BluetoothDevice q = d;
+                esperar(aviso, 30000, new Listo() { boolean empezo; public boolean es() { int s = q.getBondState(); empezo |= s == BluetoothDevice.BOND_BONDING; return s == BluetoothDevice.BOND_BONDED || empezo && s == BluetoothDevice.BOND_NONE; } });
+                anotar(d.getBondState() == BluetoothDevice.BOND_BONDED ? "Emparejado" : "No se pudo emparejar");
+                if (d.getBondState() != BluetoothDevice.BOND_BONDED) return null;
+                dormir(1200);   // el adaptador se toma un momento antes de aceptar la conexión
+            }
+            return d;
+        } finally { ctx.unregisterReceiver(rx); }
+    }
+
+    private interface Listo { boolean es(); }
+    private void esperar(Object aviso, long ms, Listo l) {
+        long hasta = SystemClock.elapsedRealtime() + ms;
+        synchronized (aviso) { while (sigue && !pausado && !l.es() && SystemClock.elapsedRealtime() < hasta) try { aviso.wait(300); } catch (InterruptedException e) { return; } }
     }
 
     /** El adaptador se anuncia dos veces: "V-LINK" (el que sirve aquí) e "IOS-Vlink", solo para iPhone. */
@@ -161,10 +221,15 @@ final class Obd implements Runnable {
         return false;
     }
 
+    private int forma;
+    private BluetoothDevice actual;
     /** Tres formas de abrir el canal serie: no todas las radios aceptan la primera. */
     private BluetoothSocket conectar(BluetoothAdapter bt, BluetoothDevice d) throws IOException {
         IOException ultimo = null;
-        for (int i = 0; i < 3 && sigue && !pausado; i++) {
+        int primera = prefs.getInt("obd.forma", 0);   // la que funcionó la última vez, primero
+        for (int q = 0; q < 3 && sigue && !pausado; q++) {
+            int i = (primera + q) % 3;
+            forma = i;
             BluetoothSocket s = null;
             try {
                 bt.cancelDiscovery();   // buscar equipos mientras se conecta hace fallar la conexión
@@ -235,10 +300,13 @@ final class Obd implements Runnable {
     private void preparar() throws IOException {
         escribir("\r");   // lo despierta y corta cualquier escucha que hubiera quedado abierta
         dormir(400);
-        String r = cmd("ATZ", 5000).replace('\r', ' ');
+        String r = null;
+        for (int i = 0; r == null; i++) try { r = cmd("ATZ", 3000).replace('\r', ' '); }   // recién conectado a veces no oye el primero
+        catch (IOException e) { if (i == 2) throw e; anotar(e.getMessage() + ": se repite"); escribir("\r"); dormir(600); }
         anotar("ATZ → " + r);
         // si contestó vacío, eso era de antes y falta la respuesta verdadera: sin esperarla, todas quedarían corridas un lugar
         dormir(r.replace("ATZ", "").trim().isEmpty() ? 1500 : 200);
+        if (actual != null) prefs.edit().putString("obd.bueno", actual.getAddress()).putInt("obd.forma", forma).remove("obd.mac").apply();
         cmd("ATE0", 5000);
         cmd("ATSP6", 5000);   // CAN de 11 bits a 500 kbps
         formato = modulo = "";

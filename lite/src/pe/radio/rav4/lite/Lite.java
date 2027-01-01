@@ -179,7 +179,7 @@ public class Lite extends Activity {
     }
 
     private final BroadcastReceiver usbRx = new BroadcastReceiver() {
-        public void onReceive(Context c, Intent i) { if (userReady) Config.leer(Lite.this, prefs); }
+        public void onReceive(Context c, Intent i) { if (userReady) { Config.leer(Lite.this, prefs); if (Build.VERSION.SDK_INT >= 26) pe.radio.orbita360.Registro.alUsb(); } }
     };
     private final BroadcastReceiver unlockRx = new BroadcastReceiver() {
         public void onReceive(Context c, Intent i) { onUnlocked(); }
@@ -243,10 +243,10 @@ public class Lite extends Activity {
 
     private void askPermissionsOnce() {
         if (Build.VERSION.SDK_INT < 23 || isFinishing()) return;
-        if ((checkSelfPermission("android.permission.WRITE_EXTERNAL_STORAGE") != PackageManager.PERMISSION_GRANTED || checkSelfPermission("android.permission.CAMERA") != PackageManager.PERMISSION_GRANTED)
-                && !prefs.getBoolean("askedStorageCam", false)) {   // para leer configuracion.json y para la cámara 360
-            prefs.edit().putBoolean("askedStorageCam", true).apply();
-            requestPermissions(new String[]{"android.permission.WRITE_EXTERNAL_STORAGE", "android.permission.READ_EXTERNAL_STORAGE", "android.permission.CAMERA"}, 1);
+        if ((checkSelfPermission("android.permission.WRITE_EXTERNAL_STORAGE") != PackageManager.PERMISSION_GRANTED || checkSelfPermission("android.permission.CAMERA") != PackageManager.PERMISSION_GRANTED
+                || checkSelfPermission("android.permission.ACCESS_COARSE_LOCATION") != PackageManager.PERMISSION_GRANTED) && !prefs.getBoolean("askedTodo", false)) {   // configuracion.json, la cámara 360 y buscar el adaptador (Android lo exige para Bluetooth)
+            prefs.edit().putBoolean("askedTodo", true).apply();
+            requestPermissions(new String[]{"android.permission.WRITE_EXTERNAL_STORAGE", "android.permission.READ_EXTERNAL_STORAGE", "android.permission.CAMERA", "android.permission.ACCESS_COARSE_LOCATION"}, 1);
         }
         else if (!Settings.System.canWrite(this) && !prefs.getBoolean("askedWrite", false)) {
             prefs.edit().putBoolean("askedWrite", true).apply();
@@ -798,7 +798,7 @@ public class Lite extends Activity {
     }
 
     // ======================= datos del carro y viaje =======================
-    void conectar() { if (obd == null) { obd = new Obd(this, prefs.getString("obd.mac", null)); if (!accOn) obd.pausar(true); obd.alCambiar = new Runnable() { public void run() { h.post(puertasTick); if (auto != null) auto.ya(); } }; obd.iniciar(); } }
+    void conectar() { if (obd == null) { obd = new Obd(this, prefs); if (!accOn) obd.pausar(true); obd.alCambiar = new Runnable() { public void run() { h.post(puertasTick); if (auto != null) auto.ya(); } }; obd.iniciar(); } }
 
     void desconectar() { if (obd != null) obd.parar(); obd = null; }
 
