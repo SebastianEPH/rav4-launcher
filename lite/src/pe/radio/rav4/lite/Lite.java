@@ -948,6 +948,7 @@ public class Lite extends Activity {
     private final Runnable tick = new Runnable() {
         public void run() {
             updateClock();
+            revisarContacto();
             if (alFrente || !visible) { enforceMinBrightness(); applyAutoBrightness(); }   // con el panel de la radio abierto no se toca el brillo
             if ((SystemClock.elapsedRealtime() / 1000) % 3 == 0)
                 try { sendBroadcast(new Intent("com.nwd.action.ACTION_QUERY_CAN_BATTERY_VOLTAGE")); } catch (Exception e) { }
@@ -962,6 +963,7 @@ public class Lite extends Activity {
     private final BroadcastReceiver voltageRx = new BroadcastReceiver() {
         public void onReceive(Context c, Intent i) {
             int raw = i.getIntExtra("extra_voltage_value", -1);
+            if (raw >= 132 && batteryV < 13.2f && obd != null) obd.despertar("el motor encendió (" + raw / 10f + " V)");
             if (raw >= 0) batteryV = raw / 10f;
         }
     };
@@ -974,6 +976,7 @@ public class Lite extends Activity {
         public void onReceive(Context c, Intent i) {
             if ("com.nwd.action.ACTION_BACKLIGHT_SWITCH_CHANGE".equals(i.getAction()) && !i.getBooleanExtra("extra_backlight_switch", true)) return;
             if ("com.nwd.action.ACTION_MCU_STATE_CHANGE".equals(i.getAction())) contacto(i);
+            else if (Intent.ACTION_SCREEN_ON.equals(i.getAction()) || "com.android.action.ACTION_INIT_FINISH".equals(i.getAction())) despertar("la radio encendió");
             brightGuard();
         }
     };
@@ -985,10 +988,29 @@ public class Lite extends Activity {
     private void contacto(Intent i) {
         Object x = i.getExtras() == null ? null : i.getExtras().get("extra_mcu_state");   // la radio lo manda como byte
         if (!(x instanceof Number)) return;
-        accOn = ((Number) x).intValue() == 1;
-        if (obd != null) obd.pausar(!accOn);
+        int e = ((Number) x).intValue();
+        if (Build.VERSION.SDK_INT >= 26) pe.radio.orbita360.Registro.anotar("contacto (launcher): " + e);
+        if (e == 1) { despertar("la radio avisa que hay contacto"); return; }
+        accOn = false; apagadoEn = SystemClock.elapsedRealtime();
+        if (obd != null) obd.pausar(true);
     }
     private boolean accOn = true;
+    private long apagadoEn;
+
+    /** El aviso de contacto a veces no llega: cualquier señal de que la radio está despierta sirve para volver a buscar el adaptador y la cámara. */
+    private void despertar(String por) {
+        boolean antes = accOn;
+        accOn = true;
+        if (obd != null) { if (!antes) obd.pausar(false); obd.despertar(por); }
+        if (Build.VERSION.SDK_INT >= 26) pe.radio.orbita360.Servicio.despertar();
+    }
+
+    /** Cada segundo: si la radio dijo «apagado» pero sigue encendida, no estaba apagada. */
+    private void revisarContacto() {
+        if (accOn || SystemClock.elapsedRealtime() - apagadoEn < 20000) return;
+        android.os.PowerManager p = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+        if (p.isInteractive()) despertar("la radio sigue encendida");
+    }
 
     // ======================= brillo: mínimo 18 % + horario fijo =======================
     private boolean canWrite() { return Build.VERSION.SDK_INT < 23 || Settings.System.canWrite(this); }
@@ -1021,7 +1043,7 @@ public class Lite extends Activity {
 
     private void applyAutoBrightness() {
         long now = SystemClock.elapsedRealtime();
-        if (lastTickAt > 0 && now - lastTickAt > 15000) brightGuard();   // la radio estuvo dormida
+        if (lastTickAt > 0 && now - lastTickAt > 15000) { brightGuard(); despertar("la radio estuvo dormida"); }
         lastTickAt = now;
         if (!canWrite()) return;
         Calendar cal = Calendar.getInstance();

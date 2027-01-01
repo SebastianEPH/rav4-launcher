@@ -80,6 +80,20 @@ final class Obd implements Runnable {
         if (si) cerrar(); else synchronized (pausa) { pausa.notifyAll(); }
     }
 
+    private volatile boolean prisa;   // hay que intentarlo ya, sin terminar la espera
+    private volatile boolean descansa;
+    private long llamado;
+
+    /** La radio despertó o el carro encendió: se intenta de inmediato. Abrirle la conexión es lo que despierta al adaptador. */
+    void despertar(String por) {
+        long t = SystemClock.elapsedRealtime();
+        if (fase == VIVO || fase == CONECTANDO || fase == APAGADO && !descansa || t - llamado < 4000) return;
+        llamado = t;
+        anotar("A despertar el adaptador: " + por);
+        prisa = true; pausado = false; descansa = false;
+        synchronized (pausa) { pausa.notifyAll(); }
+    }
+
     /** Espera, sin gastar, mientras el contacto esté apagado. */
     private void reposar() {
         synchronized (pausa) {
@@ -96,6 +110,7 @@ final class Obd implements Runnable {
         int fallas = 0;
         while (sigue) {
             if (pausado) { reposar(); fallas = 0; continue; }
+            if (prisa) { prisa = false; fallas = 0; }
             boolean abrio = false;
             try {
                 abrir();
@@ -107,17 +122,30 @@ final class Obd implements Runnable {
             } catch (Exception e) {
                 if (!sigue) break;
                 if (pausado) continue;   // se soltó a propósito
+                if (descansa) { descansar(); fallas = 0; continue; }
                 fallas++;
                 if (abrio) { reconexiones++; mensaje = "Se cortó la conexión. Reconectando"; }
                 fase = BUSCANDO;
                 anotar((abrio ? "Conexión perdida: " : "Sin conexión: ") + e.getMessage());
             } finally { cerrar(); }
-            // seguido al principio; después más espaciado, para no molestar al Bluetooth de la radio
-            if (!pausado) dormir(fallas < 6 ? 2000 : fallas < 20 ? 8000 : 30000);
+            // como rav4-scanner: cada 3 segundos y sin rendirse. Un adaptador dormido despierta a fuerza de llamarlo
+            if (!pausado) { if (actual != null && fallas % 2 == 1) try { actual.fetchUuidsWithSdp(); } catch (RuntimeException x) { } dormir(3000); }
         }
         cerrar();
         synchronized (registro) { try { if (archivo != null) archivo.close(); } catch (IOException e) { } archivo = null; }
     }
+
+    /** Sin el carro encendido no hay nada que oír: se suelta para que el adaptador se duerma, y se vuelve a probar cada tanto o apenas algo avise. */
+    private void descansar() {
+        cerrar();
+        fase = REPOSO; mensaje = "Carro apagado. El adaptador descansa y se despierta solo al encender"; porSegundo = 0;
+        anotar("Carro apagado: se deja dormir al adaptador");
+        long hasta = SystemClock.elapsedRealtime() + 60000;
+        synchronized (pausa) { while (sigue && descansa && !pausado && SystemClock.elapsedRealtime() < hasta) try { pausa.wait(1000); } catch (InterruptedException e) { break; } }
+        // si solo pasó el minuto, se asoma unos segundos a ver si ya hay carro
+        asomado = descansa; descansa = false;
+    }
+    private boolean asomado;
 
     private static boolean emulador() { return Build.HARDWARE.equals("ranchu") || Build.HARDWARE.equals("goldfish"); }
 
@@ -221,13 +249,14 @@ final class Obd implements Runnable {
         return false;
     }
 
-    private int forma;
+    private int forma, intentos;
     private BluetoothDevice actual;
     /** Tres formas de abrir el canal serie: no todas las radios aceptan la primera. */
     private BluetoothSocket conectar(BluetoothAdapter bt, BluetoothDevice d) throws IOException {
         IOException ultimo = null;
         int primera = prefs.getInt("obd.forma", 0);   // la que funcionó la última vez, primero
-        for (int q = 0; q < 3 && sigue && !pausado; q++) {
+        boolean conocida = prefs.contains("obd.bueno");   // ya se sabe qué forma sirve: dos de cada tres veces se insiste solo con esa, que es más rápido
+        for (int q = 0; q < (conocida && ++intentos % 3 != 0 ? 1 : 3) && sigue && !pausado; q++) {
             int i = (primera + q) % 3;
             forma = i;
             BluetoothSocket s = null;
@@ -298,6 +327,7 @@ final class Obd implements Runnable {
     }
 
     private void preparar() throws IOException {
+        prisa = false;
         escribir("\r");   // lo despierta y corta cualquier escucha que hubiera quedado abierta
         dormir(400);
         String r = null;
@@ -395,7 +425,9 @@ final class Obd implements Runnable {
      * Puertas, luces y seguros (620, 622, 638) mandan: todo lo demás se busca con filtros que también los dejan pasar, y las preguntas
      * van de a una. Así nunca se dejan de oír más que lo que tarda una pregunta.
      */
+    private long calladoDesde;
     private void trabajar() throws IOException {
+        calladoDesde = 0;
         boolean vivo = false;
         int cortes = 0, turno = 0;
         long clima = 0, km = 0, fondo = 0, asientos = 0;
@@ -431,10 +463,12 @@ final class Obd implements Runnable {
             vivo = ultima >= t0;
             if (vivo) {
                 if (fase != VIVO) anotar("Llegan mensajes del carro");
-                fase = VIVO; mensaje = "En vivo";
+                fase = VIVO; mensaje = "En vivo"; calladoDesde = 0; asomado = false;
             } else {
                 // A un carro apagado no se le pregunta nada, para no despertar sus computadoras. Solo se le habla al adaptador, que así no se duerme
                 if (fase != APAGADO) anotar("Sin mensajes del carro: contacto apagado");
+                if (calladoDesde == 0) calladoDesde = t0;
+                if (t0 - calladoDesde > (asomado ? 9000 : 240000)) { calladoDesde = 0; descansa = true; throw new IOException("carro apagado"); }
                 fase = APAGADO; mensaje = "Adaptador conectado. Pon el contacto en ON para ver los datos";
                 porSegundo = 0; oidaPuerta = 0;
                 voltaje();
@@ -583,7 +617,7 @@ final class Obd implements Runnable {
 
     private void dormir(long ms) {
         long fin = SystemClock.elapsedRealtime() + ms;
-        while (sigue && SystemClock.elapsedRealtime() < fin)
+        while (sigue && !prisa && SystemClock.elapsedRealtime() < fin)
             try { Thread.sleep(Math.min(100, ms)); } catch (InterruptedException e) { return; }
     }
 }
