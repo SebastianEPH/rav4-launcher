@@ -15,7 +15,8 @@ import java.io.InputStream;
 
 /** Solo QA: en vez de la cámara de la radio entrega una foto guardada, para probar sin el carro. No toca la cámara real ni guarda la calibración. */
 final class Camara {
-    static final boolean GRABA = true;
+    /** En el emulador no se graba: su codificador mezcla memoria y mete pedazos de pantalla y de otras cámaras en los videos. */
+    static final boolean GRABA = !android.os.Build.HARDWARE.equals("ranchu");
     /** El codificador normal del emulador mezcla pedazos de otras imágenes; en la radio se usa el suyo. */
     static final String CODIFICADOR = android.os.Build.HARDWARE.equals("ranchu") ? "OMX.google.h264.encoder" : null;
     static final String DECODIFICADOR = android.os.Build.HARDWARE.equals("ranchu") ? "OMX.google.h264.decoder" : null;
