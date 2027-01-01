@@ -198,6 +198,14 @@ final class Auto extends LinearLayout {
         if (si) { carro3d.despertar(); pinta.run(); } else carro3d.dormir();
     }
 
+    /** Panel del sistema (volumen, brillo) o un diálogo encima: se congela el dibujo para no quitarle el procesador a la radio. */
+    void quieto(boolean si) {
+        if (!viendo) return;
+        h.removeCallbacks(pinta);
+        carro3d.setTapado(si);
+        if (!si) pinta.run();
+    }
+
     private final Runnable pinta = new Runnable() { public void run() { pintar(); h.postDelayed(this, 100); } };
 
     // ======================= pantalla =======================

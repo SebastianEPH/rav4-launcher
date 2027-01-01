@@ -112,6 +112,13 @@ public class Lite extends Activity {
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) immersive();
+        alFrente = hasFocus;
+        if (!hasFocus && visible) brilloAntes = brilloActual();
+        else if (hasFocus && brilloAntes >= 0) {   // ¿se movió el brillo en el panel? Entonces manda ese valor
+            if (Math.abs(brilloActual() - brilloAntes) > 3) { guardUntil = 0; lastAutoPct = Math.round(brightAt(horaDecimal())); fadeGoal = -1; lastWritten = -1; }
+            brilloAntes = -1;
+        }
+        if (!isOpen()) { if (autoOn()) auto.quieto(!hasFocus); else if (road != null) road.setVisibility(hasFocus ? View.VISIBLE : View.INVISIBLE); }
         if (hasFocus && !swept) { swept = true; gauge.sweep(); }   // cuando ya se ve, no detrás del splash
     }
 
@@ -771,8 +778,7 @@ public class Lite extends Activity {
     private final Runnable tick = new Runnable() {
         public void run() {
             updateClock();
-            enforceMinBrightness();
-            applyAutoBrightness();
+            if (alFrente || !visible) { enforceMinBrightness(); applyAutoBrightness(); }   // con el panel de la radio abierto no se toca el brillo
             if ((SystemClock.elapsedRealtime() / 1000) % 3 == 0)
                 try { sendBroadcast(new Intent("com.nwd.action.ACTION_QUERY_CAN_BATTERY_VOLTAGE")); } catch (Exception e) { }
             if (auto != null) auto.respaldo(batteryV);
@@ -836,6 +842,11 @@ public class Lite extends Activity {
     /** Máx. 3 correcciones por ventana, separadas 5 s (sin esto, launcher y radio se pelean el brillo y parpadea). */
     private int guardWrites = 0, lastWritten = -1;
     private long lastGuardWrite = 0;
+
+    private boolean alFrente = true;
+    private int brilloAntes = -1;
+    private int brilloActual() { return Settings.System.getInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, 128); }
+    private static float horaDecimal() { Calendar c = Calendar.getInstance(); return c.get(Calendar.HOUR_OF_DAY) + c.get(Calendar.MINUTE) / 60f; }
 
     private void applyAutoBrightness() {
         long now = SystemClock.elapsedRealtime();
