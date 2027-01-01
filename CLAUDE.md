@@ -279,8 +279,11 @@ Segunda versión pedida por el usuario: **solo el Cockpit (más el tema de prueb
 - **Vista previa**: `cd auto3d && npm install && npm run vista` → http://localhost:4180. Muestra los archivos reales de `assets/web` a 1280×800 con controles
   (velocidad, palanca, puertas, luces, contacto, día/noche, recorrido completo) y recarga sola al guardar. Lo que el usuario escribe en
   "¿Qué quieres cambiar?" queda en `auto3d/vista/notas.md` (no se versiona): **leerlo antes de seguir con el diseño**.
-- El carro sale de `../rav4-scanner/web/src/carro3d` (repo privado), adaptado en `auto3d/src` y compilado con `npm run build` a `assets/web/auto3d.js`.
-  Sin logos ni nombre del modelo (`MARCAS = false`). El WebView de la radio es Chrome 80: lo que le falte va en `auto3d/src/compat.ts`.
+- **El modelo 3D NO vive aquí**: está en el repositorio privado `../rav4-model` (modelos `estandar` y `custom`; el custom se construye sobre el estándar) y lo comparten
+  este proyecto y `../rav4-scanner`. Los cambios del carro se hacen allá, se suben, y aquí se jalan con `cd auto3d && npm run modelo`, que también rehace
+  `assets/web/auto3d.js` y `lite/assets/carro.bin` (esos dos sí se versionan: el CI no tiene acceso al repositorio privado). Qué carro se usa: `auto3d/src/modelo.ts`.
+  Aquí va sin logos ni nombre (`marcas: false`). La escena y la cámara (`auto3d/src/escena.ts`) son propias de cada proyecto.
+- El WebView de la radio es Chrome 80: lo que le falte va en `auto3d/src/compat.ts`.
 - Los datos llegan por `Radio.auto()` = `{fase, mensaje, v}` con las mismas claves que `Obd.v`. **Falta** ese método en `WebHome` (hoy solo existe en el simulador)
   y medir en la radio cuánto tarda en armarse y a cuántos cuadros por segundo va.
 

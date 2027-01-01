@@ -4,12 +4,12 @@ import './src/compat.ts';
 import * as T from 'three';
 import { gzipSync } from 'node:zlib';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { crearRav4 } from './src/rav4.ts';
+import { crearCarro } from './src/modelo.ts';
 
 const LUCES = ['baja', 'alta', 'dia', 'posicion', 'niebla', 'giroIzq', 'giroDer', 'cola', 'freno', 'reversa', 'tercera'];
 const NODOS = ['raiz', 'puerta_di', 'puerta_dd', 'puerta_ti', 'puerta_td', 'maletera', 'rueda'];
 const ESCALA = 32767 / 3; // metros → enteros de 16 bits
-const m = crearRav4(); m.raiz.updateMatrixWorld(true);
+const m = crearCarro(); m.raiz.updateMatrixWorld(true);
 const luzDe = new Map<unknown, string>(Object.entries(m.luces).map(([k, v]) => [v, k]));
 
 // ---------- triángulos sueltos: posición y normal en coordenadas del carro ----------

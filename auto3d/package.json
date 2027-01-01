@@ -6,10 +6,11 @@
   "scripts": {
     "vista": "node vista/servidor.mjs",
     "build": "node compilar.mjs",
-    "nativo": "esbuild exportar.ts --bundle --format=esm --platform=node --log-level=error --outfile=node_modules/.cache/exportar.mjs && node node_modules/.cache/exportar.mjs"
+    "nativo": "esbuild exportar.ts --bundle --format=esm --platform=node --log-level=error --outfile=node_modules/.cache/exportar.mjs && node node_modules/.cache/exportar.mjs",
+    "modelo": "npm install git+https://github.com/SebastianEPH/rav4-model.git#main && npm run build && npm run nativo"
   },
   "dependencies": {
-    "delaunator": "5.1.0",
+    "rav4-model": "github:SebastianEPH/rav4-model#main",
     "three": "0.188.0"
   },
   "devDependencies": {

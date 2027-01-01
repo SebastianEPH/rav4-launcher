@@ -3,8 +3,8 @@ import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { Valor } from './tipos.ts';
 import { centroDe, VISTAS, vistaPara, type Vista } from './camara.ts';
-import { RUEDA } from './forma.ts';
-import { crearRav4, type Modelo } from './rav4.ts';
+import { RUEDA, type Modelo } from 'rav4-model';
+import { crearCarro } from './modelo.ts';
 
 export type { Vista };
 const SENAL_DE_LUZ: Record<string, string> = { baja: 'luz_baja', alta: 'luz_alta', dia: 'luz_dia', posicion: 'luz_posicion', cola: 'luz_posicion', niebla: 'luz_niebla', giroIzq: 'direccional', giroDer: 'direccional', freno: 'freno', tercera: 'freno', reversa: 'marcha' };
@@ -57,7 +57,7 @@ export class Escena {
     const r = this.render = new T.WebGLRenderer({ canvas: lienzo, antialias: true, alpha: true, powerPreference: 'high-performance' });
     r.setPixelRatio(nitidez); r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1.0; r.shadowMap.enabled = true; r.shadowMap.type = T.PCFShadowMap; r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = true;
     this.estudio();
-    this.modelo = crearRav4();
+    this.modelo = crearCarro();
     this.escena.add(this.modelo.raiz);
     this.luces();
     for (const p of PUERTAS) this.abre[p] = this.meta[p] = 0;
