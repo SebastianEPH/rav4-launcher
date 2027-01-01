@@ -38,7 +38,7 @@
     <uses-permission android:name="android.permission.REBOOT"/>
     <uses-permission android:name="android.permission.FORCE_STOP_PACKAGES"/>
     <uses-permission android:name="android.permission.MEDIA_CONTENT_CONTROL"/>
-    <application android:label="Órbita Lite" android:icon="@drawable/emblem" android:theme="@style/Lite"
+    <application android:name="pe.radio.orbita360.Proceso" android:label="Órbita Lite" android:icon="@drawable/emblem" android:theme="@style/Lite"
         android:allowBackup="false">
         <activity android:name=".Lite" android:exported="true" android:directBootAware="true"
             android:launchMode="singleTask" android:stateNotNeeded="true"
@@ -52,7 +52,7 @@
             </intent-filter>
         </activity>
         <!-- Órbita 360 (../orbita-360): la cámara, en su propio proceso -->
-        <activity android:name="pe.radio.orbita360.Principal" android:label="Cámara 360" android:exported="false" android:launchMode="singleTask" android:process=":camara" android:taskAffinity="pe.radio.orbita360" android:theme="@style/Camara" android:screenOrientation="landscape"
+        <activity android:name="pe.radio.orbita360.Principal" android:label="Cámara 360" android:exported="false" android:launchMode="singleTask" android:process=":camara" android:taskAffinity="pe.radio.orbita360" android:theme="@style/Camara360" android:screenOrientation="landscape"
             android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation"/>
         <activity android:name="pe.radio.orbita360.Menu" android:process=":camara" android:taskAffinity="pe.radio.orbita360" android:theme="@style/Camara" android:screenOrientation="landscape"
             android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation"/>

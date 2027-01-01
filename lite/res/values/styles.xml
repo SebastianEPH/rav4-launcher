@@ -4,4 +4,18 @@
         <item name="android:windowBackground">@drawable/splash</item>
         <item name="android:windowAnimationStyle">@null</item>
     </style>
+    <!-- La cámara 360 entra y sale con fundido -->
+    <style name="Fundido" parent="@android:style/Animation.Activity">
+        <item name="android:activityOpenEnterAnimation">@anim/aparece</item><item name="android:activityOpenExitAnimation">@anim/queda</item>
+        <item name="android:taskOpenEnterAnimation">@anim/aparece</item><item name="android:taskOpenExitAnimation">@anim/queda</item>
+        <item name="android:taskToFrontEnterAnimation">@anim/aparece</item><item name="android:taskToFrontExitAnimation">@anim/queda</item>
+        <item name="android:taskToBackEnterAnimation">@anim/queda</item><item name="android:taskToBackExitAnimation">@anim/desaparece</item>
+        <item name="android:taskCloseEnterAnimation">@anim/queda</item><item name="android:taskCloseExitAnimation">@anim/desaparece</item>
+        <item name="android:wallpaperCloseEnterAnimation">@anim/aparece</item><item name="android:wallpaperCloseExitAnimation">@anim/queda</item>
+        <item name="android:wallpaperOpenEnterAnimation">@anim/queda</item><item name="android:wallpaperOpenExitAnimation">@anim/desaparece</item>
+    </style>
+    <style name="Camara360" parent="@style/Camara">
+        <item name="android:windowAnimationStyle">@style/Fundido</item>
+        <item name="android:windowDisablePreview">true</item>
+    </style>
 </resources>

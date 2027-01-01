@@ -324,6 +324,9 @@ Segunda versión pedida por el usuario: **solo el Cockpit (más el tema de prueb
 - El código vive en `../orbita-360` (repositorio público aparte): aquí solo va el commit que se usa (`lite/orbita360.commit`) y `lite/build.sh` lo trae; toma **lo ya commiteado** allá. No copiar su código.
 - Corre en la misma app, en el proceso `:camara`: si falla, el launcher sigue. `Camara360.java` le manda palanca, direccionales, emergencia, puertas y velocidad leídas por el OBD2;
   `lite/360/…/Puente.java` las recibe con el mismo formato que los avisos de la radio. Ella decide qué abrir y devuelve la app que estaba.
+- Con la 360 en pantalla no sale el aviso de puertas (`Proceso.java` avisa cuándo se ve); al salir, si sigue algo abierto, vuelve.
+- **Paso animado** (pedido del dueño): desde el launcher los datos se retiran, el carro gira y se va al costado visto desde arriba (`Carro3D.ir360`, calza con el carro de la 360) y la cámara entra con
+  fundido (`lite/res/anim`). ~1 s en total; desde otra app abre directo. Si la cámara no está lista no se anima, y si no abre en 3.5 s todo vuelve.
 - R cuenta solo si dura 0.4 s (de P a D se pasa por R). Arranca sola recién después de abrirla una vez a mano con el ícono de la izquierda y que dé imagen; mientras tanto manda la de fábrica.
 - Falta: probarla en la radio (la app original tiene la cámara tomada, no pueden estar las dos), compilar la productiva con ella y decidir la Completa. Lite pasa a necesitar Android 8.
 - Vista previa: las fotos y la calibración se ponen a mano en el emulador (`…/files/vista/camaras.png` y `/sdcard/Orbita360/calibracion.json`, desde `../orbita-360/vista/datos`). Nunca subirlas.

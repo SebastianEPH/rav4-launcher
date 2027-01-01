@@ -128,6 +128,7 @@ public class Lite extends Activity {
         immersive();
         brightGuard();
         if (auto != null) auto.ver(true);
+        if (camara != null) camara.volvio();
         if (userReady) Config.leer(this, prefs);   // por si se editó el archivo
     }
 
@@ -144,6 +145,7 @@ public class Lite extends Activity {
         h.removeCallbacks(marcha);
         h.removeCallbacks(puertasTick);
         if (aviso != null) aviso.soltar();
+        if (camara != null) camara.soltar();
         if (extra != null) extra.soltar();
         if (auto != null) auto.apagar();
         desconectar();
@@ -261,6 +263,7 @@ public class Lite extends Activity {
         root.addView(road, new FrameLayout.LayoutParams(-1, -1));
 
         LinearLayout col = new LinearLayout(this);
+        encima = col;
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(dp(16), dp(10), dp(16), dp(16));
         root.addView(col, new FrameLayout.LayoutParams(-1, -1));
@@ -284,6 +287,7 @@ public class Lite extends Activity {
 
         // dock: proyección (ZLINK/CarPlay…) + cámara + botón de todas las apps
         LinearLayout left = new LinearLayout(this);
+        columna = left;
         left.setOrientation(LinearLayout.VERTICAL);
         left.setGravity(Gravity.CENTER_HORIZONTAL);
         dock = new LinearLayout(this);
@@ -535,7 +539,7 @@ public class Lite extends Activity {
     }
 
     private void mando(final int tipo) {
-        if (tipo == Mando.CAMARA) { camara.abrir(); return; }
+        if (tipo == Mando.CAMARA) { camara.aMano(); return; }
         if (tipo == Mando.BLUETOOTH || tipo == Mando.WIFI) {
             try { startActivity(new Intent(tipo == Mando.WIFI ? Settings.ACTION_WIFI_SETTINGS : Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception e) { }
             return;
@@ -819,6 +823,26 @@ public class Lite extends Activity {
     /** Con la reversa puesta manda la cámara: el aviso no debe taparla. Lo dice el carro por el adaptador o la propia radio. */
     private boolean reversaRadio = false;
     private Camara360 camara;
+    private View encima, columna;   // todo lo que va sobre el carro; la columna de íconos
+
+    /** Paso a la cámara 360: los datos se retiran y el carro se va al costado, visto desde arriba. false = no hay qué animar. */
+    boolean ir360(boolean derecha, float s) {
+        if (!visible || isOpen() || !autoOn()) return false;
+        cerrarBarra.run();
+        encima.animate().cancel(); columna.animate().cancel();
+        encima.animate().alpha(0).setStartDelay(0).setDuration(280).start();
+        columna.animate().translationX(-dp(90)).setStartDelay(0).setDuration(320).start();
+        auto.ir360(derecha, s);
+        return true;
+    }
+
+    void volver360() {
+        encima.animate().cancel(); columna.animate().cancel();
+        encima.animate().alpha(1).setStartDelay(250).setDuration(350).start();
+        columna.animate().translationX(0).setStartDelay(250).setDuration(350).start();
+        if (auto != null) auto.volver360();
+    }
+
     private boolean enReversa() { return reversaRadio || "R".equals(dato("marcha")); }
     private final BroadcastReceiver reversaRx = new BroadcastReceiver() {
         public void onReceive(Context c, Intent i) { reversaRadio = i.getByteExtra("extra_back_state", (byte) 0) != 0; revisarPuertas(); }
@@ -830,7 +854,7 @@ public class Lite extends Activity {
             if (aviso == null) aviso = new Aviso(Lite.this);
             if (camara != null) camara.avisar(vivo() ? obd.v : null, enReversa(), curKmh, visible);
             Map<String, Object> otro = extra == null ? null : extra.puertas();
-            aviso.actualizar(otro != null ? otro : vivo() ? obd.v : null, otro != null ? ((Number) otro.get("velocidad")).floatValue() : curKmh, (extra == null || !extra.siempre()) && (visible || (otro != null ? "R".equals(otro.get("marcha")) : enReversa())));
+            aviso.actualizar(otro != null ? otro : vivo() ? obd.v : null, otro != null ? ((Number) otro.get("velocidad")).floatValue() : curKmh, (extra == null || !extra.siempre()) && (visible || (camara != null && camara.viendo) || (otro != null ? "R".equals(otro.get("marcha")) : enReversa())));
             h.postDelayed(this, otro != null ? 100 : 500);   // con el carro real no espera: el adaptador lo llama apenas cambia una puerta
         }
     };

@@ -173,7 +173,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
             float g = w instanceof Number ? Math.max(-34, Math.min(34, ((Number) w).floatValue() / 14.8f)) : 0;
             cambia |= gi != giroI || gd != giroD || (k == 0) != (kmh == 0) || Math.abs(g - metaGuia) > 0.1f || reposo != apagado;
             giroI = gi; giroD = gd; kmh = k; metaGuia = g; apagado = reposo;
-            if (auto && !tocando && soltarEn == 0) seguir(v, vel);
+            if (auto && !fuera && !tocando && soltarEn == 0) seguir(v, vel);
             if (!Config.placa.equals(placaVista)) { placaVista = Config.placa; cambia = true; }
             if (cambia) requestRender();
         }
@@ -233,7 +233,24 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         }
     }
 
+    /** Hacia dónde va corrido el carro en la pantalla (0 = al centro, 1 = pegado a la izquierda), cuánto dura el viaje y si está yendo a la cámara 360. */
+    private float lado = 0.055f, lado0 = 0.055f, lado1 = 0.055f, dura = 0.9f;
+    private boolean fuera;
+
+    /** Lo lleva a como se ve en la cámara 360: desde arriba, con el frente hacia arriba y en el tercio de un costado. */
+    void ir360(boolean derecha, float segundos) {
+        synchronized (this) {
+            fuera = true; tocando = false; soltarEn = 0;
+            ir("arriba");
+            el1 = 89; dist1 = 21.5f; campo1 = 26; lado1 = derecha ? -0.333f : 0.333f; dura = segundos;
+        }
+    }
+
+    /** De vuelta de la cámara 360: regresa a su sitio. */
+    void volver360() { synchronized (this) { if (!fuera) return; fuera = false; peso = 0; ir("inicio"); } }
+
     private void ir(String v) {
+        lado0 = lado; lado1 = 0.055f; dura = 0.9f;
         actual = v; espera = null;
         float[] l = lugar(v);
         az0 = az; el0 = el; dist0 = dist; campo0 = campo;
@@ -247,6 +264,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
     /** La pantalla de datos va encima y le pasa aquí los toques que no son de un botón. */
     boolean tocar(MotionEvent e) {
         synchronized (this) {
+            if (fuera) return true;
             int n = e.getPointerCount();
             switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN: tocando = true; viaje = 1; soltarEn = 0; tx = e.getX(); ty = e.getY(); break;
@@ -503,8 +521,9 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         if (tenue != mt) { tenue = hacia(tenue, mt, dt, 5); s = true; }
         if (kmh != 0) { float a = kmh / 3.6f * dt; pista = (pista + a) % 6; giroRueda = (giroRueda - (float) Math.toDegrees(a / (datos == null ? 0.37f : datos.radio))) % 360; s = true; }
         if (viaje < 1) {
-            viaje = Math.min(1, viaje + dt / 0.9f);
-            float k = 1 - (float) Math.pow(1 - viaje, 3);
+            viaje = Math.min(1, viaje + dt / dura);
+            float k = fuera ? viaje * viaje * (3 - 2 * viaje) : 1 - (float) Math.pow(1 - viaje, 3);
+            lado = lado0 + (lado1 - lado0) * k;
             az = az0 + (az1 - az0) * k; el = el0 + (el1 - el0) * k; dist = dist0 + (dist1 - dist0) * k; campo = campo0 + (campo1 - campo0) * k;
             s = true;
         }
@@ -518,7 +537,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
     private void camara() {
         double a = Math.toRadians(az), e = Math.toRadians(el);
         ojo[0] = (float) (Math.cos(a) * Math.cos(e) * dist) - 0.02f; ojo[1] = Math.max(0.12f, (float) (Math.sin(e) * dist) + 0.72f); ojo[2] = (float) (-Math.sin(a) * Math.cos(e) * dist);
-        float n = 1, al = (float) Math.tan(Math.toRadians(campo / 2)) * n, an = al * ancho / alto, cx = flotante ? 0 : an * 2 * 0.055f, cy = -al * 2 * 0.005f;   // el carro va un poco a la izquierda: a la derecha están los datos
+        float n = 1, al = (float) Math.tan(Math.toRadians(campo / 2)) * n, an = al * ancho / alto, cx = flotante ? 0 : an * 2 * lado, cy = -al * 2 * 0.005f;   // el carro va un poco a la izquierda: a la derecha están los datos
         Matrix.frustumM(P, 0, -an + cx, an + cx, -al - cy, al - cy, n, 60);
         Matrix.setLookAtM(V, 0, ojo[0], ojo[1], ojo[2], -0.02f, 0.72f, 0, 0, 1, 0);
         Matrix.multiplyMM(PV, 0, P, 0, V, 0);

@@ -107,6 +107,9 @@ final class Auto extends LinearLayout {
         return x >= o[0] && y >= o[1];
     }
 
+    void ir360(boolean derecha, float s) { carro3d.ir360(derecha, s); }
+    void volver360() { carro3d.volver360(); }
+
     /** Con el cajón de apps encima no se dibuja el carro. */
     void tapar(boolean si) { carro3d.setTapado(si); }
 
