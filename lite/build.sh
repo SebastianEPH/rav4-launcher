@@ -29,7 +29,7 @@ rm -rf build/classes build/dex && mkdir -p build/classes build/dex
 sed "s/android:label=\"Órbita Lite\"/android:label=\"$3\"/" AndroidManifest.xml > build/AndroidManifest.xml
 $BT/aapt2 link -I $JAR -A assets --manifest build/AndroidManifest.xml --min-sdk-version 26 --target-sdk-version 28 \
     --version-code "${VERSION_CODE:-100}" --version-name "${VERSION_NAME:-1.3-local}$sufijo" --java build/gen --extra-packages pe.radio.orbita360 -o build/base.apk build/res.zip build/res360.zip
-javac -nowarn -source 8 -target 8 -encoding UTF-8 -bootclasspath "$JAR:$BT/core-lambda-stubs.jar" -d build/classes $(find src $variante 360 build/gen build/360/app/src build/360/app/$([ $variante = vista ] && echo vista || echo prod) -name '*.java') 2>&1 | grep -v "^warning\|^Note\|^[0-9] warning" || true
+javac -nowarn -source 8 -target 8 -encoding UTF-8 -bootclasspath "$JAR:$BT/core-lambda-stubs.jar" -d build/classes $(find src $variante 360 build/gen build/360/app/src build/360/app/$([ $variante = vista ] && echo vista || echo prod) -name '*.java') 2>&1 > build/javac.txt || { cat build/javac.txt; echo "Falló javac"; exit 1; }
 [ -f build/classes/pe/radio/rav4/lite/Lite.class ] || { echo "Falló javac"; exit 1; }
 $BT/d8 --release --min-api 26 --lib $JAR --output build/dex $(find build/classes -name '*.class')
 cp build/base.apk build/unsigned.apk && (cd build/dex && zip -q ../unsigned.apk classes.dex)

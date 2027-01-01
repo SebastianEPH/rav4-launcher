@@ -17,6 +17,7 @@ public final class Puente extends BroadcastReceiver {
         if (s != null) {   // qué abre sola y de qué lado va la vista de arriba, para que el launcher anime el paso
             Bundle g = new Bundle();
             g.putBoolean("reversa", s.aj.si("abrir_reversa")); g.putBoolean("direccional", s.aj.si("abrir_direccional")); g.putBoolean("emergencia", s.aj.si("abrir_emergencia"));
+            g.putBoolean("lento", s.aj.si("abrir_lento") && !s.descartado); g.putInt("lento_abre", s.aj.num("lento_abre")); g.putInt("lento_cierra", s.aj.num("lento_cierra"));
             g.putInt("hasta", s.aj.num("abrir_hasta")); g.putBoolean("derecha", s.aj.si("ave_derecha"));
             setResultExtras(g);
         }

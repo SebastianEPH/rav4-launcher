@@ -28,7 +28,7 @@ final class Camara360 {
     /** La cámara 360 está en pantalla. */
     boolean viendo;
     private final BroadcastReceiver rx = new BroadcastReceiver() {
-        public void onReceive(Context c, Intent i) { viendo = i.getBooleanExtra("si", false); if (viendo) manual = false; ((Lite) act).revisarPuertas(); }
+        public void onReceive(Context c, Intent i) { viendo = i.getBooleanExtra("si", false); if (viendo) manual = false; else enviado = ""; ((Lite) act).revisarPuertas(); }
     };
 
     Camara360(Activity a, SharedPreferences p, Handler h) { act = a; prefs = p; this.h = h; activa = p.getBoolean("camara360", false); a.registerReceiver(rx, new IntentFilter("pe.radio.orbita360.VIENDO")); }
@@ -52,7 +52,14 @@ final class Camara360 {
     private boolean abriria(boolean r, boolean dir, boolean em, float kmh) {
         if (gustos == null) return false;
         int hasta = gustos.getInt("hasta");
-        return r ? gustos.getBoolean("reversa") : dir ? gustos.getBoolean("direccional") && (hasta == 0 || kmh < hasta) : em && gustos.getBoolean("emergencia");
+        return r ? gustos.getBoolean("reversa") : dir ? gustos.getBoolean("direccional") && (hasta == 0 || kmh < hasta) : em && gustos.getBoolean("emergencia") || lento && gustos.getBoolean("lento");
+    }
+
+    private boolean lento;
+    /** Misma cuenta que hace la cámara (Servicio.medirLento), para animar el paso a tiempo. `vel` null = el carro no la está diciendo. */
+    private void medirLento(String marcha, Object vel, float kmh) {
+        if (gustos == null || marcha.equals("P") || kmh > gustos.getInt("lento_cierra")) lento = false;
+        else if ((marcha.equals("D") || marcha.equals("S")) && vel != null && Math.round(kmh) < gustos.getInt("lento_abre")) lento = true;
     }
 
     private final Runnable seguir = new Runnable() { public void run() { ((Lite) act).revisarPuertas(); } };
@@ -92,6 +99,8 @@ final class Camara360 {
         String marcha = r ? "R" : m == null || "R".equals(m) || "–".equals(m) ? "N" : m.toString();
         Object d = v == null ? null : v.get("direccional");
         boolean em = si(v, "emergencia"), dir = !em && ("Izquierda".equals(d) || "Derecha".equals(d));
+        Object vel = v == null ? null : v.get("velocidad");
+        medirLento(marcha, vel, kmh);
         if (lista && !viendo) {
             boolean quiere = abriria(reversa && t - desdeR >= 180, dir, em, kmh);
             if (reversa && t - desdeR < 180) h.postDelayed(seguir, 200);
@@ -105,7 +114,7 @@ final class Camara360 {
         b.putString("light", "{\"turn_left\":\"" + (!em && "Izquierda".equals(d) ? "on" : "off") + "\",\"turn_right\":\"" + (!em && "Derecha".equals(d) ? "on" : "off") + "\"}");
         b.putString("double_flash", "{\"double_flash\":" + (em ? 1 : 0) + "}");
         b.putString("door", "{\"front_left\":" + uno(v, "puerta_di") + ",\"front_right\":" + uno(v, "puerta_dd") + ",\"back_left\":" + uno(v, "puerta_ti") + ",\"back_right\":" + uno(v, "puerta_td") + ",\"luggage\":" + uno(v, "maletera") + "}");
-        b.putString("speed", "{\"current_speed\":" + Math.round(kmh) + "}");
+        if (vel != null) b.putString("speed", "{\"current_speed\":" + Math.round(kmh) + "}");
         Object g = v == null ? null : v.get("volante");   // esta RAV4 manda siempre 0: en ese caso no se pisa el ángulo que dé la radio
         if (g instanceof Number && (((Number) g).intValue() != 0 || enviado.contains("steering"))) b.putString("steering_wheel", "{\"angle\":" + -((Number) g).intValue() + "}");
         StringBuilder s = new StringBuilder();

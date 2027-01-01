@@ -325,6 +325,9 @@ Segunda versión pedida por el usuario: **solo el Cockpit (más el tema de prueb
 - Corre en la misma app, en el proceso `:camara`: si falla, el launcher sigue. `Camara360.java` le manda palanca, direccionales, emergencia, puertas y velocidad leídas por el OBD2;
   `lite/360/…/Puente.java` las recibe con el mismo formato que los avisos de la radio. Ella decide qué abrir y devuelve la app que estaba.
 - Con la 360 en pantalla no sale el aviso de puertas (`Proceso.java` avisa cuándo se ve); al salir, si sigue algo abierto, vuelve.
+- **Al ir despacio** (pedido del dueño; menú de la 360 → Ajustes): en D por debajo de 7 km/h abre la cámara y se va recién al pasar de 25. Si se cierra a mano no vuelve hasta tomar velocidad o pasar por P.
+  La cuenta está dos veces y debe ser igual: `Servicio.medirLento` (decide) y `Camara360.medirLento` (anima).
+- «Ver la cámara completa» (menú → Vistas, encendida): cada cámara entera con los bordes redondos; apagada recorta los lados.
 - **Paso animado** (pedido del dueño): desde el launcher los datos se retiran, el carro gira y se va al costado visto desde arriba (`Carro3D.ir360`, calza con el carro de la 360) y la cámara entra con
   fundido (`lite/res/anim`). ~1 s en total; desde otra app abre directo. Si la cámara no está lista no se anima, y si no abre en 3.5 s todo vuelve.
 - R cuenta solo si dura 0.4 s (de P a D se pasa por R). Arranca sola recién después de abrirla una vez a mano con el ícono de la izquierda y que dé imagen; mientras tanto manda la de fábrica.
