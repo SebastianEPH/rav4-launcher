@@ -350,6 +350,7 @@ Segunda versión pedida por el usuario: **solo el Cockpit (más el tema de prueb
 - Con la 360 en pantalla no sale el aviso de puertas. R cuenta solo si dura 0.25 s (de P a D se pasa por R).
 - Arranca sola recién después de abrirla una vez a mano y que dé imagen; mientras tanto manda la de fábrica. Tras 3 fallos del codificador deja de grabar, para no cortar la imagen.
 - **En el carro (01-01-2027) las cámaras salían giradas 90°** por aplicar el giro que declara Android; corregido en la 1.3.98 (ver `../orbita-360/CLAUDE.md`). La muestra y los videos grabados en el carro con la 1.3.96 confirman que la imagen llega derecha y en orden; falta ver la pantalla corregida en el carro.
+- **Calibrar sin lona**: menú de la cámara → Calibración → «Empezar a tomar fotos» (carro quieto, USB puesto); las fotos se procesan en `../config-360-rav4` con `auto/fotos.py` y la `calibracion.json` nueva vuelve en `Orbita360/` del USB → «Traer del USB».
 - **«Guardar informe»** (menú de la cámara, y Ajustes de Órbita): fotos, registros y ajustes a `OrbitaInforme/` del USB. Solo con el botón.
 - **Convive con la app 360 original** (pedido del dueño: no desactivarla hasta ver que la nuestra funciona). Desde la 1.3.97 se le pide la cámara (`Camara.pedirla`, ver `../orbita-360/CLAUDE.md`); si en reversa su pantalla tapa la nuestra, `Camara360.destapar` vuelve adelante. Falta confirmarlo en la radio. La original no sale en la lista de apps (`Lite.HIDDEN`).
 - Falta: decidir la Completa. Lite necesita Android 8.

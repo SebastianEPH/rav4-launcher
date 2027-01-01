@@ -53,7 +53,7 @@ fi
 
 echo "## Qué trae el launcher"
 cat <<'EOF'
-- **Órbita Lite**: el carro en 3D con sus datos por el adaptador OBD2 (se conecta solo), cámara 360 propia con vista desde arriba, guías y grabación, y un botón para guardar un informe en el USB.
+- **Órbita Lite**: el carro en 3D con sus datos por el adaptador OBD2 (se conecta solo), cámara 360 propia con vista desde arriba, guías y grabación, fotos seguidas al USB para calibrarla, y un botón para guardar un informe en el USB.
 - Cinco interfaces: **Nativa** (Java), **Web animada**, **Compose**, **React Native** y **Flutter** (estas tres por ahora con el tema Cockpit). La web trae 6 temas: Terminal, Glass, Dusk, Cockpit, Inicio y Auto · CAN.
 - Cockpit con tarjetas a elección (rumbo y calle, altitud y pendiente, 0–100 y fuerza G, accesos a CarPlay/mapas, controles, reloj) en Ajustes Launcher → Tema actual.
 - Tema Sonido: visualizador del audio que suena, volumen grande con deslizador y lo que se está reproduciendo.
