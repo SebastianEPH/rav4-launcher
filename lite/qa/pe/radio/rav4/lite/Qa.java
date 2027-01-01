@@ -88,6 +88,7 @@ final class Qa extends Extra {
         for (final Object[] p : pasos) h.postDelayed(new Runnable() { public void run() { for (int i = 1; i < p.length; i += 2) uno(p[i], p[i + 1]); refrescar(); } }, (e + (Integer) p[0]) * 1000L);
         h.postDelayed(new Runnable() { public void run() { cero(); refrescar(); } }, (e + fin) * 1000L);
     }
+    private void trafico(int s) { guion("Tráfico lento", s + 30, en(0, "marcha", "D", "ya", 45, "freno_mano", false), en(s + 2, "meta", 5), en(s + 11, "meta", 20), en(s + 17, "meta", 40)); }
     private static Object[] en(Object... x) { return x; }
 
     // ======================= botón y panel =======================
@@ -166,11 +167,12 @@ final class Qa extends Extra {
         titulo("Recorridos que van solos");
         boton("Estacionarme", new Runnable() { public void run() { guion("Estacionarse", 30, en(0, "marcha", "D", "ya", 30, "freno_mano", false), en(2, "direccional", "Derecha", "meta", 0), en(6, "direccional", "Apagada", "freno", true), en(8, "marcha", "R", "freno", false, "meta", 4, "volante", -300),
                 en(13, "volante", 200), en(17, "meta", 0, "volante", 0, "freno", true), en(20, "marcha", "P", "freno", false, "freno_mano", true), en(25, "puerta_di", true)); } });
-        boton("Tráfico: bajar a 5, subir a 20 y acelerar a 40", new Runnable() { public void run() { guion("Tráfico lento", 30, en(0, "marcha", "D", "ya", 45, "freno_mano", false), en(2, "meta", 5), en(11, "meta", 20), en(17, "meta", 40)); } });
+        boton("Tráfico: bajar a 5, subir a 20 y acelerar a 40", new Runnable() { public void run() { trafico(0); } });
         boton("Reversa por 12 segundos", new Runnable() { public void run() { guion("Reversa", 13, en(1, "marcha", "R", "freno_mano", false, "meta", 3), en(4, "volante", -300), en(8, "volante", 300)); } });
         boton("Recorrido completo", new Runnable() { public void run() { parar(); cerrar(); demo = new Demo(); act.revisarPuertas(); } });
 
         titulo("Con CarPlay");
+        boton("Abrir CarPlay, bajar a 5 km/h y luego acelerar", new Runnable() { public void run() { if (carplay()) trafico(10); } });
         boton("Abrir CarPlay y poner reversa a los 10 s", new Runnable() { public void run() { if (carplay()) guion("Reversa", 25, en(10, "marcha", "R")); } });
         boton("Abrir CarPlay y una puerta a los 10 s", new Runnable() { public void run() { if (carplay()) guion("Puerta", 20, en(10, "puerta_di", true)); } });
         boton("Volver todo a cero", new Runnable() { public void run() { parar(); cero(); refrescar(); } });
