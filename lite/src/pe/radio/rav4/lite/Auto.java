@@ -46,7 +46,7 @@ final class Auto extends LinearLayout {
     private boolean activo;
     private volatile boolean viendo;
     private float bat = -1;
-    private long medido;
+    private long medido, sinObd;
 
     /** `raiz`: la pantalla completa; el carro se dibuja al fondo de todo. */
     Auto(Lite a, SharedPreferences p, FrameLayout raiz, View pista) {
@@ -81,7 +81,7 @@ final class Auto extends LinearLayout {
         tablero.carro = carro3d;
         escena.addView(tablero, new FrameLayout.LayoutParams(-1, -1));
         clima = new Clima(a);
-        escena.addView(clima, new FrameLayout.LayoutParams(dp(680), dp(58), Gravity.BOTTOM | Gravity.RIGHT));
+        escena.addView(clima, new FrameLayout.LayoutParams(dp(496), dp(58), Gravity.BOTTOM | Gravity.RIGHT));
         addView(escena, new LayoutParams(-1, 0, 1f));
 
         acomodar();
@@ -146,6 +146,10 @@ final class Auto extends LinearLayout {
         int color = otro != null ? AMBAR : vivo ? VERDE : o.fase == Obd.BUSCANDO ? 0xFFFF6B60 : AMBAR;
         poner(estado, "●  " + (otro != null ? act.extra.titulo() : o.mensaje), color);
         icono.color(color);
+        // el ícono solo estorba si ya hay adaptador: sale tras 8 s sin encontrarlo. Para cambiarlo está el botón del cajón de apps
+        long ahora = SystemClock.elapsedRealtime();
+        if (otro != null || o.fase != Obd.BUSCANDO) sinObd = 0; else if (sinObd == 0) sinObd = ahora;
+        icono.setVisibility(sinObd != 0 && ahora - sinObd > 8000 ? VISIBLE : INVISIBLE);
         long hace = o.ultima == 0 ? -1 : (SystemClock.elapsedRealtime() - o.ultima) / 1000;
         String d = o.nombre;
         if (vivo) d += " · " + o.porSegundo + " mensajes por segundo";
@@ -156,7 +160,6 @@ final class Auto extends LinearLayout {
         float vel = vivo && v.get("velocidad") instanceof Number ? ((Number) v.get("velocidad")).floatValue() : 0;
         carro3d.actualizar(v, vivo, vel, otro == null && o.fase == Obd.REPOSO);
         clima.poner(v, vivo);
-        tablero.viaje = act.viaje;
         tablero.poner(v, vivo, vel, bat, carro3d.error.isEmpty() ? "" : "Esta radio no pudo dibujar el carro en 3D. Los datos siguen en vivo");
         long t = SystemClock.elapsedRealtime();
         if (t - medido > 60000) { if (medido > 0) o.anotar(carro3d.resumen()); medido = t; }   // al archivo, para revisar después cómo anduvo en la radio
@@ -195,7 +198,7 @@ final class Auto extends LinearLayout {
     private int dp(float x) { return Math.round(x * density); }
 
     // ======================= elegir y emparejar =======================
-    private void elegir() {
+    void elegir() {
         final BluetoothAdapter bt = BluetoothAdapter.getDefaultAdapter();
         if (bt == null && Version.EQUIPOS != null) {   // vista previa: el emulador no tiene Bluetooth
             new AlertDialog.Builder(act, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Elige el adaptador OBD (buscando…)")

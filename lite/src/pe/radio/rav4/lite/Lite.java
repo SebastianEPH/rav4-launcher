@@ -490,8 +490,7 @@ public class Lite extends Activity {
             for (String k : PROJECTION_KEYS) if (s.contains(k)) { d.add(a); break; }
         }
         for (String pkg : DOCK_FIXED) for (App a : all) if (a.pkg.equals(pkg) && !d.contains(a)) d.add(a);
-        if (d.isEmpty()) for (App a : all) { d.add(a); if (d.size() >= 5) break; }
-        while (d.size() > 5) d.remove(d.size() - 1);
+        while (d.size() > 2) d.remove(d.size() - 1);
         return d;
     }
 
@@ -504,6 +503,94 @@ public class Lite extends Activity {
             iv.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { launch(a); } });
             dock.addView(iv, new LinearLayout.LayoutParams(-1, dp(84)));
         }
+        for (int i = 0; i < 4; i++) {
+            final int tipo = i;
+            if (mandos[i] == null) {
+                mandos[i] = new Mando(this, i, null);
+                mandos[i].setOnClickListener(new View.OnClickListener() { public void onClick(View v) { mando(tipo); } });
+            }
+            dock.addView(mandos[i], new LinearLayout.LayoutParams(-1, dp(72)));
+        }
+        pintarMandos();
+    }
+
+    // ======================= volumen, brillo, Bluetooth y Wi-Fi =======================
+    private final Mando[] mandos = new Mando[4];
+    private Estado estado;
+    private FrameLayout barra;
+    private Mando barraMando;
+    private long volEnviado;
+    private final Runnable cerrarBarra = new Runnable() { public void run() { if (barra != null) root.removeView(barra); barra = null; barraMando = null; } };
+
+    private float brilloPct() { return Math.max(0.18f, Math.min(1, brilloActual() / 255f)); }
+
+    private void pintarMandos() {
+        if (mandos[0] == null) return;
+        if (estado == null) estado = new Estado(this);
+        estado.refrescar();
+        mandos[Mando.VOLUMEN].estado(estado.volumen(), true);
+        mandos[Mando.BLUETOOTH].estado(1, estado.btOn);
+        mandos[Mando.WIFI].estado(1, estado.wifiOn);
+        if (barraMando != null) barraMando.estado(barra.getTag().equals(Mando.VOLUMEN) ? estado.volumen() : brilloPct(), true);
+    }
+
+    private void mando(final int tipo) {
+        if (tipo == Mando.BLUETOOTH || tipo == Mando.WIFI) {
+            try { startActivity(new Intent(tipo == Mando.WIFI ? Settings.ACTION_WIFI_SETTINGS : Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception e) { }
+            return;
+        }
+        if (tipo == Mando.BRILLO && !canWrite()) {
+            try { startActivity(new Intent("android.settings.action.MANAGE_WRITE_SETTINGS", Uri.parse("package:" + getPackageName()))); } catch (Exception e) { }
+            return;
+        }
+        cerrarBarra.run();
+        barra = new FrameLayout(this);
+        barra.setTag(tipo);
+        barra.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { cerrarBarra.run(); } });   // tocar afuera la cierra
+        barraMando = new Mando(this, tipo, new Mando.Cambio() { public void poner(float v, boolean fin) {
+            h.removeCallbacks(cerrarBarra);
+            if (fin) h.postDelayed(cerrarBarra, 3500);
+            if (tipo == Mando.VOLUMEN) ponerVolumen(v, fin); else ponerBrillo(v, fin);
+        } });
+        barraMando.estado(tipo == Mando.VOLUMEN ? estado.volumen() : brilloPct(), true);
+        int[] o = new int[2], q = new int[2];
+        mandos[tipo].getLocationInWindow(o); root.getLocationInWindow(q);
+        FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(dp(460), dp(76));
+        l.leftMargin = dp(96); l.topMargin = o[1] - q[1] + (mandos[tipo].getHeight() - dp(76)) / 2;
+        barra.addView(barraMando, l);
+        root.addView(barra, new FrameLayout.LayoutParams(-1, -1));
+        h.removeCallbacks(cerrarBarra);
+        h.postDelayed(cerrarBarra, 4500);
+    }
+
+    /** El volumen de la radio va por sus propias órdenes (ver FINDINGS.md): primero sin su ventana en medio; si no hizo caso, la normal. */
+    private void ponerVolumen(float v, boolean fin) {
+        long t = SystemClock.elapsedRealtime();
+        if (!fin && t - volEnviado < 120) return;
+        volEnviado = t;
+        ContentResolver cr = getContentResolver();
+        if (Settings.System.getInt(cr, "mcu_system_volume", -1) < 0) {
+            android.media.AudioManager a = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+            try { a.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, Math.round(v * a.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)), 0); } catch (Exception e) { }
+            return;
+        }
+        final int n = Math.round(v * Settings.System.getInt(cr, "mcu_max_volume", 40));
+        if (n > 0) sendBroadcast(new Intent("com.nwd.action.ACTION_HIGHTEMP_TRIGGER").putExtra("extra_volume", n));
+        h.removeCallbacks(volSeguro);
+        volPedido = n;
+        if (fin) h.postDelayed(volSeguro, n > 0 ? 700 : 0);
+    }
+    private int volPedido;
+    private final Runnable volSeguro = new Runnable() { public void run() {
+        if (Settings.System.getInt(getContentResolver(), "mcu_system_volume", -1) != volPedido)
+            sendBroadcast(new Intent("com.nwd.action.ACTION_REQUEST_SET_SYSTEM_VOLUME").putExtra("extra_volume", volPedido));
+    } };
+
+    /** A mano manda el dedo: el horario no lo toca hasta su próximo cambio. A la radio se le avisa una sola vez, al soltar. */
+    private void ponerBrillo(float v, boolean fin) {
+        guardUntil = 0; fadeGoal = -1; lastAutoPct = Math.round(brightAt(horaDecimal()));
+        try { writeBrightness(getContentResolver(), Math.max(MIN_BRIGHTNESS, Math.round(v * 255)), fin ? Math.round(v * 100) : -1); } catch (Exception e) { }
+        lastWritten = -1;
     }
 
     private void launch(App a) {
@@ -536,6 +623,16 @@ public class Lite extends Activity {
         TextView ver = txt("Órbita Lite v" + version(), 12, DIM, false);
         ver.setPadding(0, 0, dp(16), 0);
         head.addView(ver);
+        TextView obdBtn = txt("Adaptador OBD2", 14, Gfx.ACC, true);
+        obdBtn.setPadding(dp(14), dp(10), dp(14), dp(10));
+        GradientDrawable og = new GradientDrawable();
+        og.setCornerRadius(dp(14));
+        og.setStroke(dp(1), 0x6600E5FF);
+        obdBtn.setBackground(og);
+        obdBtn.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { closeDrawer(); if (auto != null) auto.elegir(); } });
+        LinearLayout.LayoutParams ol = new LinearLayout.LayoutParams(-2, -2);
+        ol.rightMargin = dp(12);
+        head.addView(obdBtn, ol);
         TextView upd = txt("Buscar actualización", 14, Gfx.ACC, true);
         upd.setPadding(dp(14), dp(10), dp(14), dp(10));
         GradientDrawable ub = new GradientDrawable();
@@ -647,7 +744,7 @@ public class Lite extends Activity {
                 enCarro = !isOpen() && autoOn() && auto.enCarro(downX, downY);
                 break;
             case MotionEvent.ACTION_MOVE:
-                if (!swiping && !enCarro) {
+                if (!swiping && !enCarro && barra == null) {
                     float dx = e.getX() - downX, dy = e.getY() - downY;
                     if (Math.abs(dx) > dp(40) && Math.abs(dx) > Math.abs(dy) * 1.5f) {
                         swiping = true;   // a partir de aquí es un gesto: se cancela el toque en la vista de abajo
@@ -742,16 +839,12 @@ public class Lite extends Activity {
         gauge.setAccel(g);
     }
 
-    /** Distancia y tiempo del viaje, para el panel del carro 3D. */
-    String[] viaje = {"0.0 km", "0m"};
-
     private void updateTrip() {
         tripBig.setText(String.format(Locale.US, "%.1f km", distM / 1000f));
         float hrs = movingMs / 3600000f;
         String avg = hrs > 0.003f ? String.format(Locale.US, "%.0f", (distM / 1000f) / hrs) : "--";
         long m = movingMs / 60000;
         String dur = m >= 60 ? (m / 60) + "h " + (m % 60) + "m" : m + "m";
-        viaje = new String[]{String.format(Locale.US, "%.1f km", distM / 1000f), dur};
         tripSub.setText(dur + " · prom. " + avg + " · máx. " + Math.round(maxKmh) + " km/h");
     }
 
@@ -787,6 +880,7 @@ public class Lite extends Activity {
             if ((SystemClock.elapsedRealtime() / 1000) % 3 == 0)
                 try { sendBroadcast(new Intent("com.nwd.action.ACTION_QUERY_CAN_BATTERY_VOLTAGE")); } catch (Exception e) { }
             if (auto != null) auto.respaldo(batteryV);
+            pintarMandos();
             if (!isOpen()) { updateDriveState(); updateTrip(); feedLive(); }
             h.postDelayed(this, 1000);
         }

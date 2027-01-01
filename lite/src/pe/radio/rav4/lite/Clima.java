@@ -40,21 +40,21 @@ final class Clima extends View {
     @Override protected void onDraw(Canvas c) {
         String[] nombre = {"A/C", "Ventilador", "Desempañador", "Aire"};
         int n = dato[3] == null ? 3 : 4;
-        float paso = 168 * u, x = getWidth() - n * paso, y = getHeight() / 2f;
+        float paso = 122 * u, x = getWidth() - n * paso, y = getHeight() / 2f;
         for (int i = 0; i < n; i++, x += paso) {
             if (dato[i] == null) continue;
-            icono(c, i, x + 18 * u, y, color[i]);
+            icono(c, i, x + 12 * u, y, color[i]);
             p.setStyle(Paint.Style.FILL); p.setTextAlign(Paint.Align.LEFT);
-            p.setTypeface(Typeface.DEFAULT); p.setTextSize(13 * u); p.setColor(DIM);
-            c.drawText(nombre[i], x + 42 * u, y - 5 * u, p);
-            p.setTypeface(medio); p.setTextSize(18 * u); p.setColor(color[i] == DIM ? 0xB3F2F5F7 : TXT);
-            c.drawText(dato[i], x + 42 * u, y + 15 * u, p);
+            p.setTypeface(Typeface.DEFAULT); p.setTextSize(11 * u); p.setColor(DIM);
+            c.drawText(nombre[i], x + 29 * u, y - 4 * u, p);
+            p.setTypeface(medio); p.setTextSize(14 * u); p.setColor(color[i] == DIM ? 0xB3F2F5F7 : TXT);
+            c.drawText(dato[i], x + 29 * u, y + 12 * u, p);
         }
     }
 
     /** Íconos propios de trazo, en una cuadrícula de 24. */
     private void icono(Canvas c, int i, float x, float y, int col) {
-        c.save(); c.translate(x, y); c.scale(1.35f * u, 1.35f * u);
+        c.save(); c.translate(x, y); c.scale(0.95f * u, 0.95f * u);
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.7f); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeJoin(Paint.Join.ROUND); p.setColor(col);
         path.reset();
         if (i == 0) for (int k = 0; k < 6; k++) { c.drawLine(0, 0, 0, -10, p); c.drawLine(0, -6.5f, -2.6f, -9, p); c.drawLine(0, -6.5f, 2.6f, -9, p); c.rotate(60); }

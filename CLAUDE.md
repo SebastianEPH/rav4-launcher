@@ -311,7 +311,8 @@ Segunda versión pedida por el usuario: **solo el Cockpit (más el tema de prueb
 ### Pantalla de Lite: decisiones del dueño
 - Única pantalla: el carro 3D. Sin botón «Cockpit» (su código sigue porque se ve un instante al arrancar).
 - **Las puertas abiertas NUNCA van en rojo**: conservan su pintura, con una franja de luz blanca muy leve. El aviso encima de otras apps dice solo «Puerta abierta».
-- **Recuadro de abajo a la derecha** (`Tablero.panel`): normalmente volumen, Wi-Fi, Bluetooth (`Estado.java`) y viaje; si alguien va sin cinturón, lo reemplaza el aviso y al abrocharse vuelve.
+- **Columna izquierda**: proyección y cámara 360 (máx. 2 apps) y accesos a volumen y brillo (abren una barra para arrastrar), Bluetooth y Wi-Fi (`Mando.java`, `Estado.java`).
+- **Ícono OBD2**: solo sale tras 8 s sin encontrar adaptador. Para cambiarlo: cajón de apps → «Adaptador OBD2».
 - **Cinturones** (`Tablero.asientos`): solo si alguien va sin cinturón. Conductor: mensaje 620 (no hay sensor de ocupación: se supone que está si el contacto está puesto
   y su puerta cerrada). Copiloto sentado y su cinturón: 3B1, bytes 3 bits 3-2 y 1-0 (1 = sí, 2 = no; el 2 se vio en el carro, **el 1 falta confirmarlo**). Atrás no hay señales.
   3B1 es impar y no entra en la escucha de medio bus: se busca aparte cada 5 s.
