@@ -364,7 +364,6 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         if (datos == null || !subido) return;
         camara();
         velo(PV);
-        GLES30.glDepthMask(true); GLES30.glClear(GLES30.GL_DEPTH_BUFFER_BIT);
         carroEntero(PV, ojo);
     }
 
@@ -372,12 +371,16 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
     private void velo(float[] pv) {
         System.arraycopy(PV, 0, pv360, 0, 16); System.arraycopy(pv, 0, PV, 0, 16);
         GLES30.glBindVertexArray(vaoPlano);
-        GLES30.glDisable(GLES30.GL_DEPTH_TEST); GLES30.glDisable(GLES30.GL_CULL_FACE); GLES30.glEnable(GLES30.GL_BLEND);
+        // Cada punto se pinta una sola vez, pista o cielo: si el cielo también pasara por debajo de la pista, la pista tendría doble capa y se iría después (el dueño lo notó)
+        GLES30.glDepthMask(true); GLES30.glClear(GLES30.GL_DEPTH_BUFFER_BIT);
+        GLES30.glEnable(GLES30.GL_DEPTH_TEST); GLES30.glDepthFunc(GLES30.GL_LESS); GLES30.glDisable(GLES30.GL_CULL_FACE); GLES30.glEnable(GLES30.GL_BLEND);
         GLES30.glBlendColor(0, 0, 0, 1 - aparece);
         GLES30.glBlendFunc(GLES30.GL_CONSTANT_ALPHA, GLES30.GL_ONE_MINUS_CONSTANT_ALPHA);
-        GLES30.glUseProgram(progFondo); colores(progFondo); GLES30.glUniform1f(u(progFondo, "apaga"), fondo); GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4);
         piso(false);
+        GLES30.glEnable(GLES30.GL_BLEND);
+        GLES30.glUseProgram(progFondo); colores(progFondo); GLES30.glUniform1f(u(progFondo, "apaga"), fondo); GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4);
         GLES30.glBindVertexArray(0);
+        GLES30.glClear(GLES30.GL_DEPTH_BUFFER_BIT); GLES30.glDepthFunc(GLES30.GL_LEQUAL);
         System.arraycopy(pv360, 0, PV, 0, 16);
     }
 
@@ -562,7 +565,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
             + "return mix(e,mix(mix(fa,fb,smoothstep(-.9,.12,q.y)),fc,smoothstep(.12,1.,q.y)),dia);}\n";
     private static final String FF = "#version 300 es\nprecision highp float;in vec2 q;uniform float apaga;out vec4 f;\n" + GRIS + "void main(){f=vec4(fondo(q)*apaga+(fract(sin(dot(gl_FragCoord.xy,vec2(12.99,78.23)))*43758.5)-.5)/255.,1.);}";
     private static final String VP = "#version 300 es\nprecision highp float;layout(location=0) in vec2 a;uniform mat4 mvp;out vec2 p;void main(){p=a*vec2(20.,14.);gl_Position=mvp*vec4(p.x,0.,p.y,1.);}";
-    private static final String FP = "#version 300 es\nprecision highp float;in vec2 p;uniform vec2 pant;uniform float pista,linea,amb,apaga,duro;uniform vec3 suelo,trazo;uniform float l[15];uniform sampler2D som;out vec4 f;\n" + GRIS
+    private static final String FP = "#version 300 es\nprecision highp float;in vec2 p;uniform vec2 pant;uniform float pista,linea,amb,apaga,duro,junto;uniform vec3 suelo,trazo;uniform float l[15];uniform sampler2D som;out vec4 f;\n" + GRIS
             + "float raya(float z,float c){float d=abs(z-c),k=max(fwidth(z),.001);return 1.-smoothstep(.07-k*.5,.07+k*.5,d);}\n"
             + "float charco(vec2 c,vec2 t){vec2 d=(p-c)/t;return exp(-dot(d,d));}\n"
             + "void main(){vec3 x=fondo(gl_FragCoord.xy/pant*2.-1.);float r=length(p),b=1.-smoothstep(2.,8.5,r);x=mix(x,suelo,b*.75*amb);"
@@ -572,7 +575,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
             + "float ad=smoothstep(1.6,3.6,p.x);float h=l[0]*(charco(vec2(4.3,.75),vec2(1.7,.8))+charco(vec2(4.3,-.75),vec2(1.7,.8)))*.34+l[1]*(charco(vec2(6.6,.7),vec2(3.,1.))+charco(vec2(6.6,-.7),vec2(3.,1.)))*.4+l[4]*charco(vec2(3.1,0.),vec2(.8,1.3))*.18;"
             + "x+=h*ad*vec3(.82,.9,1.)*(1.+m*.5);x+=vec3(1.,.07,.04)*(l[8]*charco(vec2(-2.95,0.),vec2(.75,1.))*.42);x+=l[9]*charco(vec2(-3.,0.),vec2(.8,.9))*.26;"
             + "x+=vec3(1.,.5,.06)*.3*(l[6]*(charco(vec2(2.4,1.35),vec2(.6))+charco(vec2(-2.5,1.35),vec2(.6)))+l[5]*(charco(vec2(2.4,-1.35),vec2(.6))+charco(vec2(-2.5,-1.35),vec2(.6))));"
-            + "f=vec4(x*apaga,1.-smoothstep(9.,13.5,r));}";
+            + "float al=1.-smoothstep(9.,13.5,r);f=junto>.5?vec4(mix(fondo(gl_FragCoord.xy/pant*2.-1.),x,al)*apaga,1.):vec4(x*apaga,al);}";
     /** `forma`: 0 = punto de luz que mira a la cámara; 1 = aro de un faro redondo; 2 = barra led. Las dos últimas van sobre la cara de la luz, en metros, y alumbran solo {@link #ALCANCE} desde su borde (en el faro, menos hacia arriba: ahí está la visera). */
     private static final float ALCANCE = 0.02f;
     private static final String VD = "#version 300 es\nprecision highp float;layout(location=0) in vec2 a;uniform mat4 pv;uniform vec3 c;uniform vec2 t;uniform float forma;out vec2 q;void main(){if(forma>.5){q=a*t;vec4 o=vec4(c+vec3(0.,q.y,q.x),1.),z=pv*(o+vec4(.013,0.,0.,0.));gl_Position=pv*o;gl_Position.z=z.z/z.w*gl_Position.w;return;}q=a;vec4 p=pv*vec4(c,1.);p.xy+=a*t;gl_Position=p;}";
@@ -881,6 +884,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         GLES30.glUniform1f(u(progPiso, "linea"), movil);
         GLES30.glUniform1f(u(progPiso, "amb"), tenue);
         GLES30.glUniform1f(u(progPiso, "apaga"), fondo);
+        GLES30.glUniform1f(u(progPiso, "junto"), solo ? 0 : 1);
         colores(progPiso);
         float[] e = Tono.escena();
         GLES30.glUniform3f(u(progPiso, "suelo"), e[9], e[10], e[11]);
