@@ -1,6 +1,8 @@
 package pe.radio.rav4.lite;
 
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -44,7 +46,9 @@ final class Tablero extends View {
         return (float) Math.pow(1 - k, 3);
     }
 
-    Tablero(Context c) { super(c); u = getResources().getDisplayMetrics().density; }
+    private final Bitmap logo;   // solo la forma: el color se le pone al dibujar
+
+    Tablero(Context c) { super(c); u = getResources().getDisplayMetrics().density; p.setFilterBitmap(true); logo = BitmapFactory.decodeResource(getResources(), R.drawable.logo).extractAlpha(); }
 
     void poner(Map<String, Object> v, boolean vivo, float vel, float bat, String aviso) {
         this.v = v; this.vivo = vivo; this.vel = vel; this.bat = bat; this.aviso = aviso;
@@ -93,9 +97,14 @@ final class Tablero extends View {
 
         c.restore();
 
+        // el logo que sale al encender la radio, del color de las letras: negro en los estilos claros, blanco en los oscuros
+        r.set(w * 0.45f - 115 * u, 19 * u, w * 0.45f + 115 * u, 19 * u + 230 * u * logo.getHeight() / logo.getWidth());
+        r.offset(0, -falta(0) * 90 * u);
+        p.setColor(TXT); c.drawBitmap(logo, null, r, p);
+
         // direccionales
         if (gira() && SystemClock.uptimeMillis() % 720 < 380) for (int s = -1; s <= 1; s += 2)
-            if (si("emergencia") || (s < 0 ? "Izquierda" : "Derecha").equals(v.get("direccional"))) flecha(c, w * 0.45f + s * 92 * u, 38 * u, s);
+            if (si("emergencia") || (s < 0 ? "Izquierda" : "Derecha").equals(v.get("direccional"))) flecha(c, w * 0.45f + s * 176 * u, 38 * u, s);   // a los lados del logo
 
         // datos
         float x0 = w - 244 * u, x1 = w - 6 * u, y = 46 * u;

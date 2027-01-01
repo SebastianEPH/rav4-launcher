@@ -257,6 +257,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
 
     private void carro360(float[] pv, float[] o, int x, int w, int h) {
         if (datos == null || !subido) return;
+        if (enSitio && aparece < 1 && escena.sitioAhora() != null) velo(pv);
         int n = 0;
         for (float q : pv) llave[n++] = q;
         for (float q : abre) llave[n++] = q;
@@ -341,15 +342,34 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
     }
 
     /** Gira el carro hasta verlo desde arriba, en el tercio de un costado, y ahí aparecen las cámaras. Con 0 segundos va directo. */
-    void ir360(float segundos, Runnable alVerse) {
+    void ir360(float segundos, boolean quieto, Runnable alVerse) {
         synchronized (this) {
-            fuera = true; tocando = false; aparece = 0; this.alVerse = alVerse;
-            ir("arriba");
-            el1 = 89.5f; campo1 = 6; dist1 = 4.65f / (float) Math.tan(Math.toRadians(3)); lado1 = escena != null && escena.alaDerecha() ? -1 / 3f : 1 / 3f; bajo1 = 0; fondo1 = 0; dura = Math.max(0.01f, segundos);
+            fuera = true; tocando = false; aparece = 0; this.alVerse = alVerse; enSitio = quieto;
+            if (quieto) { viaje = 1; fondo = 1; modo = CAMARA; }   // el otro diseño: el carro no se mueve y el fondo se convierte en el lugar
+            else {
+            ir("arriba"); alCostado(); dura = Math.max(0.01f, segundos);
             modo = YENDO;
             if (segundos == 0) { viaje = 1; az = az1; el = el1; dist = dist1; campo = campo1; lado = lado1; bajo = 0; fondo = 0; modo = CAMARA; }
+            }
         }
         requestRender();
+    }
+    private void alCostado() { el1 = 89.5f; campo1 = 6; dist1 = 4.65f / (float) Math.tan(Math.toRadians(3)); lado1 = escena != null && escena.alaDerecha() ? -1 / 3f : 1 / 3f; bajo1 = 0; fondo1 = 0; }
+
+    private boolean enSitio;
+    /** Desde dónde se está viendo el carro ahora mismo, como lo pide {@link Escena}. Lo deja quieto. */
+    float[] sitio() { synchronized (this) { viaje = 1; float[] e = Tono.escena(); int k = Tono.horizonte() ? 6 : 3; return new float[]{az, el, dist, campo, lado, bajo, e[k], e[k + 1], e[k + 2]}; } }
+    /** Mientras aparece el lugar, el fondo y la pista del launcher se van borrando encima: nunca se pasa por negro. */
+    private void velo(float[] pv) {
+        System.arraycopy(PV, 0, pv360, 0, 16); System.arraycopy(pv, 0, PV, 0, 16);
+        GLES30.glBindVertexArray(vaoPlano);
+        GLES30.glDisable(GLES30.GL_DEPTH_TEST); GLES30.glDisable(GLES30.GL_CULL_FACE); GLES30.glEnable(GLES30.GL_BLEND);
+        GLES30.glBlendColor(0, 0, 0, 1 - aparece);
+        GLES30.glBlendFunc(GLES30.GL_CONSTANT_ALPHA, GLES30.GL_ONE_MINUS_CONSTANT_ALPHA);
+        GLES30.glUseProgram(progFondo); colores(progFondo); GLES30.glUniform1f(u(progFondo, "apaga"), fondo); GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4);
+        piso(false);
+        GLES30.glBindVertexArray(0);
+        System.arraycopy(pv360, 0, PV, 0, 16);
     }
 
     /** Las cámaras se apagan y el carro regresa a su sitio. */
@@ -361,7 +381,19 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         }
         requestRender();
     }
-    private void regresar() { fuera = false; aparece = 0; movido = false; ir(enfoque.lugar, enfoque.corrido); }
+    private void regresar() {
+        fuera = false; aparece = 0;
+        if (enSitio) {
+            enSitio = false;
+            float[] s = escena == null ? null : escena.sitioAhora();
+            if (s != null) {   // se queda como lo dejó; si lo giró, manda el dedo hasta que cambie la situación
+                movido |= Math.abs(s[0] - az) > 1 || Math.abs(s[1] - el) > 1 || Math.abs(s[2] - dist) > 0.1f;
+                az = s[0] % 360; el = s[1]; dist = s[2];
+                if (movido || enfoque.gira) { az1 = az; el1 = el; dist1 = dist; campo1 = campo; lado1 = lado; bajo1 = bajo; viaje = 1; return; }
+            } else { ir("arriba"); alCostado(); az = az1; el = el1; dist = dist1; campo = campo1; lado = lado1; bajo = fondo = 0; }   // pasó a otra cámara: el carro estaba al costado
+        }
+        movido = false; ir(enfoque.lugar, enfoque.corrido);
+    }
 
     // ======================= entrada al encender la radio =======================
     private boolean entrando;
@@ -696,7 +728,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         if (fbo != 0) GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo);
         if (en360) {
             if (Version.QA && !medida && aparece >= 1) { medida = true; String s = e360.medir(ancho, alto); if (s != null) pe.radio.orbita360.Registro.anotar(s); }
-            triangulos = 0; e360.dibujar(ancho, alto, aparece); GLES30.glDepthMask(true);
+            triangulos = 0; e360.dibujar(ancho, alto, enSitio && e360.sitioAhora() != null ? 1 : aparece); GLES30.glDepthMask(true);
         }
         else {
         if (flotante) GLES30.glClearColor(0, 0, 0, 0); else GLES30.glClearColor(.05f, .07f, .09f, 1);
@@ -713,7 +745,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         GLES30.glDepthMask(false);
         if (!flotante) { GLES30.glUseProgram(progFondo); colores(progFondo); GLES30.glUniform1f(u(progFondo, "apaga"), fondo); GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4); }
         if (subido) {
-            if (!flotante) piso();
+            if (!flotante) piso(true);
             GLES30.glEnable(GLES30.GL_BLEND);
             GLES30.glBlendFuncSeparate(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA, GLES30.GL_ONE, GLES30.GL_ONE_MINUS_SRC_ALPHA);
             capa(d, 1);
@@ -778,8 +810,8 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         }
         s |= vuelta(dt);
         if (modo == YENDO && viaje >= 1) modo = CAMARA;
-        if (modo == CAMARA && aparece < 1 && escena != null && escena.conImagen()) { if (aparece == 0 && alVerse != null) { post(alVerse); alVerse = null; } aparece = Math.min(1, aparece + dt / 0.35f); s = true; }
-        if (modo == SALIENDO) { aparece -= dt / 0.2f; if (aparece <= 0) { modo = LAUNCHER; regresar(); } s = true; }
+        if (modo == CAMARA && aparece < 1 && escena != null && escena.conImagen()) { if (aparece == 0 && alVerse != null) { post(alVerse); alVerse = null; } aparece = Math.min(1, aparece + dt / (enSitio ? 0.6f : 0.35f)); s = true; }
+        if (modo == SALIENDO) { aparece -= dt / (enSitio ? 0.4f : 0.2f); if (aparece <= 0) { modo = LAUNCHER; regresar(); } s = true; }
         boolean abierta = false;
         for (float a : abre) abierta |= a > 0;
         if (modo == CAMARA) { late = 0; barrido = -9; abierta = false; }
@@ -805,10 +837,10 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         GLES30.glUniform1f(u(prog, "dia"), Tono.horizonte() ? 1 : 0);
     }
 
-    private void piso() {
+    private void piso(boolean solo) {
         GLES30.glUseProgram(progPiso);
         GLES30.glEnable(GLES30.GL_BLEND);
-        GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA);
+        if (solo) GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA);
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0);
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texSombra);
         GLES30.glUniformMatrix4fv(u(progPiso, "mvp"), 1, false, PV, 0);

@@ -29,6 +29,7 @@ final class Camara360 implements Vista360.Anfitrion {
     private final Handler h;
     private final Carro3D carro;
     private final Vista360 vista;
+    private final Escena escena;
     private final FrameLayout raiz;
     private String enviado = "";
     private long latido, desdeR, pedida;
@@ -39,7 +40,7 @@ final class Camara360 implements Vista360.Anfitrion {
     Camara360(Lite a, SharedPreferences p, Handler h, Carro3D c, FrameLayout raiz) {
         act = a; prefs = p; this.h = h; carro = c; this.raiz = raiz;
         activa = Version.QA || p.getBoolean("camara360", false);
-        Escena e = c.escena360();
+        Escena e = escena = c.escena360();
         c.alTocar = new Runnable() { public void run() { aMano(); } };
         vista = new Vista360(a, e, this, false);
         vista.setVisibility(View.GONE);
@@ -71,12 +72,14 @@ final class Camara360 implements Vista360.Anfitrion {
         abierta = true; delCarro = porCarro;
         pedida = SystemClock.elapsedRealtime();
         Registro.anotar("se abre la cámara" + (porCarro ? " (la pidió el carro)" : " a mano") + (animada ? "" : " desde otra app"));
+        // los dos diseños para abrirla a mano (menú de la cámara → Ajustes → «Al tocar el carro»)
+        float[] sitio = !porCarro && animada && vista.enSuSitio() && escena.listaEn3D() ? carro.sitio() : null;
         act.esconder(true, animada);
         vista.animate().cancel();
         vista.setAlpha(0); vista.setVisibility(View.VISIBLE);
         vista.animate().alpha(1).setStartDelay(animada ? 450 : 0).setDuration(250).withLayer().start();
-        vista.arrancar(porCarro);   // la imagen se va pidiendo mientras el carro gira
-        carro.ir360(animada ? 0.6f : 0, new Runnable() { public void run() {
+        vista.arrancar(porCarro, sitio);   // la imagen se va pidiendo mientras el carro gira
+        carro.ir360(animada ? 0.6f : 0, sitio != null, new Runnable() { public void run() {
             Registro.anotar("cámaras a la vista a los " + (SystemClock.elapsedRealtime() - pedida) + " ms");
             if (!prefs.getBoolean("camara360", false)) prefs.edit().putBoolean("camara360", true).apply();
         } });
