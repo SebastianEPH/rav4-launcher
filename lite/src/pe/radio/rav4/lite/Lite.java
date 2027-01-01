@@ -836,10 +836,12 @@ public class Lite extends Activity {
         return true;
     }
 
+    boolean seVe() { return visible; }
+
     void volver360() {
         encima.animate().cancel(); columna.animate().cancel();
-        encima.animate().alpha(1).setStartDelay(250).setDuration(350).start();
-        columna.animate().translationX(0).setStartDelay(250).setDuration(350).start();
+        encima.animate().alpha(1).setStartDelay(450).setDuration(350).start();
+        columna.animate().translationX(0).setStartDelay(450).setDuration(350).start();
         if (auto != null) auto.volver360();
     }
 

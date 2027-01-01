@@ -70,7 +70,8 @@ final class Camara360 {
     private void deshacer() { h.removeCallbacks(rendirse); manual = false; if (saliendo == 0) return; saliendo = 0; ((Lite) act).volver360(); }
 
     /** El launcher vuelve a estar delante. */
-    void volvio() { if (saliendo != 0 && SystemClock.elapsedRealtime() - saliendo > PASO + 300) deshacer(); }
+    void volvio() { if (saliendo != 0 && SystemClock.elapsedRealtime() - saliendo > PASO + 300) { h.removeCallbacks(regreso); h.postDelayed(regreso, 300); } }
+    private final Runnable regreso = new Runnable() { public void run() { if (((Lite) act).seVe()) deshacer(); } };   // espera a que la cámara termine de desvanecerse, para que se vea todo el camino
 
     void aMano() { manual = true; if (empezar()) h.postDelayed(new Runnable() { public void run() { abrir(); } }, PASO); else abrir(); }
 
