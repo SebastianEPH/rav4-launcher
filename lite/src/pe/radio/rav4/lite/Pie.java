@@ -70,10 +70,10 @@ final class Pie extends View {
     @Override protected void onDraw(Canvas c) {
         float m = getHeight() / 2f;
         p.setStyle(Paint.Style.FILL);
-        if (camara > 0) { p.setColor(Math.round(0xB3 * camara) << 24 | 0x101418); c.drawRoundRect(16 * u, m - 28 * u, getWidth(), m + 28 * u, 16 * u, 16 * u, p); }
+        if (camara > 0) { p.setColor(Math.round(0x66 * camara) << 24 | 0x101418); c.drawRoundRect(16 * u, m - 28 * u, getWidth(), m + 28 * u, 16 * u, 16 * u, p); }
         if (apretado) { p.setColor(mezcla(0x33FFFFFF, 0x33FFFFFF)); c.drawRoundRect(22 * u, m - 22 * u, 86 * u, m + 22 * u, 11 * u, 11 * u, p); }
         Mando.apps(c, p, r, (54 - falta(5) * 110) * u, m, 1.5f * u, mezcla(BLANCO, BLANCO));
-        for (int i = 0; i < N; i++) Tablero.testigo(c, p, path, r, i, (132 + i * 49) * u, m + falta(i) * 110 * u, 1.35f * u, mezcla(Tablero.color(i, dice[i], 0x61F2F5F7, 0x24F2F5F7), Tablero.color(i, dice[i], 0x99F2F5F7, 0x47F2F5F7)));
+        for (int i = 0; i < N; i++) Tablero.testigo(c, p, path, r, i, (132 + i * 49) * u, m + falta(i) * 110 * u, 1.35f * u, mezcla(Tablero.color(i, dice[i], 0x61F2F5F7, 0x24F2F5F7), Tablero.color(i, dice[i], 0xC0F2F5F7, 0x66F2F5F7)));
         if (entra >= 0) { if (SystemClock.uptimeMillis() > entra + 1400) entra = -1; postInvalidateOnAnimation(); }
     }
 
