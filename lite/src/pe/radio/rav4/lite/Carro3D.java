@@ -358,7 +358,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
 
     private boolean enSitio;
     /** Desde dónde se está viendo el carro ahora mismo, como lo pide {@link Escena}. Lo deja quieto. */
-    float[] sitio() { synchronized (this) { viaje = 1; float[] e = Tono.escena(); int k = Tono.horizonte() ? 6 : 3; return new float[]{az, el, dist, campo, lado, bajo, e[k], e[k + 1], e[k + 2]}; } }
+    float[] sitio() { synchronized (this) { viaje = 1; return new float[]{az, el, dist, campo, lado, bajo}; } }
     /** Lo mismo cuando el carro va al costado: las cámaras se ven a través del launcher, y el carro queda encima. */
     private void launcherEncima() {
         if (datos == null || !subido) return;
