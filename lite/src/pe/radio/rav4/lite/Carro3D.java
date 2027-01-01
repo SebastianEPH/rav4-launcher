@@ -251,7 +251,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
             + "c=clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*c,0.,1.);return mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c));}\n";
 
     private static final String VS = "#version 300 es\nprecision highp float;layout(location=0) in vec4 a;layout(location=1) in vec4 b;uniform mat4 mvp,m;uniform vec4 A[64],B[64];uniform vec3 E[64];uniform vec4 alarma;"
-            + "out vec3 n,w,e;flat out vec4 c,d;out float o;void main(){vec3 p=a.xyz*(3./32767.);w=(m*vec4(p,1.)).xyz;n=mat3(m)*b.xyz;int i=int(a.w+.5);c=A[i];d=B[i];e=E[i];"
+            + "out vec3 n,w,e;flat out vec4 c,d;out float o;void main(){vec3 p=a.xyz*(3./32767.);w=(m*vec4(p,1.)).xyz;n=mat3(m)*b.xyz;float ton=floor((a.w+.5)/64.);int i=int(a.w+.5-ton*64.);c=A[i];c.rgb*=ton/255.;d=B[i];e=E[i];"
             + "if(d.w>.5&&d.w<1.5&&alarma.a>0.){c.rgb=mix(c.rgb,vec3(.686,.032,.025),alarma.a);c.a*=1.-alarma.a;e+=vec3(.22,.005,.002)*alarma.a;}o=b.w;gl_Position=mvp*vec4(p,1.);}";
     private static final String FS = "#version 300 es\nprecision highp float;in vec3 n,w,e;flat in vec4 c,d;in float o;uniform vec3 ojo;uniform samplerCube cubo;uniform float amb;out vec4 f;\n" + LUZ
             + "vec3 env(vec3 r,float l){vec3 s=textureLod(cubo,r,l).rgb;return s*s*8.;}\n"
@@ -260,9 +260,9 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
             + "if(!gl_FrontFacing){N=-N;if(d.w<1.5&&d.z>.99){al=vec3(.0075,.0091,.0103);met=0.;rug=.95;bar=0.;ao*=.6;}}"
             + "float nv=clamp(dot(N,V),.001,1.);vec3 R=reflect(-V,N),L1=vec3(.28,.874,.396),L2=vec3(-.811,.351,-.473);float s1=smoothstep(.12,.55,ao),so=clamp(ao*1.3+.02,0.,1.);"
             + "vec3 F0=mix(vec3(.04),al,met);vec4 r=rug*vec4(-1.,-.0275,-.572,.022)+vec4(1.,.0425,1.04,-.04);float q=min(r.x*r.x,exp2(-9.28*nv))*r.x+r.y;vec2 ab=vec2(-1.04,1.04)*q+r.zw;"
-            + "vec3 dn=fwidth(N);rug=min(1.,sqrt(rug*rug+min(.12,dot(dn,dn)*.35)));float a2=rug*rug*rug*rug;if(d.w>2.5)so*=.12;else if(d.z>.3&&d.z<.99)so*=.3;float ext=d.w>.5&&d.w<1.5?1.35:1.;vec3 dif=al*(1.-met)*ext*(env(N,6.)*ao*amb*1.25+(1.9*max(dot(N,L1),0.)*s1+1.35*max(dot(N,L2),0.)*mix(.3,1.,s1))/3.1416);"
+            + "vec3 dn=fwidth(N);rug=min(1.,sqrt(rug*rug+min(.12,dot(dn,dn)*.35)));float a2=rug*rug*rug*rug;if(d.w>3.5)so*=.55;else if(d.w>2.5)so*=.12;float ext=d.w>.5&&d.w<1.5?1.35:1.;vec3 dif=al*(1.-met)*ext*(env(N,6.)*ao*amb*mix(1.,1.25,step(1.1,ext))+(mix(1.5,1.9,step(1.1,ext))*max(dot(N,L1),0.)*s1+1.35*max(dot(N,L2),0.)*mix(.3,1.,s1))/3.1416);"
             + "vec3 esp=env(R,min(rug*5.,5.))*(F0*ab.x+ab.y)*so*amb+sol(N,V,L1,F0,a2)*(d.w>2.5?.25:1.9)*s1;vec3 x=dif+esp;"
-            + "if(bar>.5){float k=.04+.96*pow(1.-nv,5.);x=x*(1.-k)+env(R,.3)*k*so*amb+sol(N,V,L1,vec3(.04),.0001)*.4*s1;}"
+            + "if(bar>.5){float k=.04+.96*pow(1.-nv,5.);x=x*(1.-k)+env(R,1.1)*k*so*amb+sol(N,V,L1,vec3(.04),.0001)*.4*s1;}"
             + "x+=e;float al2=d.z;if(al2<.99){float g=dot(env(R,.1),vec3(.33))*(.04+.96*pow(1.-nv,5.));al2=clamp(al2+g*.35,0.,1.);}f=vec4(tono(x),al2);}";
     // Fondo y piso
     private static final String VF = "#version 300 es\nprecision highp float;layout(location=0) in vec2 a;out vec2 q;void main(){q=a;gl_Position=vec4(a,.9999,1.);}";
@@ -565,9 +565,12 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
             }
             desde += cuantos;
         }
+        GLES30.glDisable(GLES30.GL_CULL_FACE);
     }
 
     private void pieza(Datos d, int nodo, int ini, int n, boolean todo, int p, int b) {
+        // Ruedas y repuesto tienen caras opuestas pegadas: sin descartar la de atrás se pelean y salen manchas
+        if (nodo >= 6) GLES30.glEnable(GLES30.GL_CULL_FACE); else GLES30.glDisable(GLES30.GL_CULL_FACE);
         GLES30.glUniform4f(u(prog, "alarma"), 0, 0, 0, nodo >= 1 && nodo <= 5 ? abre[nodo - 1] : 0);
         if (nodo < 6 || nodo == 7) { nodo(nodo); dibujar(ini, n); return; }
         for (int r = nodo == 10 ? 1 : 0; r < (nodo == 9 ? 1 : nodo == 10 ? 2 : 4); r++) {

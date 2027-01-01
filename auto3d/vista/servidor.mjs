@@ -7,6 +7,7 @@ import { watch } from 'node:fs';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { vigilar } from '../compilar.mjs';
+import { dedo, imagen } from './emulador.mjs';
 
 const AQUI = fileURLToPath(new URL('.', import.meta.url)), WEB = fileURLToPath(new URL('../../assets/web/', import.meta.url));
 const PUERTO = Number(process.env.PUERTO ?? 4180), TIPOS = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
@@ -33,11 +34,16 @@ createServer(async (q, r) => {
     }
     // /radio.html: la pantalla del emulador. Solo habla con el emulador, nunca con otro equipo conectado por ADB
     if (url.pathname === '/pantalla') { const d = await adb('exec-out', 'screencap', '-p'); r.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'no-store' }).end(d); return; }
-    if (url.pathname === '/toque' && q.method === 'POST') {
+    if (url.pathname === '/video') { // fotos RGBA seguidas; si el navegador se atrasa, se saltan
+      let para = () => {}; const fin = () => { para(); r.end(); };
+      para = imagen(d => { if (!r.writableNeedDrain && d.length === 4096000) r.write(d); }, fin);
+      r.writeHead(200, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' }); q.on('close', para); r.on('close', para); return;
+    }
+    if (url.pathname === '/dedo' && q.method === 'POST') {
       if (!/^application\/json/.test(q.headers['content-type'] ?? '')) { r.writeHead(415).end(); return; }
-      let c = ''; for await (const t of q) { c += t; if (c.length > 500) { r.writeHead(413).end(); return; } }
-      const n = JSON.parse(c), v = [...n.de, ...n.a, n.ms].map(x => String(Math.round(Number(x)))); if (v.length !== 5 || v.some(x => !/^-?\d{1,5}$/.test(x))) { r.writeHead(400).end(); return; }
-      await adb('shell', 'input', ...(Math.hypot(v[0] - v[2], v[1] - v[3]) < 12 && v[4] < 450 ? ['tap', v[0], v[1]] : ['swipe', ...v])); r.writeHead(204).end(); return;
+      let c = ''; for await (const t of q) { c += t; if (c.length > 200) { r.writeHead(413).end(); return; } }
+      const [x, y, abajo] = JSON.parse(c).map(Number); if (!(x >= 0 && x < 1280 && y >= 0 && y < 800)) { r.writeHead(400).end(); return; }
+      await dedo(Math.round(x), Math.round(y), abajo === 1); r.writeHead(204).end(); return;
     }
     const web = url.pathname.startsWith('/web/'), base = web ? WEB : AQUI, f = normalize(join(base, decodeURIComponent(web ? url.pathname.slice(5) : url.pathname === '/' ? 'index.html' : url.pathname)));
     if (!f.startsWith(base.endsWith(sep) ? base : base + sep)) { r.writeHead(403).end(); return; }

@@ -285,14 +285,15 @@ Segunda versión pedida por el usuario: **solo el Cockpit (más el tema de prueb
   `npm run vista` traen **siempre** el último commit antes de empezar (a mano: `cd auto3d && npm run modelo`), y eso también rehace
   `assets/web/auto3d.js` y `lite/assets/carro.bin` (esos dos sí se versionan: el CI no tiene acceso al repositorio privado). Qué carro se usa: `auto3d/src/modelo.ts`.
   Va con el logo de la marca (pedido del dueño para el carro 3D; las letras del portón no se exportan a Lite). Hoy usa el **custom** (el carro del dueño); la placa va en blanco a propósito: el repositorio es público.
-  Para congelar el modelo, crear `auto3d/modelo-fijo.txt`; al borrarlo se vuelve a traer lo último. Al exportar se simplifica (2 mm por fuera, 9 mm adentro): el custom original pasa de 680 mil triángulos. La escena y la cámara (`auto3d/src/escena.ts`) son propias de cada proyecto.
+  Para congelar el modelo, crear `auto3d/modelo-fijo.txt`; al borrarlo se vuelve a traer lo último. Al exportar se simplifica (1.4 mm por fuera, 0.9 en ruedas, 12 en el forro): el custom original pasa de 680 mil triángulos. La escena y la cámara (`auto3d/src/escena.ts`) son propias de cada proyecto.
 - El WebView de la radio es Chrome 80: lo que le falte va en `auto3d/src/compat.ts`.
 - Los datos llegan por `Radio.auto()` = `{fase, mensaje, v}` con las mismas claves que `Obd.v`. **Falta** ese método en `WebHome` (hoy solo existe en el simulador)
   y medir en la radio cuánto tarda en armarse y a cuántos cuadros por segundo va.
 
-- **Dibujo en Lite** (`Carro3D.java` + `exportar.ts` + `visto.mjs`): lunas laterales y trasera opacas (polarizado 5 %), solo el parabrisas deja ver adentro; con todo cerrado se dibuja
+- **Dibujo en Lite** (`Carro3D.java` + `exportar.ts` + `visto.mjs`): lunas opacas (polarizado 5 %; el parabrisas menos oscuro) y cabina vacía; con todo cerrado se dibuja
   únicamente lo que se ve desde el ángulo actual (lista precalculada, 24 rumbos × 4 alturas) y con algo abierto, todo. Dibuja a 1.5× y baja solo si no llega a 24 cuadros por segundo.
-- **Ver Lite en el navegador**: emulador encendido + `npm run vista` → http://localhost:4180/radio.html (pantalla real, se puede tocar).
+- **Ver Lite en el navegador**: emulador encendido + `npm run vista` → http://localhost:4180/radio.html (pantalla real a ~40 cuadros por segundo, se puede tocar y arrastrar; `vista/emulador.mjs`).
+- Al exportar hay que respetar los colores por punto del modelo (los rines traen sombras pintadas) y en ruedas y repuesto descartar las caras de atrás: sin eso salen manchas.
 
 ## PUBLICAR: por ahora NO
 El dueño pidió (31-12-2026) hacer commits **sin empaquetar** hasta que apruebe el diseño en el navegador: todos los commits llevan `[skip ci]`. Cuando diga que se publica, quitar esta sección.
