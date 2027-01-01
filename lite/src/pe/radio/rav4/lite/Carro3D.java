@@ -409,6 +409,15 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
 
     // ======================= dedo: girar y acercar =======================
     Runnable alTocar;
+    /** Mantener el dedo 3 segundos en el espacio vacío encima del carro. */
+    Runnable alMantenerArriba;
+    private boolean arriba;
+    private final Runnable mantenido = new Runnable() { public void run() {
+        if (!arriba || fuera) return;
+        arriba = false;
+        synchronized (Carro3D.this) { tocando = false; tx = Float.NaN; soltarEn = 0; }
+        if (alMantenerArriba != null) alMantenerArriba.run();
+    } };
     private float dx, dy;
     private boolean corto;
 
@@ -434,12 +443,21 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         return false;
     }
 
+    /** ¿El dedo está en el espacio vacío encima del carro? Entre la velocidad y las revoluciones. */
+    private boolean encima(MotionEvent e) {
+        android.view.View v = getRootView();
+        float x = e.getRawX() / v.getWidth(), y = e.getRawY() / v.getHeight();
+        return x > .25f && x < .78f && y < .3f;
+    }
+
     /** La pantalla de datos va encima y le pasa aquí los toques que no son de un botón. */
     boolean tocar(MotionEvent e) {
         // toque corto sobre el carro: abre la cámara 360. Mantenido o arrastrando: lo gira
         int ac = e.getActionMasked();
-        if (ac == MotionEvent.ACTION_DOWN) { dx = e.getX(); dy = e.getY(); corto = !fuera && enCarro(e); }
+        if (ac == MotionEvent.ACTION_DOWN) { dx = e.getX(); dy = e.getY(); corto = !fuera && enCarro(e); arriba = !fuera && !corto && encima(e); removeCallbacks(mantenido); if (arriba) postDelayed(mantenido, 3000); }
         else if (ac == MotionEvent.ACTION_POINTER_DOWN || ac == MotionEvent.ACTION_CANCEL || Math.hypot(e.getX() - dx, e.getY() - dy) > 14 * getResources().getDisplayMetrics().density) corto = false;
+        // con el carro andando el dedo tiembla: se perdona más que en el toque corto
+        if (arriba && (ac == MotionEvent.ACTION_UP || ac == MotionEvent.ACTION_CANCEL || ac == MotionEvent.ACTION_POINTER_DOWN || Math.hypot(e.getX() - dx, e.getY() - dy) > 30 * getResources().getDisplayMetrics().density)) { arriba = false; removeCallbacks(mantenido); }
         if (ac == MotionEvent.ACTION_UP && corto && e.getEventTime() - e.getDownTime() < 280 && alTocar != null) {
             synchronized (this) { tocando = false; soltarEn = 0; }
             alTocar.run();
@@ -452,6 +470,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
                 case MotionEvent.ACTION_DOWN: tocando = true; viaje = 1; soltarEn = 0; tx = e.getX(); ty = e.getY(); break;
                 case MotionEvent.ACTION_POINTER_DOWN: case MotionEvent.ACTION_POINTER_UP: pinza = 0; tx = Float.NaN; break;
                 case MotionEvent.ACTION_MOVE:
+                    if (arriba) { tx = e.getX(); ty = e.getY(); break; }
                     if (n > 1) { float d = (float) Math.hypot(e.getX(0) - e.getX(1), e.getY(0) - e.getY(1)); if (pinza > 0 && d > 0) dist = Math.max(5, Math.min(16, dist * pinza / d)); pinza = d; tx = Float.NaN; }
                     else { if (!Float.isNaN(tx)) { az -= (e.getX() - tx) * 0.32f; el = Math.max(2, Math.min(88, el + (e.getY() - ty) * 0.25f)); } tx = e.getX(); ty = e.getY(); }
                     requestRender();

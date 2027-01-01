@@ -237,6 +237,7 @@ public class Lite extends Activity {
         marcha.run();
         puertasTick.run();
         showAuto(true);   // única pantalla
+        auto.carro().alMantenerArriba = new Runnable() { public void run() { abrirZlink(); } };
         auto.carro().alListo = new Runnable() { public void run() { if (entro) return; if (recienEncendida()) entrada(); else listo(); } };
         h.postDelayed(new Runnable() { public void run() { if (!entro) listo(); } }, 5000);
     }
@@ -519,12 +520,17 @@ public class Lite extends Activity {
         return d;
     }
 
+    private App zlink;
+    /** Lo mismo que el ícono de ZLINK, pero sin efecto al abrir (pedido del dueño: mantener 3 s encima del carro, sin ninguna señal). */
+    private void abrirZlink() { if (zlink != null && !isOpen()) { launch(zlink); overridePendingTransition(0, 0); } }
+
     private void fillDock(List<App> d) {
         dock.removeAllViews();
+        zlink = null;
         boolean celular = false;
         for (final App a : d) {
             if (!celular && a.pkg.contains("zjinnova")) {   // ZLINK: ícono propio, a juego con los demás de la columna (pedido del dueño). En la lista de apps va el suyo
-                celular = true;
+                celular = true; zlink = a;
                 View m = new Mando(this, Mando.CELULAR, null);
                 m.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { launch(a); } });
                 dock.addView(m, new LinearLayout.LayoutParams(-1, dp(72)));
