@@ -32,6 +32,18 @@ final class Tablero extends View {
     private String aviso = "", antes = "";
     Carro3D carro;
 
+    // ---- entrada ----
+    private long entra = -1;
+    /** `dentro`: milisegundos hasta que empieza a aparecer. Mientras tanto no se ve. */
+    void entrar(int dentro) { entra = SystemClock.uptimeMillis() + dentro; invalidate(); }
+    void yaEntro() { entra = -1; invalidate(); }
+    /** Cuánto le falta al elemento `i` para llegar a su sitio: 1 = afuera, 0 = en su lugar. */
+    private float falta(int i) {
+        if (entra < 0) return 0;
+        float k = Math.max(0, Math.min(1, (SystemClock.uptimeMillis() - entra - i * 60) / 480f));
+        return (float) Math.pow(1 - k, 3);
+    }
+
     Tablero(Context c) { super(c); u = getResources().getDisplayMetrics().density; }
 
     void poner(Map<String, Object> v, boolean vivo, float vel, float bat, String aviso) {
@@ -62,7 +74,9 @@ final class Tablero extends View {
         float w = getWidth(), h = getHeight();
         Paint.Align I = Paint.Align.LEFT, D = Paint.Align.RIGHT, M = Paint.Align.CENTER;
 
-        // velocidad y palanca
+        if (entra >= 0) { if (SystemClock.uptimeMillis() > entra + 1400) entra = -1; else postInvalidateOnAnimation(); }
+        // velocidad y palanca: desde la izquierda
+        c.save(); c.translate(-falta(1) * 420 * u, 0);
         p.setLetterSpacing(-0.04f);
         boolean sabe0 = vivo && v.get("velocidad") != null;   // sin el dato del carro no se inventa un cero
         texto(c, sabe0 ? String.valueOf(Math.round(vel)) : "–", 10 * u, 112 * u, 132, TXT, true, I);
@@ -76,6 +90,8 @@ final class Tablero extends View {
             texto(c, g[i], x, 193 * u, 23, on ? 0xFF0B1014 : 0x60E2EAF0, true, M);
         }
 
+        c.restore();
+
         // direccionales
         if (gira() && SystemClock.uptimeMillis() % 720 < 380) for (int s = -1; s <= 1; s += 2)
             if (si("emergencia") || (s < 0 ? "Izquierda" : "Derecha").equals(v.get("direccional"))) flecha(c, w * 0.45f + s * 92 * u, 38 * u, s);
@@ -83,11 +99,13 @@ final class Tablero extends View {
         // datos
         float x0 = w - 244 * u, x1 = w - 6 * u, y = 46 * u;
         int apagado = vivo ? TXT : 0x66F2F5F7;
+        c.save(); c.translate(falta(0) * 320 * u, 0);   // los datos: desde la derecha, uno tras otro
         float a = texto(c, vivo ? num(v.get("rpm"), 0) : "—", x0, y, 43, apagado, true, I);
         texto(c, "rpm", x0 + a + 7 * u, y, 16, DIM, false, I);
         float rpm = vivo && v.get("rpm") instanceof Number ? ((Number) v.get("rpm")).floatValue() : 0;
         p.setColor(RAYA); r.set(x0, y + 14 * u, x1, y + 22 * u); c.drawRoundRect(r, 4 * u, 4 * u, p);
         p.setColor(rpm > 5500 ? ROJO : TXT); r.right = x0 + (x1 - x0) * Math.min(1, rpm / 7000); if (rpm > 0) c.drawRoundRect(r, 4 * u, 4 * u, p);
+        c.restore();
         y += 38 * u;
         Object te = v.get("temp_motor"), co = v.get("combustible"), vo = v.get("voltaje"), km = v.get("km");
         float volt = vo instanceof Number ? ((Number) vo).floatValue() : bat;
@@ -95,10 +113,12 @@ final class Tablero extends View {
                 {"Kilometraje", km instanceof Number ? String.format(Locale.US, "%,d", ((Number) km).intValue()) : "—", "km"}};
         boolean[] mal = {te instanceof Number && ((Number) te).floatValue() > 105, co instanceof Number && ((Number) co).floatValue() < 8, volt > 0 && volt < 11.8f, false, false};
         for (int i = 0; i < f.length; i++) {
+            c.save(); c.translate(falta(i + 1) * 320 * u, 0);
             p.setColor(RAYA); c.drawRect(x0, y, x1, y + 1, p);
             texto(c, f[i][0], x0, y + 32 * u, 17, DIM, false, I);
             float b = texto(c, f[i][2], x1, y + 32 * u, 16, mal[i] ? ROJO : DIM, false, D);
             texto(c, f[i][1], x1 - b - 6 * u, y + 32 * u, 25, mal[i] ? ROJO : apagado, true, D);
+            c.restore();
             y += 49 * u;
         }
 
@@ -123,7 +143,7 @@ final class Tablero extends View {
             String k = TESTIGOS[i];
             boolean on = si(k), sabe = vivo && v.get(k) != null;
             int col = !on ? (sabe ? 0x61F2F5F7 : 0x24F2F5F7) : i == 2 ? 0xFF3B9DFF : i >= 4 && i <= 6 ? ROJO : i == 7 ? TXT : VERDE;
-            testigo(c, i, (28 + i * 49) * u, h - 29 * u, 1.35f * u, col);
+            testigo(c, i, (28 + i * 49) * u, h - 29 * u + falta(i) * 110 * u, 1.35f * u, col);
         }
     }
 

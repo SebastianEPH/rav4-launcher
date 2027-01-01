@@ -236,7 +236,9 @@ public class Lite extends Activity {
         tick.run();
         marcha.run();
         puertasTick.run();
-        showAuto(true);   // única pantalla: el Cockpit solo se ve un instante, mientras esta se arma
+        showAuto(true);   // única pantalla
+        auto.carro().alListo = new Runnable() { public void run() { if (!entro) entrada(); } };
+        h.postDelayed(new Runnable() { public void run() { if (!entro) listo(); } }, 5000);
     }
 
     private void askPermissionsOnce() {
@@ -279,6 +281,8 @@ public class Lite extends Activity {
 
         LinearLayout col = new LinearLayout(this);
         encima = col;
+        col.setAlpha(0);   // aparece con la entrada
+        road.setVisibility(View.INVISIBLE);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(dp(16), dp(10), dp(16), dp(16));
         root.addView(col, new FrameLayout.LayoutParams(-1, -1));
@@ -295,6 +299,7 @@ public class Lite extends Activity {
         top.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
         topBatt = txt("", 15, Gfx.ACC, true);
         top.addView(topBatt);
+        arriba = top;
         col.addView(top, new LinearLayout.LayoutParams(-1, -2));
 
         row = new LinearLayout(this);
@@ -310,6 +315,7 @@ public class Lite extends Activity {
         dock.setGravity(Gravity.CENTER);
         left.addView(dock, new LinearLayout.LayoutParams(-1, 0, 1f));
         View appsBtn = new Mando(this, Mando.APPS, null);
+        appsBtn.setTag("apps");
         appsBtn.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { openDrawer(); } });
         left.addView(appsBtn, new LinearLayout.LayoutParams(-1, dp(72)));
         row.addView(left, new LinearLayout.LayoutParams(dp(76), -1));
@@ -834,6 +840,7 @@ public class Lite extends Activity {
     /** Los datos y los íconos se retiran para dejar sitio a la cámara 360, o vuelven. */
     void esconder(final boolean si, boolean animado) {
         if (barra != null) cerrarBarra.run();
+        if (si) listo();
         if (si && isOpen()) closeDrawer();
         encima.animate().cancel(); columna.animate().cancel();
         encima.setVisibility(View.VISIBLE);
@@ -843,6 +850,35 @@ public class Lite extends Activity {
     }
 
     boolean seVe() { return visible; }
+
+    // ======================= entrada al encender la radio =======================
+    private View arriba;
+    private boolean entro;
+
+    /** El carro hace su entrada y después llegan los íconos, cada grupo desde su lado. */
+    void entrada() {
+        if (!autoOn() || isOpen() || camara != null && camara.abierta) { listo(); return; }
+        entro = true;
+        auto.carro().entrada();
+        int d = 1900;
+        encima.setAlpha(1); encima.setVisibility(View.VISIBLE);
+        auto.entrar(d);
+        Auto.desde(arriba, 0, -dp(80), d);
+        int n = 0;
+        for (int i = 0; i < dock.getChildCount(); i++) Auto.desde(dock.getChildAt(i), -dp(110), 0, d + 70 * n++);
+        Auto.desde(columna.findViewWithTag("apps"), -dp(110), 0, d + 70 * n);
+    }
+
+    /** Todo en su sitio, sin animación: si algo urgente interrumpe la entrada, o si el carro no se pudo dibujar. */
+    private void listo() {
+        entro = true;
+        if (auto != null) auto.yaEntro();
+        List<View> v = new ArrayList<View>();
+        for (int i = 0; i < dock.getChildCount(); i++) v.add(dock.getChildAt(i));
+        v.add(arriba); v.add(columna.findViewWithTag("apps"));
+        for (View x : v) { x.animate().cancel(); x.setTranslationX(0); x.setTranslationY(0); }
+        if (camara == null || !camara.abierta) encima.setAlpha(1);
+    }
 
     private boolean enReversa() { return reversaRadio || "R".equals(dato("marcha")); }
     private final BroadcastReceiver reversaRx = new BroadcastReceiver() {
@@ -941,7 +977,9 @@ public class Lite extends Activity {
     private void contacto(Intent i) {
         Object x = i.getExtras() == null ? null : i.getExtras().get("extra_mcu_state");   // la radio lo manda como byte
         if (!(x instanceof Number)) return;
+        boolean antes = accOn;
         accOn = ((Number) x).intValue() == 1;
+        if (accOn && !antes && visible && entro) entrada();   // se encendió el carro y la radio venía de estar dormida
         if (obd != null) obd.pausar(!accOn);
     }
     private boolean accOn = true;

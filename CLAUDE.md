@@ -335,6 +335,7 @@ Segunda versión pedida por el usuario: **solo el Cockpit (más el tema de prueb
 - «Ver la cámara completa» (menú → Vistas, encendida): cada cámara entera con los bordes redondos; apagada recorta los lados.
 - **Tocar el carro** va y viene: en el launcher, un toque corto (< 0.28 s) abre la cámara y mantenerlo o arrastrar lo gira; en la cámara, tocarlo la quita desde cualquier vista (`Escena.enCarro`) y vuelve a lo que había antes: CarPlay u otra app si se vino de ahí, o el inicio.
 - Luces de emergencia: muestran la cámara de atrás.
+- **Entrada al encender** (`Lite.entrada`): a oscuras y de frente, encienden los faros, el carro da una vuelta (`Carro3D.entrada`) y los íconos llegan cada grupo desde su lado. Si la cámara 360 se abre antes, se corta al instante (`listo`).
 - **Pantalla de apps de Lite**: solo apps, sin títulos ni botones; 5×3 con íconos de 128.
 - Con la 360 en pantalla no sale el aviso de puertas. R cuenta solo si dura 0.25 s (de P a D se pasa por R).
 - Arranca sola recién después de abrirla una vez a mano y que dé imagen; mientras tanto manda la de fábrica. Tras 3 fallos del codificador deja de grabar, para no cortar la imagen.

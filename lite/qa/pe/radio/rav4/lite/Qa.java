@@ -169,6 +169,7 @@ final class Qa extends Extra {
                 en(13, "volante", 200), en(17, "meta", 0, "volante", 0, "freno", true), en(20, "marcha", "P", "freno", false, "freno_mano", true), en(25, "puerta_di", true)); } });
         boton("Tráfico: bajar a 5, subir a 20 y acelerar a 40", new Runnable() { public void run() { trafico(0); } });
         boton("Reversa por 12 segundos", new Runnable() { public void run() { guion("Reversa", 13, en(1, "marcha", "R", "freno_mano", false, "meta", 3), en(4, "volante", -300), en(8, "volante", 300)); } });
+        boton("Entrada al encender la radio", new Runnable() { public void run() { cerrar(); parar(); cero(); refrescar(); act.entrada(); } });
         boton("Recorrido completo", new Runnable() { public void run() { parar(); cerrar(); demo = new Demo(); act.revisarPuertas(); } });
 
         titulo("Con CarPlay");

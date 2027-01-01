@@ -109,6 +109,19 @@ final class Auto extends LinearLayout {
 
     Carro3D carro() { return carro3d; }
 
+    /** Los datos entran cada uno desde su lado: los de la derecha desde la derecha y los de abajo desde abajo. */
+    void entrar(int dentro) {
+        tablero.entrar(dentro);
+        desde(clima, 0, dp(110), dentro + 250);
+        desde((View) estado.getParent(), 0, -dp(110), dentro);
+    }
+    void yaEntro() { tablero.yaEntro(); for (View v : new View[]{clima, (View) estado.getParent()}) { v.animate().cancel(); v.setTranslationX(0); v.setTranslationY(0); } }
+    static void desde(View v, float x, float y, int dentro) {
+        v.animate().cancel();
+        v.setTranslationX(x); v.setTranslationY(y);
+        v.animate().translationX(0).translationY(0).setStartDelay(dentro).setDuration(480).setInterpolator(new android.view.animation.DecelerateInterpolator(2)).start();
+    }
+
     /** Con el cajón de apps encima no se dibuja el carro. */
     void tapar(boolean si) { carro3d.setTapado(si); }
 

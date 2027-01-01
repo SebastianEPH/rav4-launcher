@@ -276,7 +276,8 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         for (float q : pv) llave[n++] = q;
         for (float q : abre) llave[n++] = q;
         for (float q : brillo) llave[n++] = Math.round(q * 50);
-        llave[n++] = guia; llave[n++] = giroRueda; llave[n++] = tenue; llave[n++] = w; llave[n++] = h; llave[n++] = Config.placa.hashCode();
+        llave[n++] = guia; llave[n++] = o[1] > 19 ? 0 : giroRueda;   // desde arriba no se nota si las ruedas dan vueltas: no se redibuja el carro por eso
+         llave[n++] = tenue; llave[n++] = w; llave[n++] = h; llave[n++] = Config.placa.hashCode();
         if (hayCopia && java.util.Arrays.equals(llave, llaveHecha)) {
             GLES30.glUseProgram(progCopia);
             GLES30.glBindVertexArray(vaoPlano);
@@ -377,7 +378,25 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
     }
     private void regresar() { fuera = false; aparece = 0; peso = 0; ir("inicio"); }
 
+    // ======================= entrada al encender la radio =======================
+    private boolean entrando;
+    /** Se llama una vez, cuando el carro ya se puede dibujar. */
+    Runnable alListo;
+
+    /** A oscuras y de frente: parpadean y encienden los faros, y da una vuelta completa mientras aparece la pista. */
+    void entrada() {
+        synchronized (this) {
+            if (fuera || tocando) return;
+            az = 0; el = 4; dist = 7.4f; campo = 26; fondo = 0; lado = 0;
+            peso = 0;
+            ir("inicio");
+            az1 = 40 - 360; dura = 2.9f; entrando = true;
+        }
+        requestRender();
+    }
+
     private void ir(String v) {
+        entrando = false;
         lado0 = lado; lado1 = 0.055f; bajo0 = bajo; bajo1 = 0.005f; fondo0 = fondo; fondo1 = 1; dura = 0.9f;
         actual = v; espera = null;
         float[] l = lugar(v);
@@ -697,6 +716,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         GLES30.glDepthMask(true);
         if (subido) {
             dibujados = triangulos;
+            if (alListo != null) { post(alListo); alListo = null; }
             if (msPrimero < 0) { msPrimero = SystemClock.elapsedRealtime() - nacio; Log.i("Carro3D", "primer cuadro con el carro a los " + msPrimero + " ms (lectura " + msCarga + " ms) · " + gpu); }
         }
         }
@@ -728,6 +748,12 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         quiere[GIRO_I] = giroI && prende ? 1 : 0; quiere[GIRO_D] = giroD && prende ? 1 : 0;
         s |= giroI || giroD;
         for (int i = 0; i < LUCES; i++) if (brillo[i] != quiere[i]) { brillo[i] = hacia(brillo[i], quiere[i], dt, 22); s = true; }
+        if (entrando) {   // dos destellos, encienden, y se apagan al final (si de verdad están prendidas, siguen)
+            float f = viaje < 0.05f ? 0 : viaje < 0.08f ? 1 : viaje < 0.11f ? 0 : viaje < 0.14f ? 0.7f : viaje < 0.17f ? 0.1f : Math.min(1, (viaje - 0.17f) / 0.05f) * Math.min(1, Math.max(0, (1 - viaje) / 0.15f));
+            for (int l : new int[]{BAJA, DIA, POSICION, COLA}) brillo[l] = Math.max(quiere[l], f);
+            if (viaje >= 1) entrando = false;
+            s = true;
+        }
         if (guia != metaGuia) { guia = hacia(guia, metaGuia, dt, 10); s = true; }
         float ml = kmh != 0 ? 0.6f : 0.2f, mt = apagado ? 0.45f : 1 - 0.12f * Math.max(brillo[BAJA], brillo[ALTA]);
         if (movil != ml) { movil = hacia(movil, ml, dt, 3); s = true; }
@@ -735,7 +761,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         if (kmh != 0) { float a = kmh / 3.6f * dt; pista = (pista + a) % 6; giroRueda = (giroRueda - (float) Math.toDegrees(a / (datos == null ? 0.37f : datos.radio))) % 360; s = true; }
         if (viaje < 1) {
             viaje = Math.min(1, viaje + dt / dura);
-            float k = fuera ? viaje * viaje * (3 - 2 * viaje) : 1 - (float) Math.pow(1 - viaje, 3);
+            float q = Math.max(0, (viaje - 0.2f) / 0.8f), k = entrando ? (q < 0.5f ? 4 * q * q * q : 1 - (float) Math.pow(2 - 2 * q, 3) / 2) : fuera ? viaje * viaje * (3 - 2 * viaje) : 1 - (float) Math.pow(1 - viaje, 3);
             lado = lado0 + (lado1 - lado0) * k; bajo = bajo0 + (bajo1 - bajo0) * k;
             float kf = fondo1 < fondo0 ? Math.max(0, viaje * 2 - 1) : Math.min(1, viaje * 2); fondo = fondo0 + (fondo1 - fondo0) * kf;
             az = az0 + (az1 - az0) * k; el = el0 + (el1 - el0) * k; campo = campo0 + (campo1 - campo0) * k;
