@@ -433,6 +433,7 @@ final class Obd implements Runnable {
         long clima = 0, km = 0, fondo = 0, asientos = 0;
         while (sigue) {
             long t0 = SystemClock.elapsedRealtime();
+            if (paso != null) { capturar(); continue; }
             if (vivo) {
                 boolean tranquilo = t0 - movido > 8000;   // recién abrieron o cerraron algo: no se distrae con nada más
                 if (tranquilo && t0 >= clima) {
@@ -531,7 +532,9 @@ final class Obd implements Runnable {
         cuenta++;
         if (t - cuentaT >= 1000) { porSegundo = (int) (cuenta * 1000L / Math.max(1, t - cuentaT)); cuenta = 0; cuentaT = t; }
         guardarTrama(id, l, t);
+        if (oido != null) { Set<String> q = oido.get(id); if (q == null) oido.put(id, q = new java.util.LinkedHashSet<String>()); if (q.size() < 40) q.add(l.substring(3)); }
         decodificar(id, b);
+        anotarClave(id, l);
         return true;
     }
 
@@ -608,6 +611,56 @@ final class Obd implements Runnable {
             anotado.put(id, t);
             escribirArchivo(hora() + "  " + id + " " + l.substring(3), false);
         }
+    }
+
+    // ---- prueba guiada de luces: en cada paso se oye el bus entero (pares e impares) y se guarda todo lo distinto que llegó. Comparando los pasos sale el código de cada luz en este carro ----
+    private volatile String paso;
+    private Runnable alCapturar;
+    private Map<String, Set<String>> oido;
+    /** Pide grabar `nombre` y avisa (en el hilo del adaptador) al terminar. false = el carro no está hablando. */
+    boolean probar(String nombre, Runnable fin) {
+        if (fase != VIVO && fase != APAGADO) return false;
+        alCapturar = fin; paso = nombre;
+        return true;
+    }
+    private void capturar() throws IOException {
+        String n = paso;
+        oido = new java.util.TreeMap<String, Set<String>>();
+        try { for (int i = 0; i < 2; i++) for (String par : new String[]{"000", "001"}) escuchar(par, "001", SystemClock.elapsedRealtime() + 1600, 1600); }
+        finally {
+            StringBuilder s = new StringBuilder("## ").append(n).append("  ").append(hora()).append('\n');
+            for (Map.Entry<String, Set<String>> e : oido.entrySet()) if (!PRIVADOS.contains(" " + e.getKey() + " ")) s.append(e.getKey()).append(' ').append(e.getValue().toString().replaceAll("[\\[\\],]", "")).append('\n');
+            oido = null; paso = null;
+            for (File d : ctx.getExternalFilesDirs(null)) if (d != null) try { FileWriter w = new FileWriter(new File(d, "prueba_luces.txt"), true); w.write(s.toString()); w.close(); } catch (IOException x) { }
+            Runnable r = alCapturar; alCapturar = null;
+            if (r != null) r.run();
+        }
+    }
+
+    // ---- luces.txt: cada cambio de luces, intermitentes y aire, tal como llega, con lo que se entendió. Los códigos vienen de otras Toyota y en este carro falta comprobarlos ----
+    private static final String CLAVE = " 614 622 620 638 380 381 3B0 ";
+    private final Map<String, String> clave = new HashMap<String, String>();
+    private FileWriter luces;
+    private int lucesN;
+
+    private void anotarClave(String id, String l) {
+        if (!CLAVE.contains(" " + id + " ") || l.equals(clave.get(id))) return;
+        clave.put(id, l);
+        try {
+            if (luces == null) {
+                File d = ctx.getExternalFilesDir(null), f = new File(d, "luces.txt"), antes = new File(d, "luces_anterior.txt");
+                if (f.exists()) { antes.delete(); f.renameTo(antes); }
+                luces = new FileWriter(f);
+            }
+            if (lucesN > 1500000) return;
+            StringBuilder s = new StringBuilder(hora()).append("  ").append(id);
+            for (int i = 3; i + 1 < l.length(); i += 2) s.append(' ').append(l, i, i + 2);
+            s.append("   ");
+            for (String k : id.equals("614") ? new String[]{"direccional", "emergencia"} : id.equals("622") ? new String[]{"luz_posicion", "luz_baja", "luz_alta", "luz_niebla", "luz_dia"} : id.equals("620") ? new String[]{"llave", "freno_mano"} : id.equals("638") ? new String[]{"seguros"} : new String[]{"ac", "ventilador", "compresor", "cabina", "exterior"})
+                s.append(k).append('=').append(v.get(k)).append(' ');
+            s.append('\n');
+            luces.write(s.toString()); luces.flush(); lucesN += s.length();
+        } catch (Exception e) { lucesN = Integer.MAX_VALUE; }
     }
 
     private void escribirArchivo(String l, boolean ya) {

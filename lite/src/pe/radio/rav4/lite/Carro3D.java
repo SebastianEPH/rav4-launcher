@@ -413,17 +413,19 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
 
     // ======================= entrada al encender la radio =======================
     private boolean entrando;
+    /** Parte de la entrada en que el carro está quieto: 1.4 s encendiendo los faros y 1 s mostrándose. */
+    private static final float QUIETO = 0.375f;
     /** Se llama una vez, cuando el carro ya se puede dibujar. */
     Runnable alListo;
 
-    /** A oscuras y de frente: parpadean y encienden los faros, y da una vuelta completa mientras aparece la pista. */
+    /** A ras del piso y de tres cuartos (la vista que eligió el dueño): encienden los faros, se queda un segundo mostrando el carro y da una vuelta hasta quedar de frente. */
     void entrada() {
         synchronized (this) {
             if (fuera || tocando) return;
-            az = 0; el = 4; dist = 7.4f; campo = 26; fondo = 0; lado = 0;
+            az = -28; el = 2; dist = 10.27f; campo = 26; fondo = 0; lado = 0.055f; bajo = 0.005f;
             ir(enfoque.lugar, enfoque.corrido);
             if (az1 > -90) az1 -= 360;   // una vuelta completa, y termina justo donde se va a quedar: de frente si está en P
-            dura = 5; entrando = true;
+            dura = 6.4f; entrando = true;
         }
         requestRender();
     }
@@ -579,8 +581,9 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
     /** `forma`: 0 = punto de luz que mira a la cámara; 1 = aro de un faro redondo; 2 = barra led. Las dos últimas van sobre la cara de la luz, en metros, y alumbran solo {@link #ALCANCE} desde su borde (en el faro, menos hacia arriba: ahí está la visera). */
     private static final float ALCANCE = 0.02f;
     private static final String VD = "#version 300 es\nprecision highp float;layout(location=0) in vec2 a;uniform mat4 pv;uniform vec3 c;uniform vec2 t;uniform float forma;out vec2 q;void main(){if(forma>.5){q=a*t;vec4 o=vec4(c+vec3(0.,q.y,q.x),1.),z=pv*(o+vec4(.013,0.,0.,0.));gl_Position=pv*o;gl_Position.z=z.z/z.w*gl_Position.w;return;}q=a;vec4 p=pv*vec4(c,1.);p.xy+=a*t;gl_Position=p;}";
-    private static final String FD = "#version 300 es\nprecision highp float;in vec2 q;uniform vec4 col;uniform float forma;out vec4 f;void main(){float r=length(q);"
+    private static final String FD = "#version 300 es\nprecision highp float;in vec2 q;uniform vec4 col;uniform float forma,claro;out vec4 f;void main(){float r=length(q);"
             + "if(forma>.5){float d=forma<1.5?max(r-.0705,.0585-r):length(max(abs(q)-vec2(.2447,.0075),0.));float e=clamp(1.-d/(" + ALCANCE + "*(forma<1.5&&r<.0585?.5:1.)),0.,1.);f=vec4(col.rgb*col.a*(d<=0.?(forma<1.5?.2:.1+.9*smoothstep(.001,.003,min(abs(q.x)-.0052,min(abs(abs(q.x)-.086),abs(abs(q.x)-.166))))):pow(e,1.4))*(forma<1.5?1.-smoothstep(.01,.05,q.y):1.),1.);return;}"
+            + "if(claro>.5){float k=pow(clamp(1.-r,0.,1.),1.7)*col.a,n=smoothstep(.34,.06,r);vec3 t=min(col.r,min(col.g,col.b))>.55?vec3(.60,.80,1.):col.rgb;f=vec4(mix(t,vec3(1.),n*.9)*k,k);return;}"   // sobre fondo claro sumar luz no se ve: el resplandor tapa, con su color (los blancos, celeste)
             + "float a=r<.14?mix(1.,.55,r/.14):r<.4?mix(.55,.12,(r-.14)/.26):mix(.12,0.,clamp((r-.4)/.6,0.,1.));f=vec4(col.rgb*a*col.a,1.);}";
 
     private static final String VL = "#version 300 es\nprecision highp float;layout(location=0) in vec2 a;uniform mat4 mvp;uniform vec3 c,x,y;out vec2 q;void main(){q=vec2(a.x,-a.y)*.5+.5;gl_Position=mvp*vec4(c+x*a.x+y*a.y,1.);}";
@@ -835,9 +838,9 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         if (kmh != 0) { float a = kmh / 3.6f * dt; pista = (pista + a) % 6; giroRueda = (giroRueda - (float) Math.toDegrees(a / (datos == null ? 0.37f : datos.radio))) % 360; s = true; }
         if (viaje < 1) {
             viaje = Math.min(1, viaje + dt / dura);
-            float q = Math.max(0, (viaje - 0.2f) / 0.8f), k = entrando ? (q < 0.5f ? 4 * q * q * q : 1 - (float) Math.pow(2 - 2 * q, 3) / 2) : fuera ? viaje * viaje * (3 - 2 * viaje) : 1 - (float) Math.pow(1 - viaje, 3);
+            float q = Math.max(0, (viaje - QUIETO) / (1 - QUIETO)), k = entrando ? (q < 0.5f ? 4 * q * q * q : 1 - (float) Math.pow(2 - 2 * q, 3) / 2) : fuera ? viaje * viaje * (3 - 2 * viaje) : 1 - (float) Math.pow(1 - viaje, 3);
             lado = lado0 + (lado1 - lado0) * k; bajo = bajo0 + (bajo1 - bajo0) * k;
-            float kf = fondo1 < fondo0 ? Math.max(0, viaje * 2 - 1) : Math.min(1, viaje * 2); fondo = fondo0 + (fondo1 - fondo0) * kf;
+            float kf = fondo1 < fondo0 ? Math.max(0, viaje * 2 - 1) : Math.min(1, viaje * (entrando ? 3.5f : 2)); fondo = fondo0 + (fondo1 - fondo0) * kf;
             az = az0 + (az1 - az0) * k; el = el0 + (el1 - el0) * k; campo = campo0 + (campo1 - campo0) * k;
             // se interpola el tamaño con que se ve, no la distancia: la cámara 360 mira desde muy lejos, casi sin perspectiva
             float h0 = dist0 * tan(campo0), h1 = dist1 * tan(campo1); dist = (h0 + (h1 - h0) * k) / tan(campo);
@@ -1059,11 +1062,15 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
             f = paso(0.05f, 0.75f, f) * brillo[l] * (l == COLA ? 0.35f : 0.8f);
             if (f <= 0.003f) continue;
             int forma = l == AUX_BORDE ? 1 : l == BARRA ? 2 : 0;
+            boolean dia = forma == 0 && Tono.claro();
+            if (dia) f = Math.min(1, f * (l == COLA ? 2.2f : l == FRENO || l == TERCERA || l == GIRO_I || l == GIRO_D ? 1.25f : 0.95f));
+            GLES30.glUniform1f(u(progDestello, "claro"), dia ? 1 : 0);
+            GLES30.glBlendFuncSeparate(GLES30.GL_ONE, dia ? GLES30.GL_ONE_MINUS_SRC_ALPHA : GLES30.GL_ONE, GLES30.GL_ZERO, GLES30.GL_ONE);
             if (forma == 0) GLES30.glDisable(GLES30.GL_DEPTH_TEST); else { GLES30.glEnable(GLES30.GL_DEPTH_TEST); f = Math.min(1, f * 1.25f); }   // a estos los tapa lo que sobresalga más de 1.3 cm, como la visera del faro
             GLES30.glUniform1f(u(progDestello, "forma"), forma);
             GLES30.glBlendEquation(forma == 2 ? GLES30.GL_MAX : GLES30.GL_FUNC_ADD);   // la barra no suma: así sale su amarillo puro, sin aclararse
             GLES30.glUniform3f(u(progDestello, "c"), c[0], c[1], c[2]);
-            if (forma == 0) GLES30.glUniform2f(u(progDestello, "t"), h[4] / 2 * P[0], h[4] / 2 * P[5]);
+            if (forma == 0) GLES30.glUniform2f(u(progDestello, "t"), h[4] / 2 * P[0] * (dia ? 1.15f : 1), h[4] / 2 * P[5] * (dia ? 1.15f : 1));
             else GLES30.glUniform2f(u(progDestello, "t"), (forma == 1 ? 0.0705f : 0.2447f) + ALCANCE, (forma == 1 ? 0.0705f : 0.0075f) + ALCANCE);
             GLES30.glUniform4f(u(progDestello, "col"), h[5], h[6], h[7], f);
             GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4);

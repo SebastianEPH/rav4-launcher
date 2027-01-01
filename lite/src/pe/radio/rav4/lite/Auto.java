@@ -100,7 +100,7 @@ final class Auto extends LinearLayout {
     /** Los datos entran cada uno desde su lado: los de la derecha desde la derecha y los de abajo desde abajo. */
     void entrar(int dentro) {
         tablero.entrar(dentro);
-        desde(clima, 0, dp(110), dentro + 250);
+        desde(clima, 0, dp(170), dentro + 250);
         desde((View) estado.getParent(), 0, -dp(110), dentro);
     }
     void yaEntro() { tablero.yaEntro(); for (View v : new View[]{clima, (View) estado.getParent()}) { v.animate().cancel(); v.setTranslationX(0); v.setTranslationY(0); } }

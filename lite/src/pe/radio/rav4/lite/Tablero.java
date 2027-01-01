@@ -51,13 +51,13 @@ final class Tablero extends View {
     private float seVe = 1, quiere = 1;
     private long cuadro, tapado;
     /** Milisegundos que el logo espera, ya sin el carro encima, para volver a salir. */
-    private static final int VUELVE = 2500;
+    private static final int VUELVE = 6000;
     private final Runnable vigila = new Runnable() { public void run() {
         postDelayed(this, 100);
         if (carro == null || donde.isEmpty() || !isShown()) return;
         long t = SystemClock.uptimeMillis();
         float m = 8 * u;
-        if (carro.tapa(donde.left - m, donde.top, donde.right + m, donde.bottom + m)) tapado = t;
+        if (gira() || carro.tapa(donde.left - m, donde.top, donde.right + m, donde.bottom + m)) tapado = t;
         float q = tapado != 0 && t - tapado < VUELVE ? 0 : 1;
         if (q != quiere) { quiere = q; invalidate(); }
     } };
@@ -136,8 +136,8 @@ final class Tablero extends View {
         if (seVe > 0) { p.setColor(TXT); p.setAlpha(Math.round(p.getAlpha() * seVe)); c.drawBitmap(logo, null, r, p); }
 
         // direccionales
-        if (gira() && SystemClock.uptimeMillis() % 720 < 380) for (int s = -1; s <= 1; s += 2)
-            if (si("emergencia") || (s < 0 ? "Izquierda" : "Derecha").equals(v.get("direccional"))) flecha(c, w * 0.45f + s * 176 * u, ly + lh / 2, s);   // a los lados del logo
+        if (gira() && pe.radio.orbita360.Flechas.prenden()) for (int s = -1; s <= 1; s += 2)
+            if (si("emergencia") || (s < 0 ? "Izquierda" : "Derecha").equals(v.get("direccional"))) flecha(c, w * 0.45f + s * 84 * u, ly + lh / 2, s);   // en el lugar del logo, que se aparta
 
         // datos
         float x0 = w - 244 * u, x1 = w - 6 * u, y = 46 * u;
@@ -250,8 +250,9 @@ final class Tablero extends View {
 
     private void flecha(Canvas c, float x, float y, int s) {
         p.setStyle(Paint.Style.FILL); p.setColor(VERDE);
+        float e = 1.45f * u;
         path.reset();
-        path.moveTo(x + s * 26 * u, y); path.lineTo(x, y - 22 * u); path.lineTo(x, y - 9 * u); path.lineTo(x - s * 24 * u, y - 9 * u); path.lineTo(x - s * 24 * u, y + 9 * u); path.lineTo(x, y + 9 * u); path.lineTo(x, y + 22 * u); path.close();
+        path.moveTo(x + s * 26 * e, y); path.lineTo(x, y - 20 * e); path.lineTo(x, y - 9 * e); path.lineTo(x - s * 24 * e, y - 9 * e); path.lineTo(x - s * 24 * e, y + 9 * e); path.lineTo(x, y + 9 * e); path.lineTo(x, y + 20 * e); path.close();
         c.drawPath(path, p);
     }
 

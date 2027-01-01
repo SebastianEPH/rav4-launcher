@@ -311,7 +311,7 @@ Segunda versión pedida por el usuario: **solo el Cockpit (más el tema de prueb
 ### Pantalla de Lite: decisiones del dueño
 - Única pantalla: el carro 3D. Sin botón «Cockpit» (su código sigue porque se ve un instante al arrancar).
 - **Las puertas abiertas NUNCA van en rojo**: conservan su pintura, con una franja de luz blanca muy leve. El aviso encima de otras apps dice solo «Puerta abierta».
-- **Logo RAV4 pegado al borde de arriba, a la altura de la hora, centrado sobre el carro** (más abajo le estorbaba) (`Tablero`, `lite/res/drawable-nodpi/logo.png`): pedido del dueño, es el mismo que puso al encender la radio (`~/Documents/Radio_K4811_Mods/assets/boot_logo`). Toma el color de las letras: negro en los estilos claros, blanco en los oscuros. Es la excepción a no mencionar el modelo. Si el carro lo toca se desvanece, y vuelve 2.5 s después de quedar libre (`Carro3D.tapa`). Las flechas de las direccionales van a sus lados.
+- **Logo RAV4 pegado al borde de arriba, a la altura de la hora, centrado sobre el carro** (más abajo le estorbaba) (`Tablero`, `lite/res/drawable-nodpi/logo.png`): pedido del dueño, es el mismo que puso al encender la radio (`~/Documents/Radio_K4811_Mods/assets/boot_logo`). Toma el color de las letras: negro en los estilos claros, blanco en los oscuros. Es la excepción a no mencionar el modelo. Si el carro lo toca se desvanece, y vuelve 6 s después de quedar libre (`Carro3D.tapa`). Las flechas de las direccionales van a sus lados.
 - **Nada de cuadros de Android** (`AlertDialog`): al dueño le parecieron feos y poco profesionales. Avisos, preguntas, opciones y menús van con `Cuadro` (en `../orbita-360`; en el launcher, `new Cuadro(act, Tono::c)` para que siga los colores).
 - **Columna izquierda**: proyección (máx. 2 apps; ZLINK con ícono propio de trazo, `Mando.CELULAR`, pedido del dueño) y accesos a cámara 360, volumen y brillo (abren una barra para arrastrar), Bluetooth y Wi-Fi (`Mando.java`, `Estado.java`).
 - **El adaptador OBD2 se conecta SOLO** (pedido del dueño: no preguntarle cuál es). `Obd`: el último que funcionó → el emparejado → buscarlo y emparejarlo con 1234, y recién después conectar (hacerlo a la vez falla: pasó en el carro).
@@ -319,6 +319,11 @@ Segunda versión pedida por el usuario: **solo el Cockpit (más el tema de prueb
 - **Se duerme y se despierta solo** (como `../rav4-scanner`): tras 4 min sin que el carro hable se suelta para que el adaptador descanse, y se asoma cada minuto. Lo despiertan el aviso de contacto, la pantalla al encenderse, el fin
   del arranque, un hueco de más de 15 s o 13.2 V (`Lite.contacto`, `Obd.despertar`). No fiarse solo del aviso de contacto: en el carro no llegó el de encendido. Si se corta, reintenta cada 3 s. Probado con el carro simulado; falta en el carro.
 - **Ícono OBD2**: solo sale tras 8 s sin encontrar adaptador. Al tocarlo muestra cómo va y deja buscar de nuevo.
+- **Luces, qué está confirmado en este carro** (registro real del 01-01-2027): direccionales (614 byte 3, bits 5-4) y posición (622 byte 3, bit 4). **Sin confirmar**: intermitentes (el dueño las puso y no llegó el bit 3 de 614), bajas, altas, neblineros y luz de día: son de otras Toyota.
+  No cambiar códigos a ojo. Ajustes de Órbita → «Comprobar luces» graba el bus entero (también los mensajes impares, que normalmente no se oyen) con cada luz puesta, en `prueba_luces.txt` del USB: se comparan los pasos. `luces.txt` anota cada cambio mientras se maneja.
+- **De día el resplandor de las luces se dibuja distinto** (`Carro3D`, `claro`): sumar luz sobre fondo blanco no se ve y el dueño creyó que no encendían.
+- **Direccionales**: grandes arriba al centro, en el inicio y sobre la cámara (`Flechas`); el logo se aparta y vuelve a los 6 s. Abren la cámara solo por debajo de 15 km/h.
+- **Entrada al encender**: empieza de tres cuartos a ras del piso (vista que eligió el dueño), se queda un segundo con los faros encendidos y da la vuelta.
 - **Cinturones** (`Tablero.asientos`): solo si alguien va sin cinturón. Conductor: mensaje 620 (no hay sensor de ocupación: se supone que está si el contacto está puesto
   y su puerta cerrada). Copiloto sentado y su cinturón: 3B1, bytes 3 bits 3-2 y 1-0 (1 = sí, 2 = no; el 2 se vio en el carro, **el 1 falta confirmarlo**). Atrás no hay señales.
   3B1 es impar y no entra en la escucha de medio bus: se busca aparte cada 5 s.
@@ -374,7 +379,7 @@ Actualizar el suyo una sola vez, al terminar. La página tiene las reglas de la 
 ### Lite en dos versiones: QA y productiva
 - **La QA sirve sin el carro**: siempre usa un carro de ejemplo (`Qa.java`) que se maneja con el botón «Demo», visible también sobre la cámara: palanca, velocidad, timón, puertas, luces, cinturones, aire y recorridos,
   al instante o a los 5/10 s (para ir a CarPlay). La cámara 360 muestra una foto (`lite/360qa`) y la graba. Las fotos son de la casa del dueño: se meten solo al compilar en su Mac y **ese APK no se publica ni se comparte**.
-  Versión: siempre un número mayor que la última entregada al dueño (`VERSION_CODE=182 VERSION_NAME=1.3.82 lite/build.sh`). Entregada al dueño: productiva 1.3.101.1 (versionCode 201, 01-01-2027, en su USB); la publicada es la 1.3.101. La próxima debe ser mayor, también la publicada.
+  Versión: siempre un número mayor que la última entregada al dueño (`VERSION_CODE=182 VERSION_NAME=1.3.82 lite/build.sh`). Entregada al dueño: productiva 1.3.101.2 (versionCode 201, 01-01-2027, en su USB); la publicada es la 1.3.101. La próxima debe ser mayor, también la publicada.
 `lite/build.sh` genera `OrbitaLite.apk` (productiva: `lite/src` + `lite/prod`) y `OrbitaQA.apk` (`lite/src` + `lite/qa`, con el botón Demo y el probador
 del aviso de puertas). **Nada de demo en `lite/src`**: va en `lite/qa` y se engancha por `Extra`/`Version`; el build falla si se cuela. El CI solo publica la productiva.
 El aviso se oculta en reversa (palanca R u orden de la radio) y pita si el carro va a más de 5 km/h.

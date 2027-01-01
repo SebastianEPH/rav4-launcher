@@ -647,8 +647,27 @@ public class Lite extends Activity {
                 new Cuadro.Fila(Cuadro.COLORES, "Colores", colores.resumen(), () -> { closeDrawer(); colores.abrir(); }),
                 new Cuadro.Fila(Cuadro.CAMARA, "Cámara 360", "Cómo se abre, guías, grabaciones y calibración", this::menu360),
                 new Cuadro.Fila(Cuadro.OBD, "Adaptador OBD2", o == null ? "Se conecta solo" : o.fase == Obd.VIVO ? "Conectado al carro" : o.mensaje, () -> { closeDrawer(); if (auto != null) auto.elegir(); }),
+                new Cuadro.Fila(Cuadro.LUZ, "Comprobar luces", "Enciendes una por una y el carro dice cómo avisa cada una", () -> { closeDrawer(); probarLuces(0); }),
                 new Cuadro.Fila(Cuadro.INFORME, "Guardar informe", "Fotos y registros en el USB, para revisar una falla", () -> { closeDrawer(); if (camara != null) camara.informe(); }),
                 new Cuadro.Fila(Cuadro.BAJAR, "Actualizar Órbita", "Busca si hay una versión nueva", () -> new Upd(Lite.this, android.R.style.Theme_DeviceDefault_Dialog_Alert).check()));
+    }
+
+    // ======================= prueba guiada de luces =======================
+    private static final String[][] PRUEBA = {{"Todo apagado", "Con el motor encendido y en P, apaga todas las luces."}, {"Intermitentes", "Enciende las luces intermitentes (el triángulo rojo) y déjalas puestas."},
+            {"Direccional izquierda", "Apaga las intermitentes y pon la direccional izquierda."}, {"Direccional derecha", "Ahora la direccional derecha."}, {"Luces de posición", "Apaga la direccional y enciende las luces de posición (el primer giro de la perilla)."},
+            {"Luces bajas", "Enciende las luces bajas."}, {"Luces altas", "Pon las luces altas."}, {"Neblineros", "Vuelve a las bajas y enciende los neblineros. Si no tienes, toca «Saltar»."},
+            {"Freno", "Apaga las luces y mantén pisado el freno."}, {"Aire acondicionado", "Suelta el freno y enciende el aire acondicionado con el ventilador."}};
+
+    private void probarLuces(final int i) {
+        final Cuadro c = new Cuadro(this, Tono::c);
+        if (i >= PRUEBA.length) { c.aviso("Listo, prueba terminada", "Quedó guardada en el USB. Llévalo a la computadora y con eso se corrige cada luz.", "Listo", null, null); return; }
+        c.aviso((i + 1) + " de " + PRUEBA.length + " · " + PRUEBA[i][0], PRUEBA[i][1] + "\n\nCuando esté, toca «Ya está» y no cambies nada por 7 segundos.", "Ya está", () -> {
+            final Cuadro l = new Cuadro(this, Tono::c);
+            final boolean[] deja = {false};
+            boolean va = obd != null && obd.probar(PRUEBA[i][0], () -> h.post(() -> { if (deja[0]) return; l.cerrar(); probarLuces(i + 1); }));
+            if (va) l.aviso("Leyendo el carro…", PRUEBA[i][0] + ". No cambies nada todavía.", "Cancelar", () -> deja[0] = true, null);
+            else l.aviso("El carro no está respondiendo", "Hace falta el adaptador OBD2 conectado y el contacto puesto.", "Listo", null, null);
+        }, i == 0 ? "Cancelar" : "Saltar", i == 0 ? null : () -> probarLuces(i + 1));
     }
 
     private void launch(App a) {
@@ -915,7 +934,7 @@ public class Lite extends Activity {
         if (!autoOn() || isOpen() || camara != null && camara.abierta) { listo(); return; }
         entro = true;
         auto.carro().entrada();
-        int d = 2600;
+        int d = 3700;
         encima.setAlpha(1); encima.setVisibility(View.VISIBLE);
         auto.entrar(d);
         Auto.desde(arriba, 0, -dp(80), d);
