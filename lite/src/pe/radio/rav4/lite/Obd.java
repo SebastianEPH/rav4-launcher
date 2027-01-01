@@ -115,7 +115,7 @@ final class Obd implements Runnable {
                 anotar((abrio ? "Conexión perdida: " : "Sin conexión: ") + e.getMessage());
             } finally { cerrar(); }
             // seguido al principio; después más espaciado, para no molestar al Bluetooth de la radio
-            if (!pausado) dormir(fallas < 6 ? 2000 : 8000);
+            if (!pausado) dormir(fallas < 6 ? 2000 : fallas < 20 ? 8000 : 30000);
         }
         cerrar();
         synchronized (registro) { try { if (archivo != null) archivo.close(); } catch (IOException e) { } archivo = null; }
@@ -325,6 +325,10 @@ final class Obd implements Runnable {
     }
 
     // ======================= qué se lee y cada cuánto =======================
+    /**
+     * Puertas, luces y seguros (620, 622, 638) mandan: todo lo demás se busca con filtros que también los dejan pasar, y las preguntas
+     * van de a una. Así nunca se dejan de oír más que lo que tarda una pregunta.
+     */
     private void trabajar() throws IOException {
         boolean vivo = false;
         int cortes = 0, turno = 0;
@@ -332,32 +336,27 @@ final class Obd implements Runnable {
         while (sigue) {
             long t0 = SystemClock.elapsedRealtime();
             if (vivo) {
-                // el panel del aire (381) y el kilometraje (611) no pasan por el filtro ancho: se busca cada uno un instante
-                if (t0 >= clima) {
-                    escuchar("381", "7FF", t0 + 1100, 1200, "381");
-                    clima = SystemClock.elapsedRealtime() + (vistos.contains("381") ? 3000 : 20000);
+                boolean tranquilo = t0 - movido > 8000;   // recién abrieron o cerraron algo: no se distrae con nada más
+                if (tranquilo && t0 >= clima) {
+                    escuchar("200", "25E", t0 + 900, 1200, "381");   // deja pasar 381 y también 620
+                    clima = SystemClock.elapsedRealtime() + (vistos.contains("381") ? 8000 : 30000);
+                } else if (tranquilo && t0 >= km) {
+                    escuchar("600", "7CE", t0 + 900, 1200, "611");   // 611 y también 620
+                    km = SystemClock.elapsedRealtime() + (vistos.contains("611") ? 60000 : 30000);
+                } else if (tranquilo && t0 >= fondo) {
+                    preguntar(turno++);
+                    fondo = SystemClock.elapsedRealtime() + 2500;
                 }
-                if (SystemClock.elapsedRealtime() >= km) {
-                    escuchar("611", "7FF", SystemClock.elapsedRealtime() + 1100, 1200, "611");
-                    km = SystemClock.elapsedRealtime() + (vistos.contains("611") ? 60000 : 20000);
-                }
-                if (SystemClock.elapsedRealtime() >= fondo) {
-                    voltaje();
-                    int x = dato("7E0", "0105");
-                    if (x >= 0) v.put("temp_motor", x - 40);
-                    if (turno++ % 2 == 0) { x = dato("7C0", "2129"); if (x >= 0) v.put("combustible", x / 2f); }
-                    else { x = dato("7C4", "2122"); if (x >= 0) v.put("exterior", Math.round((x * 0.35f - 23.3f) * 10) / 10f); }
-                    fondo = SystemClock.elapsedRealtime() + 4000;
-                }
-                long t = SystemClock.elapsedRealtime(), hasta = Math.min(fondo, Math.max(t + 800, clima));
-                if (cortes < 3) {   // medio bus de corrido: motor, velocidad, puertas, luces, palanca y frenos llegan al instante
+                long t = SystemClock.elapsedRealtime(), hasta = Math.max(t + 1000, Math.min(fondo, clima));
+                if (cortes < 3) {   // medio bus de corrido: todo lo que se ve en pantalla llega al instante
                     boolean c = escuchar("000", "001", hasta, 1200);
                     long duro = SystemClock.elapsedRealtime() - t;
                     if (duro >= 2000) cortes = 0;
-                    else if (c && ultima >= t && ++cortes == 3) anotar("El Bluetooth no alcanza para medio bus: se escucha por partes");
+                    else if (c && ultima >= t && ++cortes == 3) anotar("El Bluetooth no alcanza para medio bus: puertas y luces de corrido, motor y velocidad por momentos");
                 } else {
-                    escuchar("000", "00A", t + 1200, 1200);
-                    escuchar("220", "261", SystemClock.elapsedRealtime() + 1100, 1200, "3BC", "622", "638");
+                    escuchar("000", "0C1", t + 500, 1200);                                  // pocas tramas: puertas, luces, seguros, freno
+                    escuchar("000", "00A", SystemClock.elapsedRealtime() + 120, 1200, "0B4", "1C4");   // velocidad y revoluciones; también pasa 620
+                    escuchar("220", "261", SystemClock.elapsedRealtime() + 150, 1200, "3BC");          // palanca; también 620, 622 y 638
                 }
             } else escuchar("000", "00A", t0 + 3000, 3000, "1C4");
             vivo = ultima >= t0;
@@ -368,10 +367,49 @@ final class Obd implements Runnable {
                 // A un carro apagado no se le pregunta nada, para no despertar sus computadoras. Solo se le habla al adaptador, que así no se duerme
                 if (fase != APAGADO) anotar("Sin mensajes del carro: contacto apagado");
                 fase = APAGADO; mensaje = "Adaptador conectado. Pon el contacto en ON para ver los datos";
-                porSegundo = 0;
+                porSegundo = 0; oidaPuerta = 0;
                 voltaje();
                 dormir(400);
             }
+        }
+    }
+
+    /** Una sola pregunta por vez: la temperatura seguido; lo demás, que cambia lento, de vez en cuando. */
+    private void preguntar(int turno) throws IOException {
+        if (turno % 2 == 0) { int x = dato("7E0", "0105"); if (x >= 0) v.put("temp_motor", x - 40); return; }
+        switch (turno / 2 % 3) {
+            case 0: voltaje(); break;
+            case 1: { int x = dato("7C0", "2129"); if (x >= 0) v.put("combustible", x / 2f); break; }
+            default: { int x = dato("7C4", "2122"); if (x >= 0) v.put("exterior", Math.round((x * 0.35f - 23.3f) * 10) / 10f); }
+        }
+    }
+
+    // ---- qué tan al instante llegan las puertas ----
+    private static final String VIGILADAS = " puerta_di puerta_dd puerta_ti puerta_td maletera seguros ";
+    /** Se llama apenas cambia una puerta o los seguros, desde el hilo del adaptador. */
+    volatile Runnable alCambiar;
+    private volatile long movido = -10000;
+    private long oidaPuerta = 0, sumaEspera = 0; private int nEspera = 0, peorEspera = 0; private long desdeEspera = 0, anotadoRitmo = 0;
+    volatile String ritmoPuertas = "";
+
+    private void poner(String k, Object x) {
+        Object antes = v.put(k, x);
+        if (antes == null || antes.equals(x) || !VIGILADAS.contains(" " + k + " ")) return;
+        movido = SystemClock.elapsedRealtime();
+        Runnable r = alCambiar;
+        if (r != null) r.run();
+    }
+
+    /** Mide cada cuánto se oye el mensaje de las puertas, para ver en el registro si algo lo demora. */
+    private void medirPuertas(long t) {
+        if (oidaPuerta > 0) { int e = (int) (t - oidaPuerta); sumaEspera += e; nEspera++; peorEspera = Math.max(peorEspera, e); }
+        oidaPuerta = t;
+        if (desdeEspera == 0) desdeEspera = t;
+        if (t - desdeEspera > 15000) {
+            if (nEspera > 0) { ritmoPuertas = "Puertas: un mensaje cada " + sumaEspera / nEspera + " ms, la mayor espera " + peorEspera + " ms (últimos 15 s)";
+                if (t - anotadoRitmo > 60000 || anotadoRitmo == 0) { anotadoRitmo = t; anotar(ritmoPuertas); }
+            }
+            desdeEspera = t; sumaEspera = 0; nEspera = peorEspera = 0;
         }
     }
 
@@ -389,6 +427,7 @@ final class Obd implements Runnable {
         long t = SystemClock.elapsedRealtime();
         ultima = t;
         vistos.add(id);
+        if (id.equals("620")) medirPuertas(t);
         cuenta++;
         if (t - cuentaT >= 1000) { porSegundo = (int) (cuenta * 1000L / Math.max(1, t - cuentaT)); cuenta = 0; cuentaT = t; }
         guardarTrama(id, l, t);
@@ -407,9 +446,9 @@ final class Obd implements Runnable {
         else if (id.equals("260") && n >= 5) v.put("volante", Math.round((short) (b[3] * 256 + b[4]) * 0.0573f));
         else if (id.equals("611") && n >= 8) v.put("km", b[5] * 65536 + b[6] * 256 + b[7]);
         else if (id.equals("620") && n >= 8) {
-            v.put("puerta_di", bit(b, 5, 5)); v.put("puerta_dd", bit(b, 5, 4));
-            v.put("puerta_td", bit(b, 5, 3)); v.put("puerta_ti", bit(b, 5, 2));
-            v.put("maletera", bit(b, 5, 1));
+            poner("puerta_di", bit(b, 5, 5)); poner("puerta_dd", bit(b, 5, 4));
+            poner("puerta_td", bit(b, 5, 3)); poner("puerta_ti", bit(b, 5, 2));
+            poner("maletera", bit(b, 5, 1));
             v.put("llave", bit(b, 4, 5) ? "ON" : bit(b, 4, 4) ? "Accesorios" : "Apagada");
             v.put("freno_mano", bit(b, 7, 4)); v.put("cinturon", bit(b, 7, 6));
         } else if (id.equals("614") && n >= 4) {
@@ -419,7 +458,7 @@ final class Obd implements Runnable {
         } else if (id.equals("622") && n >= 4) {
             v.put("luz_posicion", bit(b, 3, 4)); v.put("luz_baja", bit(b, 3, 5)); v.put("luz_alta", bit(b, 3, 6));
             v.put("luz_niebla", bit(b, 3, 3)); v.put("luz_dia", bit(b, 3, 7));
-        } else if (id.equals("638") && n >= 3) v.put("seguros", !bit(b, 2, 4));
+        } else if (id.equals("638") && n >= 3) poner("seguros", !bit(b, 2, 4));
         else if (id.equals("3BC") && n >= 2) {
             int m = b[1] & 0x3F;
             v.put("marcha", m == 0 ? "D" : m == 1 ? "S" : m == 8 ? "N" : m == 16 ? "R" : m == 32 ? "P" : "–");
@@ -473,7 +512,7 @@ final class Obd implements Runnable {
     }
 
     String textoRegistro() {
-        StringBuilder s = new StringBuilder();
+        StringBuilder s = new StringBuilder(ritmoPuertas).append(ritmoPuertas.isEmpty() ? "" : "\n\n");
         synchronized (registro) {
             for (String l : registro) s.append(l).append('\n');
             s.append("\nMensajes distintos recibidos del carro: ").append(crudo.size()).append('\n');

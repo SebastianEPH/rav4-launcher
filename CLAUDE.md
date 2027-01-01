@@ -295,6 +295,12 @@ Segunda versión pedida por el usuario: **solo el Cockpit (más el tema de prueb
 - **Ver Lite en el navegador**: emulador encendido + `npm run vista` → http://localhost:4180/radio.html (pantalla real a ~40 cuadros por segundo, se puede tocar y arrastrar; `vista/emulador.mjs`).
 - Al exportar hay que respetar los colores por punto del modelo (los rines traen sombras pintadas) y en ruedas y repuesto descartar las caras de atrás: sin eso salen manchas.
 
+- **Sin GPS (pedido del dueño)**: en Lite la velocidad, el viaje y el motor salen del adaptador OBD2; la conexión (`Lite.obd`) está siempre abierta, también en el Cockpit. Sin dato se muestra «–», nunca
+  un cero inventado. `ACCESS_COARSE_LOCATION` queda solo porque Android lo exige para buscar equipos Bluetooth. **Falta quitarlo de la Completa** (ya no tiene el permiso, pero sus 5 interfaces aún muestran GPS).
+- **Aviso de puertas encima de otras apps** (`Aviso.java`): recuadro oscuro transparente con el carro 3D cuando se abre una puerta y el launcher no se ve. Necesita «Mostrar sobre otras apps». Se prueba en
+  Auto 3D → Demo → «Probar el aviso de puertas» (abre a los 5 o 15 s y cierra 5 s después). Se oculta sin destruirse: así sale al instante (y destruir su contexto OpenGL tumba el emulador con `-gpu host`).
+- **Puertas al instante** (`Obd.trabajar`): nunca dejar de oír el mensaje 620; los demás se buscan con filtros que también lo dejan pasar y las preguntas van de a una. El registro anota cada minuto la mayor espera.
+
 ## PUBLICAR: por ahora NO
 El dueño pidió (31-12-2026) hacer commits **sin empaquetar** hasta que apruebe el diseño en el navegador: todos los commits llevan `[skip ci]`. Cuando diga que se publica, quitar esta sección.
 

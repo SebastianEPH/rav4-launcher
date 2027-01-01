@@ -69,49 +69,6 @@ final class Gfx {
         }
     }
 
-    /** Brújula: rosa de los vientos que gira según el rumbo. */
-    static final class Compass extends View {
-        private float bearing = -1, shown = 0;
-        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path tri = new Path();
-
-        Compass(Context c) { super(c); }
-
-        void setBearing(float b) { bearing = b; postInvalidateOnAnimation(); }
-
-        @Override protected void onDraw(Canvas c) {
-            float dp = getResources().getDisplayMetrics().density;
-            float w = getWidth(), h = getHeight(), cx = w / 2f, cy = h / 2f, r = Math.min(w, h) / 2f - 2 * dp;
-            if (bearing >= 0) {
-                float d = bearing - shown;
-                while (d > 180) d -= 360;
-                while (d < -180) d += 360;
-                shown += d * 0.2f;
-                if (Math.abs(d) > 0.5f) postInvalidateOnAnimation();
-            }
-            p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(2);
-            p.setColor(fg(0x33));
-            c.drawCircle(cx, cy, r, p);
-            c.save();
-            c.rotate(-shown, cx, cy);
-            p.setStyle(Paint.Style.FILL);
-            p.setTextAlign(Paint.Align.CENTER);
-            p.setTextSize(10 * dp);
-            String[] d = {"N", "E", "S", "O"};
-            for (int i = 0; i < 4; i++) {
-                double a = Math.toRadians(i * 90 - 90);
-                p.setColor(i == 0 ? ACC2 : fg(0xFF));
-                c.drawText(d[i], cx + (float) Math.cos(a) * (r - 9 * dp), cy + (float) Math.sin(a) * (r - 9 * dp) + 3.5f * dp, p);
-            }
-            c.restore();
-            p.setColor(ACC);
-            tri.reset();
-            tri.moveTo(cx, cy - r + dp); tri.lineTo(cx - 5 * dp, cy - r + 10 * dp); tri.lineTo(cx + 5 * dp, cy - r + 10 * dp); tri.close();
-            c.drawPath(tri, p);
-        }
-    }
-
     /** Barra de nivel (0..1) que se llena con suavidad y brilla un momento al cambiar. */
     static final class Bar extends View {
         private float frac = 0, shownF = 0;

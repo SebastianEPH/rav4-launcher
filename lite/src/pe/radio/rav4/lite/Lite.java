@@ -13,10 +13,6 @@ import android.content.pm.ResolveInfo;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
-import android.location.GnssStatus;
-import android.location.Location;
-import android.location.LocationListener;
-import android.location.LocationManager;
 import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
@@ -49,7 +45,7 @@ import java.util.Locale;
 
 /**
  * Órbita Lite: el Cockpit y, aparte, el tema "Auto · OBD" ({@link Auto}). Sin ajustes, sin WebView, sin librerías.
- * Lo pesado (lista de apps, íconos, GPS, receptores) va después del primer cuadro o en un hilo aparte.
+ * Lo pesado (lista de apps, íconos, adaptador, receptores) va después del primer cuadro o en un hilo aparte.
  */
 public class Lite extends Activity {
 
@@ -73,9 +69,8 @@ public class Lite extends Activity {
     private FrameLayout root;
     private Gfx.Road road;
     private Gfx.Gauge gauge;
-    private Gfx.Compass compass;
     private Gfx.Bar battBar;
-    private TextView clock, date, topMid, topBatt, tripBig, tripSub, battV, battState, sats, gpsSub;
+    private TextView clock, date, topBatt, tripBig, tripSub, battV, battState, motorV, motorSub;
     private LinearLayout dock, row;
     private View gaugeView, rightView;
     private TextView themeBtn;
@@ -91,10 +86,11 @@ public class Lite extends Activity {
     }
     private volatile List<App> apps = new ArrayList<App>();
     private int page = 0;
-    private Location last;
-    private long lastFix = 0, movingMs = 0, lastAccT = 0, guardUntil = 0, lastTickAt = 0;
-    private float distM = 0, curKmh = 0, maxKmh = 0, gNow = 0, lastAccKmh = 0, batteryV = -1;
-    private int satsUsed = -1, satsSeen = -1, lastAutoPct = -1, fadeGoal = -1, lastMinute = -1;
+    /** Conexión con el carro por el adaptador OBD2: de aquí salen la velocidad, el viaje y el motor. */
+    Obd obd;
+    private long movingMs = 0, lastVel = 0, guardUntil = 0, lastTickAt = 0;
+    private float distM = 0, curKmh = 0, maxKmh = 0, gNow = 0, batteryV = -1;
+    private int lastAutoPct = -1, fadeGoal = -1, lastMinute = -1;
     private boolean started = false, swept = false;
 
     // ======================= ciclo de vida =======================
@@ -121,6 +117,7 @@ public class Lite extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        visible = true;
         immersive();
         brightGuard();
         if (auto != null) auto.ver(true);
@@ -129,12 +126,18 @@ public class Lite extends Activity {
     @Override
     protected void onStop() {
         super.onStop();
+        visible = false;
+        h.post(puertasTick);   // si quedó una puerta abierta, avisa encima de la app que se abrió
         if (auto != null) auto.ver(false);   // deja de dibujar, pero la conexión con el adaptador sigue
     }
 
     @Override
     protected void onDestroy() {
+        h.removeCallbacks(marcha);
+        h.removeCallbacks(puertasTick);
+        if (aviso != null) aviso.soltar();
         if (auto != null) auto.apagar();
+        desconectar();
         super.onDestroy();
     }
 
@@ -180,7 +183,7 @@ public class Lite extends Activity {
         started = true;
         if (!unlocked()) registerReceiver(unlockRx, new IntentFilter(Intent.ACTION_USER_UNLOCKED));
         onUnlocked();
-        startGps();
+        conectar();
         registerReceiver(voltageRx, new IntentFilter("com.nwd.action.ACTION_CAN_BATTERY_VOLTAGE"));
         IntentFilter pf = new IntentFilter();
         pf.addAction(Intent.ACTION_PACKAGE_ADDED);
@@ -197,17 +200,13 @@ public class Lite extends Activity {
         registerReceiver(wakeRx, wf);
         brightGuard();
         tick.run();
+        marcha.run();
+        puertasTick.run();
         if (prefs.getBoolean("auto", false)) showAuto(true);
     }
 
     private void askPermissionsOnce() {
         if (Build.VERSION.SDK_INT < 23 || isFinishing()) return;
-        if (checkSelfPermission("android.permission.ACCESS_FINE_LOCATION") != PackageManager.PERMISSION_GRANTED
-                && !prefs.getBoolean("askedLoc", false)) {
-            prefs.edit().putBoolean("askedLoc", true).apply();
-            requestPermissions(new String[]{"android.permission.ACCESS_FINE_LOCATION"}, 1);
-            return;   // el de brillo se pide en el próximo arranque o al volver
-        }
         if (!Settings.System.canWrite(this) && !prefs.getBoolean("askedWrite", false)) {
             prefs.edit().putBoolean("askedWrite", true).apply();
             try {
@@ -218,8 +217,7 @@ public class Lite extends Activity {
 
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
-        startGps();
-        h.postDelayed(new Runnable() { public void run() { askPermissionsOnce(); } }, 800);
+        if (code == 1) h.postDelayed(new Runnable() { public void run() { askPermissionsOnce(); } }, 800);
     }
 
     private void immersive() {
@@ -248,9 +246,7 @@ public class Lite extends Activity {
         date = txt("", 13, DIM, false);
         date.setPadding(dp(10), dp(6), 0, 0);
         top.addView(date);
-        topMid = txt("", 14, DIM, false);
-        topMid.setGravity(Gravity.CENTER);
-        top.addView(topMid, new LinearLayout.LayoutParams(0, -2, 1f));
+        top.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
         topBatt = txt("", 15, Gfx.ACC, true);
         top.addView(topBatt);
         themeBtn = txt("Auto 3D  ›", 14, Gfx.ACC, true);
@@ -290,12 +286,12 @@ public class Lite extends Activity {
         LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(0, -1, 1.55f);
         gl.leftMargin = dp(12);
         gauge = new Gfx.Gauge(this);
-        gauge.setSub("Estacionado · buscando GPS");
+        gauge.setSub("Conectando con el carro");
         gaugeCard.addView(gauge, new LinearLayout.LayoutParams(-1, -1));
         row.addView(gaugeCard, gl);
         gaugeView = gaugeCard;
 
-        // tarjetas fijas: Viaje / Batería + GPS / Música
+        // tarjetas fijas: Viaje / Batería + Motor / Música
         LinearLayout right = new LinearLayout(this);
         right.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(0, -1, 1f);
@@ -305,7 +301,7 @@ public class Lite extends Activity {
         right.addView(tripCard(), weight(true, true));
         LinearLayout r2 = new LinearLayout(this);
         r2.addView(battCard(), weight(false, true));
-        r2.addView(gpsCard(), weight(false, false));
+        r2.addView(motorCard(), weight(false, false));
         right.addView(r2, weight(true, true));
         right.addView(musicCard(), weight(true, false));
 
@@ -319,7 +315,7 @@ public class Lite extends Activity {
     private void showAuto(boolean on) {
         if (on && auto == null) {
             auto = new Auto(this, prefs, root, road);
-            auto.respaldo(curKmh, batteryV);
+            auto.respaldo(batteryV);
             LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(0, -1, 1f);
             l.leftMargin = dp(12);
             row.addView(auto, l);
@@ -328,7 +324,7 @@ public class Lite extends Activity {
         rightView.setVisibility(on ? View.GONE : View.VISIBLE);
         if (auto != null) {
             auto.setVisibility(on ? View.VISIBLE : View.GONE);
-            if (on) { auto.encender(); auto.contacto(accOn); } else auto.apagar();
+            if (on) auto.encender(); else auto.apagar();
         }
         themeBtn.setText(on ? "‹  Cockpit" : "Auto 3D  ›");
         prefs.edit().putBoolean("auto", on).apply();
@@ -345,10 +341,6 @@ public class Lite extends Activity {
         tripSub = txt("0m · prom. -- · máx. 0 km/h", 13, DIM, false);
         t.addView(tripSub);
         c.addView(t, new LinearLayout.LayoutParams(0, -1, 1f));
-        compass = new Gfx.Compass(this);
-        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(dp(72), dp(72));
-        cl.gravity = Gravity.CENTER_VERTICAL;
-        c.addView(compass, cl);
         return c;
     }
 
@@ -367,13 +359,13 @@ public class Lite extends Activity {
         return c;
     }
 
-    private View gpsCard() {
+    private View motorCard() {
         LinearLayout c = card();
-        c.addView(label("GPS"));
-        sats = txt("—", 32, TXT, true);
-        c.addView(sats);
-        gpsSub = txt("Buscando señal…", 13, DIM, false);
-        c.addView(gpsSub);
+        c.addView(label("MOTOR"));
+        motorV = txt("—", 32, TXT, true);
+        c.addView(motorV);
+        motorSub = txt("Sin datos del carro", 13, DIM, false);
+        c.addView(motorSub);
         return c;
     }
 
@@ -676,73 +668,59 @@ public class Lite extends Activity {
         else { page--; bindPage(); }
     }
 
-    // ======================= GPS y viaje =======================
-    private void startGps() {
-        if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission("android.permission.ACCESS_FINE_LOCATION") != PackageManager.PERMISSION_GRANTED) {
-            gauge.setSub("Sin permiso de ubicación");
-            return;
-        }
-        if (gpsStarted) return;
-        try {
-            LocationManager lm = (LocationManager) getSystemService(LOCATION_SERVICE);
-            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 500, 0, new LocationListener() {
-                public void onLocationChanged(Location l) { onFix(l); }
-                public void onStatusChanged(String p, int s, Bundle b) { }
-                public void onProviderEnabled(String p) { }
-                public void onProviderDisabled(String p) { }
-            });
-            if (Build.VERSION.SDK_INT >= 24) {
-                lm.registerGnssStatusCallback(new GnssStatus.Callback() {
-                    public void onSatelliteStatusChanged(GnssStatus st) {
-                        int used = 0;
-                        for (int i = 0; i < st.getSatelliteCount(); i++) if (st.usedInFix(i)) used++;
-                        satsUsed = used;
-                        satsSeen = st.getSatelliteCount();
-                    }
-                });
+    // ======================= datos del carro y viaje =======================
+    void conectar() { if (obd == null) { obd = new Obd(this, prefs.getString("obd.mac", null)); if (!accOn) obd.pausar(true); obd.alCambiar = new Runnable() { public void run() { h.post(puertasTick); if (auto != null) auto.ya(); } }; obd.iniciar(); } }
+
+    void desconectar() { if (obd != null) obd.parar(); obd = null; }
+
+    private boolean vivo() { return obd != null && obd.fase == Obd.VIVO; }
+
+    private Object dato(String k) { return vivo() ? obd.v.get(k) : null; }
+
+    /** Cada 200 ms: velocidad del carro al velocímetro y suma del recorrido. */
+    private final Runnable marcha = new Runnable() {
+        public void run() {
+            long now = SystemClock.elapsedRealtime();
+            Object x = dato("velocidad");
+            float kmh = x instanceof Number ? ((Number) x).floatValue() : 0;
+            float dt = lastVel == 0 ? 0 : Math.min(1f, (now - lastVel) / 1000f);
+            if (dt > 0) {
+                gNow = gNow * 0.8f + ((kmh - curKmh) / 3.6f / dt / 9.81f) * 0.2f;
+                if (kmh > 0) { distM += kmh / 3.6f * dt; movingMs += (long) (dt * 1000); }
             }
-            gpsStarted = true;
-        } catch (Exception e) { gauge.setSub("GPS no disponible"); }
-    }
-    private boolean gpsStarted = false;
-
-    private void onFix(Location l) {
-        long now = SystemClock.elapsedRealtime();
-        float kmh = l.hasSpeed() ? l.getSpeed() * 3.6f : 0;
-        if (kmh < 2) kmh = 0;
-        if (last != null && kmh > 0) { distM += last.distanceTo(l); movingMs += now - lastFix; }
-        if (lastAccT > 0 && now > lastAccT) {
-            float g = ((kmh - lastAccKmh) / 3.6f) / ((now - lastAccT) / 1000f) / 9.81f;
-            gNow = gNow * 0.6f + g * 0.4f;
+            lastVel = now;
+            if (kmh != curKmh) { curKmh = kmh; gauge.setSpeed(kmh); road.setSpeed(kmh); }
+            if (kmh > maxKmh) maxKmh = kmh;
+            h.postDelayed(this, 200);
         }
-        lastAccKmh = kmh; lastAccT = now;
-        last = l;
-        lastFix = now;
-        curKmh = kmh;
-        if (kmh > maxKmh) maxKmh = kmh;
-        gauge.setSpeed(kmh);
-        road.setSpeed(kmh);
-        if (l.hasBearing()) compass.setBearing(l.getBearing());
-        updateDriveState();
-        updateTrip();
-        if (auto != null) auto.respaldo(kmh, batteryV);
-    }
+    };
 
-    private boolean fresh() { return lastFix > 0 && SystemClock.elapsedRealtime() - lastFix < 5000; }
+    // ======================= aviso de puertas encima de otras apps =======================
+    private Aviso aviso;
+    private boolean visible = false;
+    /** Prueba en curso (botón Demo): reemplaza lo que dice el carro. */
+    Aviso.Prueba prueba;
 
-    private String heading(Location l) {
-        if (l == null || !l.hasBearing()) return "--";
-        String[] d = {"N", "NE", "E", "SE", "S", "SO", "O", "NO"};
-        return d[Math.round(l.getBearing() / 45f) % 8];
-    }
+    void probar(int puertas, int espera) { prueba = new Aviso.Prueba(puertas, espera); h.removeCallbacks(puertasTick); puertasTick.run(); }
+
+    private final Runnable puertasTick = new Runnable() {
+        public void run() {
+            h.removeCallbacks(this);
+            if (aviso == null) aviso = new Aviso(Lite.this);
+            if (prueba != null) {
+                String s = prueba.avanzar();
+                aviso.contar(s == null || s.isEmpty() ? null : s);
+                if (s == null) prueba = null;
+            }
+            aviso.actualizar(prueba != null ? prueba.v : vivo() ? obd.v : null, prueba != null ? 0 : curKmh, visible);
+            h.postDelayed(this, prueba != null ? 100 : 500);   // con el carro real no espera: el adaptador lo llama apenas cambia una puerta
+        }
+    };
 
     private void updateDriveState() {
-        boolean fix = fresh();
         float g = curKmh < 2 ? 0 : gNow;
-        String st = curKmh < 2 ? "Estacionado" : g > 0.10f ? "Acelerando ▲" : g < -0.15f ? "Frenando ▼" : "En marcha";
-        String extra = fix ? " · " + heading(last) : lastFix > 0 ? " · sin señal GPS" : " · buscando GPS";
-        if (curKmh >= 2 && !fix) extra = "";
-        gauge.setSub(st + extra);
+        gauge.setSub(dato("velocidad") == null ? (obd == null || !accOn ? "Contacto apagado" : obd.fase == Obd.APAGADO ? "Pon el contacto en ON" : "Conecta el adaptador para ver la velocidad")
+                : curKmh < 2 ? "Estacionado" : g > 0.10f ? "Acelerando ▲" : g < -0.15f ? "Frenando ▼" : "En marcha");
         gauge.setAccel(g);
     }
 
@@ -757,14 +735,12 @@ public class Lite extends Activity {
 
     private void feedLive() {
         topBatt.setText(batteryV >= 0 ? String.format(Locale.US, "%.1f V", batteryV) : "");
-        topMid.setText(last != null ? "Rumbo " + heading(last) + String.format(Locale.US, " · %.0f m s. n. m.", last.getAltitude())
-                : "Buscando GPS…");
         if (batteryV >= 0) battV.setText(String.format(Locale.US, "%.1f V", batteryV)); else battV.setText("—");
         battState.setText(batteryV < 0 ? "Sin dato" : batteryV >= 13.3f ? "Cargando" : batteryV >= 12.4f ? "Bien" : batteryV >= 12.0f ? "Baja" : "Muy baja");
         battBar.setFraction(batteryV < 0 ? 0 : (batteryV - 11.6f) / (14.4f - 11.6f));
-        sats.setText(satsUsed < 0 ? "—" : String.valueOf(satsUsed));
-        gpsSub.setText(last != null ? "sats " + (satsUsed < 0 ? "—" : satsUsed + "/" + satsSeen)
-                + "\n" + String.format(Locale.US, "%.0f m · %s", last.getAltitude(), heading(last)) : "Buscando señal…");
+        Object t = dato("temp_motor"), r = dato("rpm");
+        motorV.setText(t instanceof Number ? ((Number) t).intValue() + " °C" : "—");
+        motorSub.setText(r instanceof Number ? ((Number) r).intValue() + " rpm" : "Sin datos del carro");
     }
 
     // ======================= reloj y tick de 1 s =======================
@@ -789,9 +765,8 @@ public class Lite extends Activity {
             applyAutoBrightness();
             if ((SystemClock.elapsedRealtime() / 1000) % 3 == 0)
                 try { sendBroadcast(new Intent("com.nwd.action.ACTION_QUERY_CAN_BATTERY_VOLTAGE")); } catch (Exception e) { }
-            if (gpsStarted && !fresh() && curKmh > 0) { curKmh = 0; gNow = 0; gauge.setSpeed(0); road.setSpeed(0); }
-            if (auto != null) auto.respaldo(curKmh, batteryV);
-            if (!isOpen()) { updateDriveState(); feedLive(); }
+            if (auto != null) auto.respaldo(batteryV);
+            if (!isOpen()) { updateDriveState(); updateTrip(); feedLive(); }
             h.postDelayed(this, 1000);
         }
     };
@@ -824,7 +799,7 @@ public class Lite extends Activity {
         Object x = i.getExtras() == null ? null : i.getExtras().get("extra_mcu_state");   // la radio lo manda como byte
         if (!(x instanceof Number)) return;
         accOn = ((Number) x).intValue() == 1;
-        if (auto != null) auto.contacto(accOn);
+        if (obd != null) obd.pausar(!accOn);
     }
     private boolean accOn = true;
 

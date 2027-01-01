@@ -59,9 +59,10 @@ final class Tablero extends View {
 
         // velocidad y palanca
         p.setLetterSpacing(-0.04f);
-        texto(c, String.valueOf(Math.round(vel)), 10 * u, 112 * u, 132, TXT, true, I);
+        boolean sabe0 = vivo && v.get("velocidad") != null;   // sin el dato del carro no se inventa un cero
+        texto(c, sabe0 ? String.valueOf(Math.round(vel)) : "–", 10 * u, 112 * u, 132, TXT, true, I);
         p.setLetterSpacing(0);
-        texto(c, vivo && v.get("velocidad") != null ? "km/h" : "km/h por GPS", 18 * u, 140 * u, 19, DIM, false, I);
+        texto(c, "km/h", 18 * u, 140 * u, 19, DIM, false, I);
         String[] g = {"P", "R", "N", "D", "S"};
         for (int i = 0; i < 5; i++) {
             float x = (34 + i * 42) * u;

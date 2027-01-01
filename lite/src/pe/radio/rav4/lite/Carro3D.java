@@ -67,11 +67,18 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         /** Del modelo: bisagras de puertas y maletera (x, y, z, eje, grados), ejes de las ruedas, radio y brazo de la repuesto (x, z, grados). */
         final float[][] bisagra = new float[5][5], eje = new float[4][3]; float[][] destellos; final float[] brazo = new float[3]; float radio; float[] m; ByteBuffer sombra, cubo, v, i; }
 
-    Carro3D(Context c) {
+    private final boolean flotante;
+
+    Carro3D(Context c) { this(c, false); }
+
+    /** `flotante`: sin fondo ni pista, para ponerlo encima de otra app. */
+    Carro3D(Context c, boolean flotante) {
         super(c);
+        this.flotante = flotante;
         ctx = c.getApplicationContext();
         setEGLContextClientVersion(3);
-        setEGLConfigChooser(new Suave());
+        setEGLConfigChooser(new Suave(flotante));
+        if (flotante) { setZOrderOnTop(true); getHolder().setFormat(android.graphics.PixelFormat.TRANSLUCENT); }
         setPreserveEGLContextOnPause(true);
         setRenderer(this);
         setRenderMode(RENDERMODE_WHEN_DIRTY);
@@ -81,11 +88,13 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
 
     /** Bordes suaves (4 muestras) si la GPU puede. */
     private static final class Suave implements EGLConfigChooser {
+        private final int alfa;
+        Suave(boolean transparente) { alfa = transparente ? 8 : 0; }
         public EGLConfig chooseConfig(EGL10 egl, EGLDisplay d) {
             for (int s : new int[]{4, 0}) {
                 int[] n = new int[1];
                 EGLConfig[] c = new EGLConfig[1];
-                int[] a = {EGL10.EGL_RED_SIZE, 8, EGL10.EGL_GREEN_SIZE, 8, EGL10.EGL_BLUE_SIZE, 8, EGL10.EGL_DEPTH_SIZE, 24, EGL10.EGL_RENDERABLE_TYPE, 0x40 /* ES3 */,
+                int[] a = {EGL10.EGL_RED_SIZE, 8, EGL10.EGL_GREEN_SIZE, 8, EGL10.EGL_BLUE_SIZE, 8, EGL10.EGL_ALPHA_SIZE, alfa, EGL10.EGL_DEPTH_SIZE, 24, EGL10.EGL_RENDERABLE_TYPE, 0x40 /* ES3 */,
                         EGL10.EGL_SAMPLE_BUFFERS, s > 0 ? 1 : 0, EGL10.EGL_SAMPLES, s, EGL10.EGL_NONE};
                 if (egl.eglChooseConfig(d, a, c, 1, n) && n[0] > 0) return c[0];
             }
@@ -138,7 +147,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
     // ======================= señales =======================
     private static boolean si(Map<String, Object> v, String k) { return Boolean.TRUE.equals(v.get(k)); }
 
-    /** `v`: señales de Obd; `vivo`: si están llegando; `vel`: km/h que se muestran (OBD o GPS). */
+    /** `v`: señales de Obd; `vivo`: si están llegando; `vel`: km/h del carro. */
     void actualizar(Map<String, Object> v, boolean vivo, float vel, boolean reposo) {
         if (!vivo) v = new HashMap<String, Object>();
         synchronized (this) {
@@ -159,6 +168,12 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
             if (cambia) requestRender();
         }
     }
+
+    /** Cierra las puertas sin mover la cámara, para que se vea cómo se cierran. */
+    void cerrar() { synchronized (this) { java.util.Arrays.fill(metaPuerta, 0); } requestRender(); }
+
+    /** Pone la cámara en su sitio de una vez, sin el viaje. */
+    void saltar() { synchronized (this) { viaje = 1; az = az1; el = el1; dist = dist1; campo = campo1; } requestRender(); }
 
     /** Elige la cámara según lo que pasa: igual que auto3d/src/camara.ts. */
     private void seguir(Map<String, Object> v, float vel) {
@@ -213,7 +228,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         float[] l = lugar(v);
         az0 = az; el0 = el; dist0 = dist; campo0 = campo;
         az1 = az + (((l[0] - az) % 360 + 540) % 360 - 180);   // por el camino corto
-        el1 = l[1]; dist1 = v.equals("arriba") ? l[2] : l[2] * 1.3f; campo1 = v.equals("arriba") ? 32.7f : 26;
+        el1 = l[1]; dist1 = v.equals("arriba") ? l[2] : l[2] * (flotante ? 0.86f : 1.3f); campo1 = v.equals("arriba") ? 32.7f : 26;
         viaje = 0;
         requestRender();
     }
@@ -415,7 +430,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         if (d != null && !subido) subir(d);
 
         if (fbo != 0) GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo);
-        GLES30.glClearColor(.05f, .07f, .09f, 1);
+        if (flotante) GLES30.glClearColor(0, 0, 0, 0); else GLES30.glClearColor(.05f, .07f, .09f, 1);
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT | GLES30.GL_DEPTH_BUFFER_BIT);
         camara();
         GLES30.glDisable(GLES30.GL_CULL_FACE);
@@ -427,12 +442,11 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         if (subido) { preparar(d); capa(d, 0); }
         GLES30.glBindVertexArray(vaoPlano);
         GLES30.glDepthMask(false);
-        GLES30.glUseProgram(progFondo);
-        GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4);
+        if (!flotante) { GLES30.glUseProgram(progFondo); GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4); }
         if (subido) {
-            piso();
+            if (!flotante) piso();
             GLES30.glEnable(GLES30.GL_BLEND);
-            GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA);
+            GLES30.glBlendFuncSeparate(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA, GLES30.GL_ONE, GLES30.GL_ONE_MINUS_SRC_ALPHA);
             capa(d, 1);
             destellos();
         }
@@ -485,7 +499,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
     private void camara() {
         double a = Math.toRadians(az), e = Math.toRadians(el);
         ojo[0] = (float) (Math.cos(a) * Math.cos(e) * dist) - 0.02f; ojo[1] = Math.max(0.12f, (float) (Math.sin(e) * dist) + 0.72f); ojo[2] = (float) (-Math.sin(a) * Math.cos(e) * dist);
-        float n = 1, al = (float) Math.tan(Math.toRadians(campo / 2)) * n, an = al * ancho / alto, cx = an * 2 * 0.055f, cy = -al * 2 * 0.005f;   // el carro va un poco a la izquierda: a la derecha están los datos
+        float n = 1, al = (float) Math.tan(Math.toRadians(campo / 2)) * n, an = al * ancho / alto, cx = flotante ? 0 : an * 2 * 0.055f, cy = -al * 2 * 0.005f;   // el carro va un poco a la izquierda: a la derecha están los datos
         Matrix.frustumM(P, 0, -an + cx, an + cx, -al - cy, al - cy, n, 60);
         Matrix.setLookAtM(V, 0, ojo[0], ojo[1], ojo[2], -0.02f, 0.72f, 0, 0, 1, 0);
         Matrix.multiplyMM(PV, 0, P, 0, V, 0);
@@ -603,7 +617,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         GLES30.glBindVertexArray(vaoPlano);
         GLES30.glDisable(GLES30.GL_DEPTH_TEST);
         GLES30.glEnable(GLES30.GL_BLEND);
-        GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE);
+        GLES30.glBlendFuncSeparate(GLES30.GL_ONE, GLES30.GL_ONE, GLES30.GL_ZERO, GLES30.GL_ONE);   // el resplandor suma luz, no tapa
         GLES30.glUniformMatrix4fv(u(progDestello, "pv"), 1, false, PV, 0);
         nodo(5);
         float[] c = new float[4], r = new float[4];
@@ -648,6 +662,8 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
     private volatile boolean tapado;
     void dormir() { if (!dormido) { dormido = true; onPause(); } }
     void despertar() { if (dormido) { dormido = false; antes = 0; onResume(); requestRender(); } }
+    /** Deja de dibujar y cierra las puertas de golpe, sin soltar lo ya cargado. */
+    void reposar() { dormir(); synchronized (this) { java.util.Arrays.fill(metaPuerta, 0); java.util.Arrays.fill(abre, 0); } }
     void setTapado(boolean si) { tapado = si; if (!si) requestRender(); }
 
     private static float paso(float a, float b, float x) { float k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * (3 - 2 * k); }

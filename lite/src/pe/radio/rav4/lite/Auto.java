@@ -1,6 +1,5 @@
 package pe.radio.rav4.lite;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
@@ -10,6 +9,7 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
@@ -18,6 +18,7 @@ import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.os.Handler;
 import android.os.SystemClock;
 import android.view.Gravity;
@@ -37,11 +38,10 @@ import java.util.Map;
 /** Tema "Auto": el carro en 3D ({@link Carro3D}) con sus datos encima ({@link Tablero}) y, con un botón, la lista completa de lo que llega por el adaptador OBD2. */
 final class Auto extends LinearLayout {
     private static final int TXT = 0xFFFFFFFF, DIM = 0x99FFFFFF, OFF = 0x55FFFFFF, VERDE = 0xFF30D158, AMBAR = 0xFFFFB020;
-    private final Activity act;
+    private final Lite act;
     private final SharedPreferences prefs;
     private final Handler h = new Handler();
     private final float density;
-    private Obd obd;
     private final TextView estado, detalle, rpm, vel, marcha, temp, volt;
     private final Carro carro;
     private final Carro3D carro3d;
@@ -53,12 +53,13 @@ final class Auto extends LinearLayout {
     private TextView botonDemo;   // TEMPORAL, junto con Demo.java
     private Demo demo;
     private boolean activo;
-    private float gps, bat = -1;
+    private volatile boolean viendo;
+    private float bat = -1;
     private final LinearLayout cuerpo;
     private final Map<String, TextView> celdas = new HashMap<String, TextView>();
 
     /** `raiz`: la pantalla completa; el carro se dibuja al fondo de todo. */
-    Auto(Activity a, SharedPreferences p, FrameLayout raiz, View pista) {
+    Auto(Lite a, SharedPreferences p, FrameLayout raiz, View pista) {
         super(a);
         act = a; prefs = p; this.pista = pista;
         density = getResources().getDisplayMetrics().density;
@@ -77,7 +78,7 @@ final class Auto extends LinearLayout {
         top.addView(ts, new LayoutParams(0, -2, 1f));
         cambiar = boton("", new OnClickListener() { public void onClick(View v) { prefs.edit().putBoolean("lista", !prefs.getBoolean("lista", false)).apply(); acomodar(); } });
         top.addView(cambiar);
-        botonDemo = boton("Demo", new OnClickListener() { public void onClick(View v) { demo = demo == null ? new Demo() : null; botonDemo.setText(demo == null ? "Demo" : "Salir del demo"); pintar(); } });
+        botonDemo = boton("Demo", new OnClickListener() { public void onClick(View v) { if (demo == null) elegirDemo(); else { demo = null; botonDemo.setText("Demo"); pintar(); } } });
         top.addView(botonDemo);
         top.addView(boton("Registro", new OnClickListener() { public void onClick(View v) { verRegistro(); } }));
         top.addView(boton("Adaptador", new OnClickListener() { public void onClick(View v) { elegir(); } }));
@@ -144,6 +145,38 @@ final class Auto extends LinearLayout {
         acomodar();
     }
 
+    private void elegirDemo() {
+        new AlertDialog.Builder(act, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Demo")
+                .setItems(new String[]{"Recorrido completo: puertas, luces y manejo", "Probar el aviso de puertas encima de otra app"}, new DialogInterface.OnClickListener() { public void onClick(DialogInterface x, int i) {
+                    if (i == 0) { demo = new Demo(); botonDemo.setText("Salir del demo"); pintar(); } else probarPuertas();
+                } }).setNegativeButton("Cerrar", null).show();
+    }
+
+    private boolean[] marcadas = {true, false, false, false, false};
+
+    private void probarPuertas() {
+        if (!Aviso.permitido(act)) {
+            new AlertDialog.Builder(act, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Falta un permiso")
+                    .setMessage("Para avisar encima de CarPlay y otras apps, activa \"Mostrar sobre otras apps\" para Órbita en la pantalla que se abrirá. Después vuelve y repite la prueba.")
+                    .setPositiveButton("Abrir permiso", new DialogInterface.OnClickListener() { public void onClick(DialogInterface x, int i) { Aviso.pedirPermiso(act); } }).setNegativeButton("Cancelar", null).show();
+            return;
+        }
+        new AlertDialog.Builder(act, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("¿Qué se abre? Luego entra a CarPlay y espera")
+                .setMultiChoiceItems(Aviso.NOMBRES, marcadas, new DialogInterface.OnMultiChoiceClickListener() { public void onClick(DialogInterface x, int i, boolean si) { marcadas[i] = si; } })
+                .setPositiveButton("En 5 segundos", new DialogInterface.OnClickListener() { public void onClick(DialogInterface x, int i) { probar(5); } })
+                .setNeutralButton("En 15 segundos", new DialogInterface.OnClickListener() { public void onClick(DialogInterface x, int i) { probar(15); } })
+                .setNegativeButton("Cancelar", null).show();
+    }
+
+    private void probar(int espera) {
+        int m = 0;
+        for (int i = 0; i < 5; i++) if (marcadas[i]) m |= 1 << i;
+        if (m != 0) act.probar(m, espera);
+    }
+
+    /** Cambió una puerta: se dibuja ya, sin esperar el turno. Lo llama el hilo del adaptador. */
+    void ya() { h.removeCallbacks(pinta); if (viendo) h.post(pinta); }
+
     private void elegirVista(int n) {
         for (int i = 0; i < vistas.getChildCount(); i++) {
             TextView t = (TextView) vistas.getChildAt(i);
@@ -166,8 +199,8 @@ final class Auto extends LinearLayout {
         cambiar.setText(lista ? "Carro 3D" : "Todos los datos");
     }
 
-    /** Velocidad por GPS y voltaje de la radio: se usan mientras el adaptador no los dé. */
-    void respaldo(float kmh, float voltios) { gps = kmh; bat = voltios; }
+    /** Voltaje que da la radio: se usa mientras el adaptador no lo dé. */
+    void respaldo(float voltios) { bat = voltios; }
 
     /** ¿Ese toque es para girar el carro? Entonces no cuenta como gesto de abrir las apps. */
     boolean enCarro(float x, float y) {
@@ -181,44 +214,40 @@ final class Auto extends LinearLayout {
     void tapar(boolean si) { carro3d.setTapado(si); }
 
     // ======================= encender / apagar =======================
-    /** Mientras este tema esté elegido la conexión queda abierta, aunque se abra otra app encima. */
     void encender() {
-        if (obd == null) { obd = new Obd(act, prefs.getString("obd.mac", null)); obd.iniciar(); }
         activo = true;
         acomodar();
         ver(true);
     }
 
-    /** Contacto del carro (ACC): apagado suelta el adaptador; encendido lo vuelve a buscar. */
-    void contacto(boolean on) { if (obd != null) obd.pausar(!on); }
-
-    /** Suelta el adaptador: solo admite una conexión a la vez. */
-    void apagar() { ver(false); activo = false; acomodar(); if (obd != null) obd.parar(); obd = null; }
+    /** Deja de dibujar; la conexión con el adaptador sigue, porque el Cockpit también la usa. */
+    void apagar() { ver(false); activo = false; acomodar(); }
 
     /** Solo se redibuja mientras se ve. */
     void ver(boolean si) {
+        viendo = si;
         h.removeCallbacks(pinta);
-        if (si && obd != null) { carro3d.despertar(); pinta.run(); } else carro3d.dormir();
+        if (si) { carro3d.despertar(); pinta.run(); } else carro3d.dormir();
     }
 
     private final Runnable pinta = new Runnable() { public void run() { pintar(); h.postDelayed(this, 100); } };
 
     // ======================= pantalla =======================
     private void pintar() {
-        Obd o = obd;
+        Obd o = act.obd;
         if (o == null) return;
         if (demo != null) demo.avanzar();
-        boolean vivo = demo != null || o.fase == Obd.VIVO;
-        poner(estado, "●  " + (demo != null ? "Modo demo: " + demo.texto : o.mensaje), demo != null ? AMBAR : vivo ? VERDE : o.fase == Obd.BUSCANDO ? 0xFFFF6B60 : AMBAR);
+        boolean prueba = act.prueba != null, vivo = prueba || demo != null || o.fase == Obd.VIVO;
+        poner(estado, "●  " + (prueba ? "Prueba de puertas" : demo != null ? "Modo demo: " + demo.texto : o.mensaje), prueba || demo != null ? AMBAR : vivo ? VERDE : o.fase == Obd.BUSCANDO ? 0xFFFF6B60 : AMBAR);
         long hace = o.ultima == 0 ? -1 : (SystemClock.elapsedRealtime() - o.ultima) / 1000;
         String d = o.nombre;
         if (vivo) d += " · " + o.porSegundo + " mensajes por segundo";
         else if (hace >= 0) d += " · última lectura hace " + (hace < 60 ? hace + " s" : hace / 60 + " min") + " (los datos de abajo son de ese momento)";
         if (o.reconexiones > 0) d += " · reconexiones: " + o.reconexiones;
-        poner(detalle, demo != null ? "Datos de ejemplo, no son de tu carro" : d, DIM);
-        Map<String, Object> v = demo != null ? demo.v : o.v;
+        poner(detalle, prueba || demo != null ? "Datos de ejemplo, no son de tu carro" : d, DIM);
+        Map<String, Object> v = prueba ? act.prueba.v : demo != null ? demo.v : o.v;
         if (escena.getVisibility() == VISIBLE) {
-            float vel = vivo && v.get("velocidad") instanceof Number ? ((Number) v.get("velocidad")).floatValue() : gps;
+            float vel = vivo && v.get("velocidad") instanceof Number ? ((Number) v.get("velocidad")).floatValue() : 0;
             carro3d.actualizar(v, vivo, vel, demo == null && o.fase == Obd.REPOSO);
             tablero.poner(v, vivo, vel, bat, carro3d.error.isEmpty() ? "" : "Esta radio no pudo dibujar el carro en 3D. Los datos siguen en vivo");
             return;
@@ -342,7 +371,7 @@ final class Auto extends LinearLayout {
         t.setPadding(dp(20), dp(12), dp(20), dp(12));
         ScrollView s = new ScrollView(act);
         s.addView(t);
-        final Runnable r = new Runnable() { public void run() { if (obd != null) t.setText(carro3d.resumen() + "\n\n" + obd.textoRegistro()); h.postDelayed(this, 1000); } };
+        final Runnable r = new Runnable() { public void run() { if (act.obd != null) t.setText(carro3d.resumen() + "\n\n" + act.obd.textoRegistro()); h.postDelayed(this, 1000); } };
         AlertDialog d = new AlertDialog.Builder(act, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Registro del adaptador")
                 .setView(s).setPositiveButton("Cerrar", null).create();
         d.setOnDismissListener(new DialogInterface.OnDismissListener() { public void onDismiss(DialogInterface x) { h.removeCallbacks(r); } });
@@ -359,8 +388,11 @@ final class Auto extends LinearLayout {
                     .setPositiveButton("Cerrar", null).show();
             return;
         }
+        // Android no deja buscar equipos Bluetooth sin el permiso de ubicación aproximada. No se usa para nada más
+        if (Build.VERSION.SDK_INT >= 23 && act.checkSelfPermission("android.permission.ACCESS_COARSE_LOCATION") != PackageManager.PERMISSION_GRANTED)
+            act.requestPermissions(new String[]{"android.permission.ACCESS_COARSE_LOCATION"}, 2);
         // conectarse y buscar a la vez se estorban: se detiene la conexión mientras se elige
-        apagar();
+        act.desconectar();
         final List<BluetoothDevice> lista = new ArrayList<BluetoothDevice>();
         final ArrayAdapter<String> filas = new ArrayAdapter<String>(act, android.R.layout.simple_list_item_1);
         for (BluetoothDevice d : bt.getBondedDevices()) agregar(lista, filas, d);
@@ -389,7 +421,7 @@ final class Auto extends LinearLayout {
         d.setOnDismissListener(new DialogInterface.OnDismissListener() { public void onDismiss(DialogInterface x) {
             act.unregisterReceiver(rx);
             bt.cancelDiscovery();
-            if (getVisibility() == VISIBLE) encender();
+            act.conectar();
         } });
         d.show();
     }
