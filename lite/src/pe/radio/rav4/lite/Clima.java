@@ -47,7 +47,8 @@ final class Clima extends View {
         String[] nombre = {"A/C", "Ventilador", "Afuera", "Aire"};
         int n = dato[3] == null ? 3 : 4;
         float paso = 122 * u, x = getWidth() - n * paso, y = getHeight() - 29 * u;
-        motor(c, getWidth() - 3 * paso + 2 * u, getWidth() - 3 * paso + 102 * u);
+        float d = getWidth() - 6 * u;   // alineado con la lista de la derecha
+        c.save(); c.scale(1.25f, 1.25f, d, getHeight() - 62 * u); motor(c, d - 100 * u, d); c.restore();
         for (int i = 0; i < n; i++, x += paso) {
             if (dato[i] == null) continue;
             icono(c, i, x + 12 * u, y, color[i]);
