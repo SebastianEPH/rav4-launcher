@@ -312,7 +312,7 @@ Segunda versión pedida por el usuario: **solo el Cockpit (más el tema de prueb
 - Única pantalla: el carro 3D. Sin botón «Cockpit» (su código sigue porque se ve un instante al arrancar).
 - **Las puertas abiertas NUNCA van en rojo**: conservan su pintura, con una franja de luz blanca muy leve. El aviso encima de otras apps dice solo «Puerta abierta».
 - **Columna izquierda**: proyección (máx. 2 apps) y accesos a cámara 360, volumen y brillo (abren una barra para arrastrar), Bluetooth y Wi-Fi (`Mando.java`, `Estado.java`).
-- **Ícono OBD2**: solo sale tras 8 s sin encontrar adaptador. Para cambiarlo: cajón de apps → «Adaptador OBD2».
+- **Ícono OBD2**: solo sale tras 8 s sin encontrar adaptador. Para cambiarlo: apps → «Ajustes de Órbita» (última de la lista; ahí van también la configuración de la 360 y Buscar actualización).
 - **Cinturones** (`Tablero.asientos`): solo si alguien va sin cinturón. Conductor: mensaje 620 (no hay sensor de ocupación: se supone que está si el contacto está puesto
   y su puerta cerrada). Copiloto sentado y su cinturón: 3B1, bytes 3 bits 3-2 y 1-0 (1 = sí, 2 = no; el 2 se vio en el carro, **el 1 falta confirmarlo**). Atrás no hay señales.
   3B1 es impar y no entra en la escucha de medio bus: se busca aparte cada 5 s.
@@ -331,8 +331,11 @@ Segunda versión pedida por el usuario: **solo el Cockpit (más el tema de prueb
   las animaciones avanzan con el tiempo real. Los cálculos pesados van en otro hilo (`Escena.calibracion`). El emulador NO reproduce esto: hay que leer el registro de la radio.
 - `Vigia` anota los congelones con su causa; en QA, la primera vez que se abre la cámara se mide cuánto cuesta cada parte («tarjeta gráfica, ms por parte»).
 - **registro.txt** (`Registro`): en `Android/data/pe.radio.rav4.lite/files/` de la radio y del USB. Tiempos, GPU, tamaños reales de las cámaras, fallas y cierres. Es lo primero que hay que pedir si algo falla en la radio.
-- **Al ir despacio** (menú de la 360 → Ajustes): en D por debajo de 7 km/h abre y se va recién al pasar de 25. Si se cierra a mano no vuelve hasta tomar velocidad o pasar por P.
+- **Al ir despacio** (menú de la 360 → Ajustes): en D por debajo de 7 km/h abre y se va sola al pasar de 25. **Regla estricta del dueño: si él la quita, no vuelve hasta pasar de 30** (ni por P, ni por subir a 15 y bajar); solo apagar el carro la rearma también.
 - «Ver la cámara completa» (menú → Vistas, encendida): cada cámara entera con los bordes redondos; apagada recorta los lados.
+- **Tocar el carro** va y viene: en el launcher, un toque corto (< 0.28 s) abre la cámara y mantenerlo o arrastrar lo gira; en la cámara, tocarlo la quita desde cualquier vista (`Escena.enCarro`) y vuelve a lo que había antes: CarPlay u otra app si se vino de ahí, o el inicio.
+- Luces de emergencia: muestran la cámara de atrás.
+- **Pantalla de apps de Lite**: solo apps, sin títulos ni botones; 5×3 con íconos de 128.
 - Con la 360 en pantalla no sale el aviso de puertas. R cuenta solo si dura 0.25 s (de P a D se pasa por R).
 - Arranca sola recién después de abrirla una vez a mano y que dé imagen; mientras tanto manda la de fábrica. Tras 3 fallos del codificador deja de grabar, para no cortar la imagen.
 - Falta: la cámara real en la radio (la app original la tiene tomada, no pueden estar las dos) y decidir la Completa. Lite necesita Android 8.

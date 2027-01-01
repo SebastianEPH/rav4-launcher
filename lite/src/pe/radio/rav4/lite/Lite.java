@@ -58,7 +58,7 @@ public class Lite extends Activity {
             "zlink", "mirror", "autokit", "tlink", "easyconn", "carbit", "phonelink", "screen cast", "airplay"};
     private static final String[] HIDDEN = {"com.nwd.guidebookskin", "com.nwd.appmall", "com.nwd.can.setting",
             "salvapantalla", "screensaver", "protector", "cd coche", "car cd", "instrucciones", "appstore", "datos del autom"};
-    private static final int COLS = 6, ROWS = 3, PER_PAGE = COLS * ROWS;
+    private static final int COLS = 5, ROWS = 3, PER_PAGE = COLS * ROWS;
     private static final int TXT = 0xFFFFFFFF, DIM = 0x99FFFFFF, CARD = 0xD10E1016;
 
     private final Handler h = new Handler();
@@ -309,13 +309,9 @@ public class Lite extends Activity {
         dock.setOrientation(LinearLayout.VERTICAL);
         dock.setGravity(Gravity.CENTER);
         left.addView(dock, new LinearLayout.LayoutParams(-1, 0, 1f));
-        TextView appsBtn = txt("▦", 28, TXT, false);
-        appsBtn.setGravity(Gravity.CENTER);
-        GradientDrawable ab = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{Gfx.ACC, 0xFFBF5AF2});
-        ab.setCornerRadius(dp(18));
-        appsBtn.setBackground(ab);
+        View appsBtn = new Mando(this, Mando.APPS, null);
         appsBtn.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { openDrawer(); } });
-        left.addView(appsBtn, new LinearLayout.LayoutParams(dp(58), dp(58)));
+        left.addView(appsBtn, new LinearLayout.LayoutParams(-1, dp(72)));
         row.addView(left, new LinearLayout.LayoutParams(dp(76), -1));
 
         // velocímetro
@@ -490,6 +486,9 @@ public class Lite extends Activity {
             }
             final Collator col = Collator.getInstance(new Locale("es"));
             Collections.sort(out, new Comparator<App>() { public int compare(App a, App b) { return col.compare(a.label, b.label); } });
+            App aj = new App("Ajustes de Órbita", getPackageName(), "");   // al final: lo que antes estorbaba arriba
+            aj.icon = getDrawable(R.drawable.ajustes);
+            out.add(aj);
             // íconos del dock primero, así el dock aparece enseguida
             final List<App> dockApps = pickDock(out);
             for (App a : dockApps) a.icon = loadIcon(pm, a);
@@ -614,7 +613,20 @@ public class Lite extends Activity {
         lastWritten = -1;
     }
 
+    /** La configuración de la cámara 360; si la cámara está abierta, sigue abierta al volver. */
+    void menu360() { if (camara != null && camara.abierta) camara.alMenu(); startActivity(new Intent().setClassName(this, "pe.radio.orbita360.Menu")); }
+
+    private void ajustes() {
+        final String[] q = {"Cámara 360", "Adaptador OBD2", "Buscar actualización"};
+        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Órbita Lite " + version()).setItems(q, new android.content.DialogInterface.OnClickListener() { public void onClick(android.content.DialogInterface d, int i) {
+            if (i == 0) menu360();
+            else if (i == 1) { closeDrawer(); if (auto != null) auto.elegir(); }
+            else new Upd(Lite.this, android.R.style.Theme_DeviceDefault_Dialog_Alert).check();
+        } }).setNegativeButton("Cerrar", null).show();
+    }
+
     private void launch(App a) {
+        if (a.cls.isEmpty()) { ajustes(); return; }
         try {
             startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
                     .setComponent(new ComponentName(a.pkg, a.cls))
@@ -626,48 +638,17 @@ public class Lite extends Activity {
 
     private View buildDrawer() {
         drawer = new FrameLayout(this);
-        drawer.setBackgroundColor(0xF20E0F13);
+        drawer.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFF0B1014, 0xFF1A2228}));
         drawer.setVisibility(View.GONE);
         drawer.setClickable(true);
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(24), dp(16), dp(24), dp(12));
+        col.setPadding(dp(30), dp(26), dp(30), dp(14));
+        drawer.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { closeDrawer(); } });   // tocar un espacio vacío lo cierra
         drawer.addView(col, new FrameLayout.LayoutParams(-1, -1));
 
-        LinearLayout head = new LinearLayout(this);
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        TextView back = txt("‹  Apps", 22, TXT, true);
-        back.setPadding(0, dp(8), dp(24), dp(8));
-        back.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { closeDrawer(); } });
-        head.addView(back);
-        head.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
-        TextView ver = txt("Órbita Lite v" + version(), 12, DIM, false);
-        ver.setPadding(0, 0, dp(16), 0);
-        head.addView(ver);
-        TextView obdBtn = txt("Adaptador OBD2", 14, Gfx.ACC, true);
-        obdBtn.setPadding(dp(14), dp(10), dp(14), dp(10));
-        GradientDrawable og = new GradientDrawable();
-        og.setCornerRadius(dp(14));
-        og.setStroke(dp(1), 0x6600E5FF);
-        obdBtn.setBackground(og);
-        obdBtn.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { closeDrawer(); if (auto != null) auto.elegir(); } });
-        LinearLayout.LayoutParams ol = new LinearLayout.LayoutParams(-2, -2);
-        ol.rightMargin = dp(12);
-        head.addView(obdBtn, ol);
-        TextView upd = txt("Buscar actualización", 14, Gfx.ACC, true);
-        upd.setPadding(dp(14), dp(10), dp(14), dp(10));
-        GradientDrawable ub = new GradientDrawable();
-        ub.setCornerRadius(dp(14));
-        ub.setStroke(dp(1), 0x6600E5FF);
-        upd.setBackground(ub);
-        upd.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
-            new Upd(Lite.this, android.R.style.Theme_DeviceDefault_Dialog_Alert).check();
-        } });
-        head.addView(upd);
-        col.addView(head, new LinearLayout.LayoutParams(-1, -2));
-
-        // 3 filas × 6 columnas; las 18 casillas se crean una vez y se rellenan por página
-        LinearLayout grid = new LinearLayout(this);
+        // solo apps, sin títulos ni botones. 3 filas × 5 columnas; las casillas se crean una vez y se rellenan por página
+        grid = new LinearLayout(this);
         grid.setOrientation(LinearLayout.VERTICAL);
         for (int r = 0; r < ROWS; r++) {
             LinearLayout line = new LinearLayout(this);
@@ -676,13 +657,13 @@ public class Lite extends Activity {
                 t.setOrientation(LinearLayout.VERTICAL);
                 t.setGravity(Gravity.CENTER);
                 ImageView iv = new ImageView(this);
-                t.addView(iv, new LinearLayout.LayoutParams(dp(76), dp(76)));
-                TextView l = txt("", 14, TXT, false);
+                t.addView(iv, new LinearLayout.LayoutParams(dp(128), dp(128)));
+                TextView l = txt("", 18, TXT, false);
                 l.setSingleLine(true);
                 l.setEllipsize(TextUtils.TruncateAt.END);
                 l.setGravity(Gravity.CENTER);
                 l.setShadowLayer(dp(3), 0, dp(1), 0xCC000000);   // etiqueta sin fondo, con sombra
-                l.setPadding(dp(4), dp(8), dp(4), 0);
+                l.setPadding(dp(4), dp(12), dp(4), 0);
                 t.addView(l, new LinearLayout.LayoutParams(-1, -2));
                 tiles.add(t);
                 line.addView(t, new LinearLayout.LayoutParams(0, -1, 1f));
@@ -696,6 +677,7 @@ public class Lite extends Activity {
         return drawer;
     }
 
+    private LinearLayout grid;
     private int pages() { return Math.max(1, (apps.size() + PER_PAGE - 1) / PER_PAGE); }
 
     private void bindPage() {
@@ -711,7 +693,7 @@ public class Lite extends Activity {
             ((TextView) t.getChildAt(1)).setText(a.label);
             t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { launch(a); } });
             t.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) {
-                try {
+                if (!a.cls.isEmpty()) try {
                     startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.pkg))
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                 } catch (Exception e) { }
@@ -741,7 +723,7 @@ public class Lite extends Activity {
         drawer.setTranslationX(root.getWidth());
         drawer.setVisibility(View.VISIBLE);
         drawer.animate().translationX(0).setDuration(200).withEndAction(new Runnable() {
-            public void run() { if (autoOn()) auto.tapar(true); else road.setVisibility(View.INVISIBLE); }   // tapada: no se dibuja
+            public void run() { root.requestTransparentRegion(drawer); drawer.requestLayout(); if (autoOn()) auto.tapar(true); else road.setVisibility(View.INVISIBLE); }   // tapada: no se dibuja
         }).start();
     }
 
@@ -794,11 +776,19 @@ public class Lite extends Activity {
 
     private boolean enCarro = false;   // girando el carro 3D: no abre las apps
 
+    /** Cambia de página con un deslizamiento corto. */
+    private void pasar(int lado) {
+        bindPage();
+        grid.animate().cancel();
+        grid.setTranslationX(lado * root.getWidth() / 3f); grid.setAlpha(0);
+        grid.animate().translationX(0).alpha(1).setDuration(200).withLayer().start();
+    }
+
     private void onSwipe(boolean toLeft) {
         if (!isOpen()) { if (toLeft) openDrawer(); return; }
-        if (toLeft) { if (page < pages() - 1) { page++; bindPage(); } }
+        if (toLeft) { if (page < pages() - 1) { page++; pasar(1); } }
         else if (page == 0) closeDrawer();
-        else { page--; bindPage(); }
+        else { page--; pasar(-1); }
     }
 
     // ======================= datos del carro y viaje =======================

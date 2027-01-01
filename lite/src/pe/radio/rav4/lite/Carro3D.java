@@ -389,8 +389,43 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
     }
 
     // ======================= dedo: girar y acercar =======================
+    Runnable alTocar;
+    private float dx, dy;
+    private boolean corto;
+
+    /** ¿El dedo está sobre el carro? */
+    private boolean enCarro(MotionEvent e) {
+        int[] o = new int[2];
+        getLocationOnScreen(o);
+        if (getWidth() == 0) return false;
+        float x = (e.getRawX() - o[0]) / getWidth() * 2 - 1, y = 1 - (e.getRawY() - o[1]) / getHeight() * 2;
+        float[] m = PV.clone(), a = new float[4], b = new float[4], px = new float[8], py = new float[8];
+        for (int i = 0; i < 8; i++) {
+            a[0] = (i & 1) == 0 ? -2.45f : 2.25f; a[1] = (i & 2) == 0 ? 0.05f : 1.6f; a[2] = (i & 4) == 0 ? -0.92f : 0.92f; a[3] = 1;
+            Matrix.multiplyMV(b, 0, m, 0, a, 0);
+            if (b[3] <= 0) return false;
+            px[i] = b[0] / b[3]; py[i] = b[1] / b[3];
+        }
+        // la silueta: el dedo cae dentro de alguna de las seis caras de la caja que encierra al carro
+        for (int[] c : new int[][]{{0, 1, 3, 2}, {4, 5, 7, 6}, {0, 1, 5, 4}, {2, 3, 7, 6}, {0, 2, 6, 4}, {1, 3, 7, 5}}) {
+            int mas = 0, menos = 0;
+            for (int k = 0; k < 4; k++) { int p = c[k], q = c[(k + 1) % 4]; float z = (px[q] - px[p]) * (y - py[p]) - (py[q] - py[p]) * (x - px[p]); if (z > 0) mas++; else menos++; }
+            if (mas == 0 || menos == 0) return true;
+        }
+        return false;
+    }
+
     /** La pantalla de datos va encima y le pasa aquí los toques que no son de un botón. */
     boolean tocar(MotionEvent e) {
+        // toque corto sobre el carro: abre la cámara 360. Mantenido o arrastrando: lo gira
+        int ac = e.getActionMasked();
+        if (ac == MotionEvent.ACTION_DOWN) { dx = e.getX(); dy = e.getY(); corto = !fuera && enCarro(e); }
+        else if (ac == MotionEvent.ACTION_POINTER_DOWN || ac == MotionEvent.ACTION_CANCEL || Math.hypot(e.getX() - dx, e.getY() - dy) > 14 * getResources().getDisplayMetrics().density) corto = false;
+        if (ac == MotionEvent.ACTION_UP && corto && e.getEventTime() - e.getDownTime() < 280 && alTocar != null) {
+            synchronized (this) { tocando = false; soltarEn = 0; }
+            alTocar.run();
+            return true;
+        }
         synchronized (this) {
             if (fuera) return true;
             int n = e.getPointerCount();

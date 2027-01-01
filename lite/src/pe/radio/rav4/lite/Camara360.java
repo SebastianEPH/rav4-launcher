@@ -37,6 +37,7 @@ final class Camara360 implements Vista360.Anfitrion {
         act = a; prefs = p; this.h = h; carro = c; this.raiz = raiz;
         activa = Version.QA || p.getBoolean("camara360", false);
         Escena e = c.escena360();
+        c.alTocar = new Runnable() { public void run() { aMano(); } };
         vista = new Vista360(a, e, this, false);
         vista.setVisibility(View.GONE);
         raiz.addView(vista, new FrameLayout.LayoutParams(-1, -1));
@@ -96,16 +97,17 @@ final class Camara360 implements Vista360.Anfitrion {
         Registro.anotar("se cierra la cámara · " + carro.resumen().replace('\n', ' '));
     }
 
-    @Override public void tocarCarro() { alLauncher(); }
+    /** Tocar el carro la quita y vuelve a lo que había antes: la otra app (CarPlay) o el inicio. */
+    @Override public void tocarCarro() { salir(); }
 
-    /** Tocar el carro o el botón de inicio: al launcher, aunque se viniera de otra app. */
+    /** El botón de inicio de la radio: al launcher, aunque se viniera de otra app. */
     void alLauncher() { devolver = false; salir(); }
 
     @Override public void alMenu() { enMenu = true; }
 
     // ======================= ciclo de la pantalla =======================
     void seVe() { if (abierta) vista.arrancar(false); if (enMenu) { enMenu = false; vista.alVolver(); } }
-    void noSeVe() { if (!abierta) return; if (enMenu) vista.parar(); else cerrar(false); }
+    void noSeVe() { if (!abierta) return; if (enMenu) vista.pausar(); else cerrar(false); }
     void permisos() { if (arrancada) vista.permisos(); else iniciar(); }
     void soltar() { Servicio.abridor = null; if (abierta) cerrar(false); vista.soltar(); raiz.removeView(vista); }
 

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Controles deslizantes, de trazo, como los demás íconos del launcher -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="128dp" android:height="128dp" android:viewportWidth="32" android:viewportHeight="32">
+    <path android:strokeColor="#F2F5F7" android:strokeWidth="1.7" android:strokeLineCap="round" android:pathData="M6,10H17M23,10H26M6,16H9M15,16H26M6,22H19M25,22H26"/>
+    <path android:strokeColor="#F2F5F7" android:strokeWidth="1.7" android:pathData="M17,10a3,3 0,1 0,6 0a3,3 0,1 0,-6 0M9,16a3,3 0,1 0,6 0a3,3 0,1 0,-6 0M19,22a3,3 0,1 0,6 0a3,3 0,1 0,-6 0"/>
+</vector>

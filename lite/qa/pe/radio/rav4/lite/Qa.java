@@ -125,7 +125,7 @@ final class Qa extends Extra {
         LinearLayout f = fila();
         chip(f, "Abrir", new Runnable() { public void run() { hacer(new Runnable() { public void run() { act.camara360(true); } }); } }, null);
         chip(f, "Cerrar", new Runnable() { public void run() { act.camara360(false); } }, null);
-        chip(f, "Configurar", new Runnable() { public void run() { act.startActivity(new Intent().setClassName(act, "pe.radio.orbita360.Menu")); } }, null);
+        chip(f, "Configurar", new Runnable() { public void run() { act.menu360(); } }, null);
 
         titulo("Cuándo aplicar lo que toques");
         f = fila();
