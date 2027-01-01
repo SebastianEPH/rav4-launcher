@@ -43,12 +43,9 @@ final class Camara360 implements Vista360.Anfitrion {
         Escena e = escena = c.escena360();
         c.alTocar = new Runnable() { public void run() { aMano(); } };
         vista = new Vista360(a, e, this, false);
-        final Pie pie = new Pie(a);
-        pie.setOnClickListener(new View.OnClickListener() { public void onClick(View x) { vista.alternarBarra(); } });
-        vista.pie(pie, pie.ancho(), pie.alto());
-        a.pie(pie);
+        vista.pie(a.pie);
         vista.setVisibility(View.GONE);
-        raiz.addView(vista, new FrameLayout.LayoutParams(-1, -1));
+        raiz.addView(vista, raiz.indexOfChild(a.pie), new FrameLayout.LayoutParams(-1, -1));   // debajo de la fila de testigos, que es la misma en las dos
         Informe.lanzador = new Runnable() { public void run() { h.postDelayed(new Runnable() { public void run() { informe(); } }, 500); } };
         Servicio.abridor = new Servicio.Abridor() { public void abrir() { delCarro(); } };
     }
@@ -113,6 +110,8 @@ final class Camara360 implements Vista360.Anfitrion {
 
     /** El botón de inicio de la radio: al launcher, aunque se viniera de otra app. */
     void alLauncher() { devolver = false; salir(); }
+
+    void barra() { vista.alternarBarra(); }
 
     @Override public void alMenu() { enMenu = true; }
     @Override public android.view.SurfaceView dibujo() { return carro; }

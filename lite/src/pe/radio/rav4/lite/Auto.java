@@ -66,7 +66,7 @@ final class Auto extends LinearLayout {
         raiz.addView(carro3d, 0, new FrameLayout.LayoutParams(-1, -1));
         escena = new FrameLayout(a);
         tablero = new Tablero(a);
-        tablero.carro = carro3d;
+        tablero.carro = carro3d; tablero.pie = a.pie;
         escena.addView(tablero, new FrameLayout.LayoutParams(-1, -1));
         clima = new Clima(a);
         escena.addView(clima, new FrameLayout.LayoutParams(dp(546), dp(154), Gravity.BOTTOM | Gravity.RIGHT));
@@ -96,7 +96,6 @@ final class Auto extends LinearLayout {
     }
 
     Carro3D carro() { return carro3d; }
-    void pie(Pie x) { tablero.pie = x; }
 
     /** Los datos entran cada uno desde su lado: los de la derecha desde la derecha y los de abajo desde abajo. */
     void entrar(int dentro) {

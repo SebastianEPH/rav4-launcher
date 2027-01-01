@@ -33,7 +33,7 @@ final class Tablero extends View {
     private float vel, bat = -1, barra;
     private String aviso = "", antes = "";
     Carro3D carro;
-    Pie pie;   // la misma fila de testigos, dentro de la cámara
+    Pie pie;   // los testigos de abajo van aparte: siguen a la vista en la cámara
 
     // ---- entrada ----
     private long entra = -1;
@@ -182,13 +182,6 @@ final class Tablero extends View {
         } else if (aviso.length() > 0) texto(c, aviso, cx, by + 7 * u, 18, DIM, false, M);
 
         panel(c);
-
-        // testigos
-        for (int i = 0; i < TESTIGOS.length; i++) {
-            String k = TESTIGOS[i];
-            int col = color(i, vivo ? v.get(k) : null, 0x61F2F5F7, 0x24F2F5F7);
-            testigo(c, p, path, r, i, (28 + i * 49) * u, h - 29 * u + falta(i) * 110 * u, 1.35f * u, col);
-        }
     }
 
     /** `x`: lo que dice el carro, o null si no se sabe. */

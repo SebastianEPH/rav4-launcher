@@ -321,10 +321,7 @@ public class Lite extends Activity {
         dock.setOrientation(LinearLayout.VERTICAL);
         dock.setGravity(Gravity.CENTER);
         left.addView(dock, new LinearLayout.LayoutParams(-1, 0, 1f));
-        View appsBtn = new Mando(this, Mando.APPS, null);
-        appsBtn.setTag("apps");
-        appsBtn.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { openDrawer(); } });
-        left.addView(appsBtn, new LinearLayout.LayoutParams(-1, dp(72)));
+        left.addView(new View(this), new LinearLayout.LayoutParams(-1, dp(72)));
         row.addView(left, new LinearLayout.LayoutParams(dp(76), -1));
 
         // velocímetro
@@ -351,6 +348,9 @@ public class Lite extends Activity {
         right.addView(r2, weight(true, true));
         right.addView(musicCard(), weight(true, false));
 
+        pie = new Pie(this);
+        pie.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { if (camara != null && camara.abierta) camara.barra(); else openDrawer(); } });
+        root.addView(pie, new FrameLayout.LayoutParams(pie.ancho(), pie.alto(), Gravity.BOTTOM | Gravity.LEFT));
         root.addView(buildDrawer(), new FrameLayout.LayoutParams(-1, -1));
         return root;
     }
@@ -901,6 +901,7 @@ public class Lite extends Activity {
     /** Con la reversa puesta manda la cámara: el aviso no debe taparla. Lo dice el carro por el adaptador o la propia radio. */
     private boolean reversaRadio = false;
     private Camara360 camara;
+    Pie pie;   // el ícono de las apps y los testigos: una sola fila para el inicio y la cámara
     private View encima, columna;   // todo lo que va sobre el carro; la columna de íconos
 
     /** Los datos y los íconos se retiran para dejar sitio a la cámara 360, o vuelven. */
@@ -909,6 +910,7 @@ public class Lite extends Activity {
         if (barra != null) cerrarBarra.run();
         if (si) listo();
         if (si && isOpen()) closeDrawer();
+        pie.enCamara(si, animado);
         encima.animate().cancel(); columna.animate().cancel();
         encima.setVisibility(View.VISIBLE);
         int d = animado ? 260 : 0, e = animado && !si ? 650 : 0;
@@ -917,7 +919,6 @@ public class Lite extends Activity {
     }
 
     boolean seVe() { return visible; }
-    void pie(Pie x) { auto.pie(x); }
 
     // ======================= entrada al encender la radio =======================
     private View arriba;
@@ -959,16 +960,17 @@ public class Lite extends Activity {
         Auto.desde(arriba, 0, -dp(80), d);
         int n = 0;
         for (int i = 0; i < dock.getChildCount(); i++) Auto.desde(dock.getChildAt(i), -dp(110), 0, d + 70 * n++);
-        Auto.desde(columna.findViewWithTag("apps"), -dp(110), 0, d + 70 * n);
+        pie.entrar(d);
     }
 
     /** Todo en su sitio, sin animación: si algo urgente interrumpe la entrada, o si el carro no se pudo dibujar. */
     private void listo() {
         entro = true;
         if (auto != null) auto.yaEntro();
+        pie.yaEntro();
         List<View> v = new ArrayList<View>();
         for (int i = 0; i < dock.getChildCount(); i++) v.add(dock.getChildAt(i));
-        v.add(arriba); v.add(columna.findViewWithTag("apps"));
+        v.add(arriba);
         for (View x : v) { x.animate().cancel(); x.setTranslationX(0); x.setTranslationY(0); }
         if (camara == null || !camara.abierta) encima.setAlpha(1);
     }
