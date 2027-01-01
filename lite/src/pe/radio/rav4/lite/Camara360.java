@@ -64,7 +64,7 @@ final class Camara360 implements Vista360.Anfitrion {
 
     private void abrir(final boolean porCarro, boolean animada) {
         if (abierta) return;
-        abierta = true;
+        abierta = true; delCarro = porCarro;
         pedida = SystemClock.elapsedRealtime();
         Registro.anotar("se abre la cámara" + (porCarro ? " (la pidió el carro)" : " a mano") + (animada ? "" : " desde otra app"));
         act.esconder(true, animada);
@@ -107,7 +107,22 @@ final class Camara360 implements Vista360.Anfitrion {
 
     // ======================= ciclo de la pantalla =======================
     void seVe() { if (abierta) vista.arrancar(false); if (enMenu) { enMenu = false; vista.alVolver(); } }
-    void noSeVe() { if (!abierta) return; if (enMenu) vista.pausar(); else cerrar(false); }
+    void noSeVe() {
+        if (!abierta) return;
+        if (enMenu) { vista.pausar(); return; }
+        boolean tapada = delCarro && SystemClock.elapsedRealtime() - pedida < 8000, otra = devolver;
+        cerrar(false);
+        if (tapada && tapones < 3) { devolver = otra; h.postDelayed(destapar, 300); }
+    }
+    /** En reversa la app 360 de fábrica también abre su pantalla y puede tapar esta: se le avisa que se quite y se vuelve adelante. */
+    private final Runnable destapar = new Runnable() { public void run() {
+        if (abierta) return;
+        act.sendBroadcast(new Intent("com.nwd.action.360.activity.out").setPackage("com.ivicar.avm"));
+        boolean otra = devolver;
+        if (Servicio.reabrirReversa()) { tapones++; devolver = otra; Registro.anotar("otra pantalla tapó la cámara en reversa: se vuelve a poner adelante"); }
+    } };
+    private boolean delCarro;
+    private int tapones;
     void permisos() { if (arrancada) vista.permisos(); else iniciar(); }
     void soltar() { Servicio.abridor = null; if (abierta) cerrar(false); vista.soltar(); raiz.removeView(vista); }
 
@@ -117,7 +132,7 @@ final class Camara360 implements Vista360.Anfitrion {
         if (!activa) return;
         long t = SystemClock.elapsedRealtime();
         // al mover la palanca de P a D se pasa por R un instante: cuenta solo si se queda
-        if (!reversa) desdeR = 0;
+        if (!reversa) { desdeR = 0; tapones = 0; }
         else if (desdeR == 0) { desdeR = t; h.postDelayed(new Runnable() { public void run() { act.revisarPuertas(); } }, 270); }
         boolean r = reversa && t - desdeR >= 250;
         Object m = v == null ? null : v.get("marcha");

@@ -56,7 +56,7 @@ public class Lite extends Activity {
     private static final String BANDS = "7:90,19:55,22:25";
     private static final String[] PROJECTION_KEYS = {"carlink", "carplay", "android auto", "androidauto",
             "zlink", "mirror", "autokit", "tlink", "easyconn", "carbit", "phonelink", "screen cast", "airplay"};
-    private static final String[] HIDDEN = {"com.nwd.guidebookskin", "com.nwd.appmall", "com.nwd.can.setting",
+    private static final String[] HIDDEN = {"com.ivicar.avm", "com.nwd.guidebookskin", "com.nwd.appmall", "com.nwd.can.setting",
             "salvapantalla", "screensaver", "protector", "cd coche", "car cd", "instrucciones", "appstore", "datos del autom"};
     private static final int COLS = 5, ROWS = 3, PER_PAGE = COLS * ROWS;
     private static final int TXT = 0xFFFFFFFF, DIM = 0x99FFFFFF, CARD = 0xD10E1016;
