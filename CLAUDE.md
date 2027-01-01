@@ -344,7 +344,7 @@ Segunda versión pedida por el usuario: **solo el Cockpit (más el tema de prueb
 - **Pantalla de apps de Lite**: solo apps, sin títulos ni botones; 5×3 con íconos de 128.
 - Con la 360 en pantalla no sale el aviso de puertas. R cuenta solo si dura 0.25 s (de P a D se pasa por R).
 - Arranca sola recién después de abrirla una vez a mano y que dé imagen; mientras tanto manda la de fábrica. Tras 3 fallos del codificador deja de grabar, para no cortar la imagen.
-- **En el carro (01-01-2027) las cámaras salían giradas 90°** por aplicar el giro que declara Android; corregido en la 1.3.98 (ver `../orbita-360/CLAUDE.md`). Falta confirmarlo en el carro.
+- **En el carro (01-01-2027) las cámaras salían giradas 90°** por aplicar el giro que declara Android; corregido en la 1.3.98 (ver `../orbita-360/CLAUDE.md`). La muestra y los videos grabados en el carro con la 1.3.96 confirman que la imagen llega derecha y en orden; falta ver la pantalla corregida en el carro.
 - **«Guardar informe»** (menú de la cámara, y Ajustes de Órbita): fotos, registros y ajustes a `OrbitaInforme/` del USB. Solo con el botón.
 - **Convive con la app 360 original** (pedido del dueño: no desactivarla hasta ver que la nuestra funciona). Desde la 1.3.97 se le pide la cámara (`Camara.pedirla`, ver `../orbita-360/CLAUDE.md`); si en reversa su pantalla tapa la nuestra, `Camara360.destapar` vuelve adelante. Falta confirmarlo en la radio. La original no sale en la lista de apps (`Lite.HIDDEN`).
 - Falta: decidir la Completa. Lite necesita Android 8.
@@ -359,7 +359,7 @@ Con `-gpu host` el emulador se cae al salir de Órbita: arrancarlo con `-gpu swi
 ### Lite en dos versiones: QA y productiva
 - **La QA sirve sin el carro**: siempre usa un carro de ejemplo (`Qa.java`) que se maneja con el botón «Demo», visible también sobre la cámara: palanca, velocidad, timón, puertas, luces, cinturones, aire y recorridos,
   al instante o a los 5/10 s (para ir a CarPlay). La cámara 360 muestra una foto (`lite/360qa`) y la graba. Las fotos son de la casa del dueño: se meten solo al compilar en su Mac y **ese APK no se publica ni se comparte**.
-  Versión: siempre un número mayor que la última entregada al dueño (`VERSION_CODE=182 VERSION_NAME=1.3.82 lite/build.sh`). Entregada al dueño: productiva 1.3.96 (01-01-2027, en su USB); la 1.3.98 está lista, falta copiarla. Publicada: 1.3.100. La próxima debe ser mayor, también la publicada.
+  Versión: siempre un número mayor que la última entregada al dueño (`VERSION_CODE=182 VERSION_NAME=1.3.82 lite/build.sh`). Entregada al dueño: productiva 1.3.100 (01-01-2027, en su USB), la misma que está publicada. La próxima debe ser mayor, también la publicada.
 `lite/build.sh` genera `OrbitaLite.apk` (productiva: `lite/src` + `lite/prod`) y `OrbitaQA.apk` (`lite/src` + `lite/qa`, con el botón Demo y el probador
 del aviso de puertas). **Nada de demo en `lite/src`**: va en `lite/qa` y se engancha por `Extra`/`Version`; el build falla si se cuela. El CI solo publica la productiva.
 El aviso se oculta en reversa (palanca R u orden de la radio) y pita si el carro va a más de 5 km/h.
