@@ -11,7 +11,7 @@ import java.util.Map;
 
 /** Franja de abajo a la derecha con el aire acondicionado. Solo muestra lo que el carro manda: un dato que no llegó queda con raya o no aparece. */
 final class Clima extends View {
-    private static final int TXT = 0xFFF2F5F7, DIM = 0x8AE2EAF0, FRIO = 0xFF64D2FF, AMBAR = 0xFFFFB020;
+    private static final int TXT = 0xFFF2F5F7, DIM = 0x8AE2EAF0, FRIO = 0xFF64D2FF;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
     private final Typeface medio = Typeface.create("sans-serif-medium", Typeface.NORMAL);
@@ -23,13 +23,13 @@ final class Clima extends View {
     Clima(Context c) { super(c); u = getResources().getDisplayMetrics().density; }
 
     void poner(Map<String, Object> v, boolean vivo) {
-        Object ac = v.get("ac"), vent = v.get("ventilador"), tras = v.get("desemp_tras"), niv = v.get("vent_nivel");
-        boolean sopla = Boolean.TRUE.equals(vent), frio = Boolean.TRUE.equals(v.get("compresor")), del = Boolean.TRUE.equals(v.get("desempanador")), atras = Boolean.TRUE.equals(tras);
+        Object ac = v.get("ac"), vent = v.get("ventilador"), ext = v.get("exterior"), niv = v.get("vent_nivel");
+        boolean sopla = Boolean.TRUE.equals(vent), frio = Boolean.TRUE.equals(v.get("compresor"));
         boolean rec = Boolean.TRUE.equals(v.get("recirculacion")), afuera = Boolean.TRUE.equals(v.get("aire_afuera"));
         int n = niv instanceof Integer ? (Integer) niv : 0;
         celda(0, !vivo || ac == null ? "—" : frio ? "Enfriando" : Boolean.TRUE.equals(ac) ? "Encendido" : "Apagado", vivo && (frio || Boolean.TRUE.equals(ac)), FRIO);
         celda(1, !vivo || vent == null ? "—" : !sopla ? "Apagado" : n > 0 ? "Nivel " + n : "Encendido", vivo && sopla, FRIO);
-        celda(2, !vivo || tras == null && !del ? "—" : del && atras ? "Los dos" : del ? "Delantero" : atras ? "Trasero" : "Apagado", vivo && (del || atras), AMBAR);
+        celda(2, vivo && ext instanceof Number ? Math.round(((Number) ext).floatValue()) + " °C" : "—", false, DIM);
         celda(3, vivo && (rec || afuera) ? rec ? "Recirculando" : "De afuera" : null, rec, FRIO);
         String s = java.util.Arrays.toString(dato) + java.util.Arrays.toString(color);
         if (!s.equals(antes)) { antes = s; invalidate(); }
@@ -38,7 +38,7 @@ final class Clima extends View {
     private void celda(int i, String s, boolean on, int c) { dato[i] = s; color[i] = on ? c : DIM; }
 
     @Override protected void onDraw(Canvas c) {
-        String[] nombre = {"A/C", "Ventilador", "Desempañador", "Aire"};
+        String[] nombre = {"A/C", "Ventilador", "Afuera", "Aire"};
         int n = dato[3] == null ? 3 : 4;
         float paso = 122 * u, x = getWidth() - n * paso, y = getHeight() / 2f;
         for (int i = 0; i < n; i++, x += paso) {
@@ -63,8 +63,8 @@ final class Clima extends View {
             path.moveTo(0, -2); path.cubicTo(-5, -5, -3, -10.5f, 2, -10); path.cubicTo(5, -9.5f, 4.5f, -5, 1.6f, -1.4f);
             for (int k = 0; k < 3; k++) { c.drawPath(path, p); c.rotate(120); }
         } else if (i == 2) {
-            path.moveTo(-10, -4); path.lineTo(-8, -9); path.lineTo(8, -9); path.lineTo(10, -4);
-            for (int k = -1; k <= 1; k++) { float a = k * 6; path.moveTo(a, 10); path.cubicTo(a - 4, 6, a + 4, 3, a, -3); }
+            path.moveTo(-3, 2); path.lineTo(-3, -7); path.arcTo(-3, -10, 3, -4, 180, 180, false); path.lineTo(3, 2); path.arcTo(-5, 0, 5, 10, -53, 286, false);   // termómetro
+            path.moveTo(0, 5); path.lineTo(0, -4); path.moveTo(6.5f, -8); path.lineTo(9, -8); path.moveTo(6.5f, -4); path.lineTo(9, -4);
             c.drawPath(path, p);
         } else {
             path.moveTo(8, -4); path.cubicTo(4, -11, -8, -9, -9, 0); path.moveTo(8, -9.5f); path.lineTo(8, -4); path.lineTo(2.5f, -4);

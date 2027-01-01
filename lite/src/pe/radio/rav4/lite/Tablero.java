@@ -109,7 +109,7 @@ final class Tablero extends View {
         y += 38 * u;
         Object te = v.get("temp_motor"), co = v.get("combustible"), vo = v.get("voltaje"), km = v.get("km");
         float volt = vo instanceof Number ? ((Number) vo).floatValue() : bat;
-        String[][] f = {{"Motor", num(te, 0), "°C"}, {"Combustible", num(co, 0), "L"}, {"Batería", volt > 0 ? num(volt, 1) : "—", "V"}, {"Afuera", num(v.get("exterior"), 0), "°C"},
+        String[][] f = {{"Motor", num(te, 0), "°C"}, {"Combustible", num(co, 0), "L"}, {"Batería", volt > 0 ? num(volt, 1) : "—", "V"},
                 {"Kilometraje", km instanceof Number ? String.format(Locale.US, "%,d", ((Number) km).intValue()) : "—", "km"}};
         boolean[] mal = {te instanceof Number && ((Number) te).floatValue() > 105, co instanceof Number && ((Number) co).floatValue() < 8, volt > 0 && volt < 11.8f, false, false};
         for (int i = 0; i < f.length; i++) {
