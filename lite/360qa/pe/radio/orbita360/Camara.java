@@ -21,7 +21,7 @@ final class Camara {
     private final Servicio s;
     private final Aviso aviso;
     private final Surface pantalla, video;
-    private final HandlerThread hilo = new HandlerThread("camara");
+    private final HandlerThread hilo = new HandlerThread("camara", android.os.Process.THREAD_PRIORITY_BACKGROUND);
     private final Handler h;
     private final Paint suave = new Paint(Paint.FILTER_BITMAP_FLAG);
     private Bitmap imagen;
@@ -46,17 +46,19 @@ final class Camara {
     void abrir() { h.post(() -> { quiere = true; h.removeCallbacks(cuadro); h.post(cuadro); }); }
     void cerrar() { h.post(() -> { quiere = viva = false; h.removeCallbacks(cuadro); }); }
     void terminar() { cerrar(); hilo.quitSafely(); }
-    void mostrar(boolean si) { h.post(() -> visible = si); }
+    void mostrar(boolean si) { h.post(() -> { visible = si; faltan = 4; h.removeCallbacks(cuadro); h.post(cuadro); }); }
+    private int faltan;   // la foto no cambia: unos cuadros al abrir y se deja quieta
     void grabar(boolean si) { h.post(() -> grabando = si); }
 
     private final Runnable cuadro = new Runnable() { public void run() {
         if (!quiere) return;
         if (imagen == null) try { byte[] d = leer("vista360/camaras.jpg"); imagen = BitmapFactory.decodeByteArray(d, 0, d.length); } catch (Exception e) { Registro.falla("foto de ejemplo", e); }
         if (imagen == null) { aviso.camara(false, "Esta versión de prueba no trae fotos"); return; }
-        h.postDelayed(this, 66);
         if (!viva) { viva = true; aviso.camara(true, null); }
-        if (visible) pintar(pantalla);
-        if (grabando) pintar(video);
+        if (!visible || faltan <= 0) return;
+        faltan--;
+        pintar(pantalla);
+        h.postDelayed(this, 90);
     } };
 
     private void pintar(Surface x) {

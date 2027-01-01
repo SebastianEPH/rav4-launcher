@@ -47,7 +47,7 @@ final class Camara360 implements Vista360.Anfitrion {
     void iniciar() {
         if (activa && act.checkSelfPermission("android.permission.CAMERA") == PackageManager.PERMISSION_GRANTED) encender();
     }
-    private void encender() { arrancada = true; try { Servicio.iniciar(act); } catch (Exception e) { Registro.falla("no arrancó el servicio de la cámara", e); } }
+    private void encender() { arrancada = true; try { Servicio.iniciar(act); vista.preparar(); } catch (Exception e) { Registro.falla("no arrancó el servicio de la cámara", e); } }
 
     // ======================= abrir y cerrar =======================
     void aMano() { activa = true; if (!arrancada) encender(); abrir(false, true); }
@@ -69,7 +69,7 @@ final class Camara360 implements Vista360.Anfitrion {
         act.esconder(true, animada);
         vista.animate().cancel();
         vista.setAlpha(0); vista.setVisibility(View.VISIBLE);
-        vista.animate().alpha(1).setStartDelay(animada ? 450 : 0).setDuration(250).start();
+        vista.animate().alpha(1).setStartDelay(animada ? 450 : 0).setDuration(250).withLayer().start();
         vista.arrancar(porCarro);   // la imagen se va pidiendo mientras el carro gira
         carro.ir360(animada ? 0.6f : 0, new Runnable() { public void run() {
             Registro.anotar("cámaras a la vista a los " + (SystemClock.elapsedRealtime() - pedida) + " ms");

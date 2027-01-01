@@ -326,6 +326,10 @@ Segunda versión pedida por el usuario: **solo el Cockpit (más el tema de prueb
   - `Camara360.java`: abre, cierra y cuenta a `Servicio` lo que dice el carro. Desde otra app pasa `Lite` adelante y al terminar la devuelve (`moveTaskToBack`). Tocar el carro va siempre al launcher.
   - El código de la cámara está en `../orbita-360` (público); aquí solo el commit (`lite/orbita360.commit`) y `lite/build.sh` toma **lo ya commiteado** allá. `Principal`, `EscenaVista`, `Carro` y `Act` de allá no se compilan aquí.
 - **Nunca pintar la imagen simulada con `lockHardwareCanvas`**: usa el hilo que dibuja la interfaz y la traba (fue la pantalla negra de la 1.3.81 QA). Al probar, comprobar que **se ve la imagen** («cámaras a la vista» en el registro), no solo que abre.
+- **La tarjeta gráfica de la radio (PowerVR GE8322) es el límite**, no el procesador. En la 1.3.82 la app creía abrir en 0.6 s y en pantalla tardaba 20: los cuadros se acumulaban y toda la radio se congelaba. Reglas:
+  nunca más de un cuadro pendiente (`Carro3D.esperarTarjeta`); no reescribir mallas en uso (`Escena.enviar`); no borrar profundidad a media imagen; nitidez 1; en la cámara el carro se reutiliza como imagen (`hacerCopia`);
+  las animaciones avanzan con el tiempo real. Los cálculos pesados van en otro hilo (`Escena.calibracion`). El emulador NO reproduce esto: hay que leer el registro de la radio.
+- `Vigia` anota los congelones con su causa; en QA, la primera vez que se abre la cámara se mide cuánto cuesta cada parte («tarjeta gráfica, ms por parte»).
 - **registro.txt** (`Registro`): en `Android/data/pe.radio.rav4.lite/files/` de la radio y del USB. Tiempos, GPU, tamaños reales de las cámaras, fallas y cierres. Es lo primero que hay que pedir si algo falla en la radio.
 - **Al ir despacio** (menú de la 360 → Ajustes): en D por debajo de 7 km/h abre y se va recién al pasar de 25. Si se cierra a mano no vuelve hasta tomar velocidad o pasar por P.
 - «Ver la cámara completa» (menú → Vistas, encendida): cada cámara entera con los bordes redondos; apagada recorta los lados.

@@ -90,7 +90,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         setPreserveEGLContextOnPause(true);
         setRenderer(this);
         setRenderMode(RENDERMODE_WHEN_DIRTY);
-        try { nitidez = ctx.getSharedPreferences("carro3d", Context.MODE_PRIVATE).getFloat("nitidez2", 2f); } catch (Exception e) { }   // al encender, Android aún no da los datos guardados
+        try { nitidez = ctx.getSharedPreferences("carro3d", Context.MODE_PRIVATE).getFloat("nitidez3", 1f); } catch (Exception e) { }   // al encender, Android aún no da los datos guardados
         new Thread("carro3d") { public void run() { cargar(); } }.start();   // el fondo y los datos ya se ven mientras tanto
     }
 
@@ -243,7 +243,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
     // ======================= cámara 360: se dibuja aquí mismo, alrededor de este mismo carro =======================
     private static final int LAUNCHER = 0, YENDO = 1, CAMARA = 2, SALIENDO = 3;
     private volatile int modo = LAUNCHER;
-    private boolean fuera;
+    private boolean fuera, seguia;
     private float aparece;   // las cámaras, de 0 a 1
     private Escena escena;
     private boolean escenaNueva;
@@ -258,14 +258,82 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         }, new Escena.Coche() {
             public void nuevoContexto() { }
             public boolean mover(boolean[] p, boolean i, boolean d, boolean em, boolean r, float kmh, float ruedas, float dt, long t) { return false; }   // ya lo mueve el launcher
-            public void dibujar(float[] pv, float[] o) { carro360(pv, o); }
+            public void dibujar(float[] pv, float[] o, int x, int w, int h) { carro360(pv, o, x, w, h); }
         });
         queueEvent(new Runnable() { public void run() { escenaNueva = true; escena = e; } });
         return e;
     }
 
+    // ---- el carro en la cámara 360: se dibuja una vez en una imagen y se reutiliza mientras nada cambie ----
+    private final float[] llave = new float[64], llaveAntes = new float[64], llaveHecha = new float[64], pvCopia = new float[16], ojoCopia = new float[3];
+    private int texCopia, fboCopia, fboSuave, copiaW, copiaH, progCopia;
+    private final int[] rbCopia = new int[2];
+    private boolean copiar, hayCopia;
+
+    private void carro360(float[] pv, float[] o, int x, int w, int h) {
+        if (datos == null || !subido) return;
+        int n = 0;
+        for (float q : pv) llave[n++] = q;
+        for (float q : abre) llave[n++] = q;
+        for (float q : brillo) llave[n++] = Math.round(q * 50);
+        llave[n++] = guia; llave[n++] = giroRueda; llave[n++] = tenue; llave[n++] = w; llave[n++] = h; llave[n++] = Config.placa.hashCode();
+        if (hayCopia && java.util.Arrays.equals(llave, llaveHecha)) {
+            GLES30.glUseProgram(progCopia);
+            GLES30.glBindVertexArray(vaoPlano);
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE0);
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texCopia);
+            GLES30.glUniform1i(u(progCopia, "s"), 0);
+            GLES30.glDisable(GLES30.GL_DEPTH_TEST); GLES30.glEnable(GLES30.GL_BLEND);
+            GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE_MINUS_SRC_ALPHA);
+            GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4);
+            GLES30.glBindVertexArray(0);
+            return;
+        }
+        // quieto dos cuadros seguidos: en el próximo se guarda la copia
+        if (java.util.Arrays.equals(llave, llaveAntes)) { copiar = true; copiaW = w; copiaH = h; System.arraycopy(pv, 0, pvCopia, 0, 16); System.arraycopy(o, 0, ojoCopia, 0, 3); requestRender(); }
+        System.arraycopy(llave, 0, llaveAntes, 0, llave.length);
+        carroEntero(pv, o);
+    }
+
+    private void hacerCopia() {
+        copiar = false;
+        if (progCopia == 0) progCopia = programa("#version 300 es\nlayout(location=0) in vec2 a;out vec2 q;void main(){q=a*.5+.5;gl_Position=vec4(a,0.,1.);}", "#version 300 es\nprecision mediump float;in vec2 q;uniform sampler2D s;out vec4 f;void main(){f=texture(s,q);}");
+        int[] n = new int[2];
+        if (texCopia != 0) { GLES30.glDeleteTextures(1, new int[]{texCopia}, 0); GLES30.glDeleteFramebuffers(2, new int[]{fboCopia, fboSuave}, 0); GLES30.glDeleteRenderbuffers(2, rbCopia, 0); }
+        GLES30.glGenTextures(1, n, 0); texCopia = n[0];
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0);
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texCopia);
+        GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA8, copiaW, copiaH, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null);
+        param(GLES30.GL_TEXTURE_2D, GLES30.GL_LINEAR);
+        GLES30.glGenFramebuffers(2, n, 0); fboCopia = n[0]; fboSuave = n[1];
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fboCopia);
+        GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, texCopia, 0);
+        GLES30.glGenRenderbuffers(2, rbCopia, 0);
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fboSuave);
+        for (int i = 0; i < 2; i++) {
+            GLES30.glBindRenderbuffer(GLES30.GL_RENDERBUFFER, rbCopia[i]);
+            GLES30.glRenderbufferStorageMultisample(GLES30.GL_RENDERBUFFER, 4, i == 0 ? GLES30.GL_RGBA8 : GLES30.GL_DEPTH_COMPONENT24, copiaW, copiaH);
+            GLES30.glFramebufferRenderbuffer(GLES30.GL_FRAMEBUFFER, i == 0 ? GLES30.GL_COLOR_ATTACHMENT0 : GLES30.GL_DEPTH_ATTACHMENT, GLES30.GL_RENDERBUFFER, rbCopia[i]);
+        }
+        if (GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER) == GLES30.GL_FRAMEBUFFER_COMPLETE) {
+            GLES30.glDisable(GLES30.GL_SCISSOR_TEST);
+            GLES30.glViewport(0, 0, copiaW, copiaH);
+            GLES30.glDepthMask(true);
+            GLES30.glClearColor(0, 0, 0, 0);
+            GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT | GLES30.GL_DEPTH_BUFFER_BIT);
+            carroEntero(pvCopia, ojoCopia);
+            GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, fboSuave);
+            GLES30.glBindFramebuffer(GLES30.GL_DRAW_FRAMEBUFFER, fboCopia);
+            GLES30.glBlitFramebuffer(0, 0, copiaW, copiaH, 0, 0, copiaW, copiaH, GLES30.GL_COLOR_BUFFER_BIT, GLES30.GL_NEAREST);
+            System.arraycopy(llaveAntes, 0, llaveHecha, 0, llave.length);
+            hayCopia = true;
+        }
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0);
+        GLES30.glViewport(0, 0, ancho, alto);
+    }
+
     /** El carro de siempre, mirado desde donde lo pide la cámara 360. */
-    private void carro360(float[] pv, float[] o) {
+    private void carroEntero(float[] pv, float[] o) {
         Datos d = datos;
         if (d == null || !subido) return;
         System.arraycopy(PV, 0, pv360, 0, 16); System.arraycopy(ojo, 0, ojo360, 0, 3);
@@ -398,7 +466,9 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
             GLES30.glGetIntegerv(GLES30.GL_SAMPLES, ms, 0);
             conSuavizado = ms[0] > 1;
             fbo = 0;   // el contexto es nuevo: lo anterior ya no existe
+            cerco = 0;
             escenaNueva = escena != null;
+            hayCopia = copiar = false; texCopia = progCopia = 0;
             gpu += " · suavizado " + (conSuavizado ? "de pantalla" : "propio");
             prog = programa(VS, FS); progFondo = programa(VF, FF); progPiso = programa(VP, FP); progDestello = programa(VD, FD); progPlaca = programa(VL, FL);
             int[] n = new int[1];
@@ -514,10 +584,45 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
     private static float hacia(float de, float a, float dt, float v) { float d = a - de; return Math.abs(d) < 0.003f ? a : de + d * (1 - (float) Math.exp(-dt * v)); }
 
     @Override public void onDrawFrame(GL10 g) {
+        if (flotante) { cuadro(); return; }
+        pe.radio.orbita360.Vigia.dibujo = Thread.currentThread();
+        long a = SystemClock.uptimeMillis();
+        pe.radio.orbita360.Vigia.cuadroDesde = a;
+        int m = modo;
+        if (m != modoAntes) { anotarTarjeta(new String[]{"launcher", "yendo a la cámara", "en la cámara", "volviendo"}[modoAntes]); modoAntes = m; }
+        cuadro();
+        long d = SystemClock.uptimeMillis() - a;
+        pe.radio.orbita360.Vigia.cuadroDesde = 0;
+        // resumen de cada paso a la cámara: cuántos cuadros y el más lento
+        if (m == YENDO || m == SALIENDO) { pasoN++; pasoPeor = Math.max(pasoPeor, antesFin == 0 ? d : a + d - antesFin); antesFin = a + d; }
+        else if (pasoN > 0) { pe.radio.orbita360.Registro.anotar("giro del carro: " + pasoN + " cuadros, el más lento " + pasoPeor + " ms · nitidez " + nitidez); pasoN = 0; pasoPeor = 0; antesFin = 0; }
+    }
+    private int modoAntes, pasoN; private long pasoPeor, antesFin;
+
+    // ---- freno: nunca más de un cuadro pendiente en la tarjeta gráfica ----
+    // Sin esto el programa sigue mandando cuadros, la tarjeta los va mostrando con segundos de atraso y toda la pantalla de la radio se congela
+    private long cerco; private int gpuPeor, gpuN; private long gpuSuma;
+    private boolean medida;
+
+    private void esperarTarjeta() {
+        if (cerco == 0) return;
+        long a = SystemClock.uptimeMillis();
+        GLES30.glClientWaitSync(cerco, GLES30.GL_SYNC_FLUSH_COMMANDS_BIT, 3000000000L);
+        GLES30.glDeleteSync(cerco); cerco = 0;
+        int d = (int) (SystemClock.uptimeMillis() - a);
+        gpuPeor = Math.max(gpuPeor, d); gpuSuma += d; gpuN++;
+    }
+    private void anotarTarjeta(String que) {
+        if (gpuN > 0) pe.radio.orbita360.Registro.anotar(que + ": " + gpuN + " cuadros, espera a la tarjeta " + gpuSuma / gpuN + " ms en promedio, la mayor " + gpuPeor + " ms");
+        gpuN = gpuPeor = 0; gpuSuma = 0;
+    }
+
+    private void cuadro() {
+        if (!flotante) esperarTarjeta();
         long t = SystemClock.uptimeMillis();
         if (prog == 0 || progDestello == 0) { GLES30.glClearColor(.05f, .07f, .09f, 1); GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT); return; }
         boolean sigue, corre;
-        synchronized (this) { sigue = mover(antes == 0 || t - antes > 200 ? 0.016f : (t - antes) / 1000f, t); corre = viaje < 1 || tocando || modo != LAUNCHER; }
+        synchronized (this) { sigue = mover(!seguia || antes == 0 ? 0.016f : Math.min(0.5f, (t - antes) / 1000f), t); corre = viaje < 1 || tocando || modo != LAUNCHER; seguia = sigue; }
         antes = t;
         Datos d = datos;
         if (d != null && !subido) subir(d);
@@ -526,8 +631,12 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         boolean en360 = e360 != null && escena != null && modo >= CAMARA;
         if (en360 || e360 != null && escena != null && modo == YENDO) sigue |= e360.avanzar(t);   // mientras gira ya va recibiendo la imagen
 
+        if (copiar && en360) hacerCopia();
         if (fbo != 0) GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo);
-        if (en360) { triangulos = 0; e360.dibujar(ancho, alto, aparece); GLES30.glDepthMask(true); }
+        if (en360) {
+            if (Version.QA && !medida && aparece >= 1) { medida = true; String s = e360.medir(ancho, alto); if (s != null) pe.radio.orbita360.Registro.anotar(s); }
+            triangulos = 0; e360.dibujar(ancho, alto, aparece); GLES30.glDepthMask(true);
+        }
         else {
         if (flotante) GLES30.glClearColor(0, 0, 0, 0); else GLES30.glClearColor(.05f, .07f, .09f, 1);
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT | GLES30.GL_DEPTH_BUFFER_BIT);
@@ -564,6 +673,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
             GLES30.glBlitFramebuffer(0, 0, ancho, alto, 0, 0, ancho, alto, GLES30.GL_COLOR_BUFFER_BIT, GLES30.GL_NEAREST);
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0);
         }
+        if (!flotante) cerco = GLES30.glFenceSync(GLES30.GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
         if (error.isEmpty()) { int e = GLES30.glGetError(); if (e != 0) { if (en360) { pe.radio.orbita360.Registro.anotar("OpenGL " + e + " en la cámara 360"); } else { error = "OpenGL " + e; Log.e("Carro3D", error); } } }
 
         cuadros++;
@@ -603,6 +713,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         if (modo == SALIENDO) { aparece -= dt / 0.2f; if (aparece <= 0) { modo = LAUNCHER; regresar(); } s = true; }
         boolean abierta = false;
         for (float a : abre) abierta |= a > 0;
+        if (modo == CAMARA) { late = 0; barrido = -9; abierta = false; }
         soloPulso = abierta && !s;
         if (abierta) { float f = t % 1500 / 1500f; late = 0.5f - 0.5f * (float) Math.cos(f * 2 * Math.PI); barrido = 0.1f + 1.9f * f; }
         return s || abierta;
@@ -808,7 +919,7 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
     }
 
     // ======================= pausa =======================
-    private float nitidez = 2f;
+    private float nitidez = 1f;
     private int lentos;
 
     /** Empieza con la mejor nitidez y la baja un paso si, moviéndose, no llega a unos 24 cuadros por segundo. Queda recordado. */
@@ -816,8 +927,8 @@ final class Carro3D extends GLSurfaceView implements GLSurfaceView.Renderer {
         lentos = sigue && fps > 0 && fps < 24 ? lentos + 1 : 0;
         if (lentos < 3 || nitidez <= 0.8f) return;
         lentos = 0;
-        final float n = nitidez > 1.6f ? 1.5f : nitidez > 1.3f ? 1.25f : nitidez > 1.1f ? 1f : 0.8f;
-        post(new Runnable() { public void run() { ponerNitidez(n); ctx.getSharedPreferences("carro3d", Context.MODE_PRIVATE).edit().putFloat("nitidez2", n).apply(); } });
+        final float n = 0.8f;
+        post(new Runnable() { public void run() { ponerNitidez(n); ctx.getSharedPreferences("carro3d", Context.MODE_PRIVATE).edit().putFloat("nitidez3", n).apply(); } });
     }
 
     private void ponerNitidez(float n) { nitidez = n; if (getWidth() > 0) getHolder().setFixedSize(Math.round(getWidth() * n), Math.round(getHeight() * n)); }

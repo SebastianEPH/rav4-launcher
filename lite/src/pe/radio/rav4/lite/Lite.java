@@ -848,7 +848,7 @@ public class Lite extends Activity {
         encima.animate().cancel(); columna.animate().cancel();
         encima.setVisibility(View.VISIBLE);
         int d = animado ? 260 : 0, e = animado && !si ? 650 : 0;
-        encima.animate().alpha(si ? 0 : 1).setStartDelay(e).setDuration(d).withEndAction(new Runnable() { public void run() { if (si) encima.setVisibility(View.INVISIBLE); } }).start();
+        encima.animate().alpha(si ? 0 : 1).setStartDelay(e).setDuration(d).withLayer().withEndAction(new Runnable() { public void run() { if (si) encima.setVisibility(View.INVISIBLE); } }).start();
         columna.animate().translationX(si ? -dp(90) : 0).setStartDelay(e).setDuration(d).start();
     }
 
