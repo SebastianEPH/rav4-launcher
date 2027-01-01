@@ -11,10 +11,9 @@ import java.util.Map;
 
 /** Abajo a la derecha: la temperatura del motor y, debajo, el aire acondicionado. Solo muestra lo que el carro manda: un dato que no llegó queda con raya o no aparece. */
 final class Clima extends View {
-    private static final int TXT = 0xFFF2F5F7, DIM = 0x8AE2EAF0, FRIO = 0xFF64D2FF, ROJO = 0xFFFF453A;
-    /** Refrigerante: los extremos de la línea y desde dónde se pone roja. Lo usual es 80 a 100 °C, que queda al centro. */
-    private static final int MIN = 50, CALOR = 105, MAX = 126;
-    private final android.graphics.RectF r = new android.graphics.RectF();
+    private static final int TXT = 0xFFF2F5F7, DIM = 0x8AE2EAF0, FRIO = 0xFF64D2FF;
+    /** Refrigerante: los extremos de la línea. Lo usual es 80 a 100 °C, que queda al centro. */
+    private static final int MIN = 50, MAX = 126;
     private int motor = SIN;
     private static final int SIN = -999;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -48,7 +47,7 @@ final class Clima extends View {
         String[] nombre = {"A/C", "Ventilador", "Afuera", "Aire"};
         int n = dato[3] == null ? 3 : 4;
         float paso = 122 * u, x = getWidth() - n * paso, y = getHeight() - 29 * u;
-        motor(c, getWidth() - 3 * paso, getWidth() - 3 * paso + 190 * u);
+        motor(c, getWidth() - 3 * paso + 2 * u, getWidth() - 3 * paso + 102 * u);
         for (int i = 0; i < n; i++, x += paso) {
             if (dato[i] == null) continue;
             icono(c, i, x + 12 * u, y, color[i]);
@@ -60,13 +59,12 @@ final class Clima extends View {
         }
     }
 
-    /** Como el indicador del tablero del carro: C, una línea con su marca y H. Al centro = normal. Solo cambia de color si se calienta. */
+    /** Igual que el del tablero de la RAV4: C y H arriba en las puntas, el símbolo al medio, una base con los extremos levantados y un bloque que se mueve encima. */
     private void motor(Canvas c, float a, float b) {
-        boolean hay = motor != SIN, mal = hay && motor >= CALOR;
-        float y = getHeight() - 72 * u, x0 = a + 44 * u, x1 = b - 16 * u;
-        // termómetro dentro del agua, el símbolo de los tableros
-        c.save(); c.translate(a + 12 * u, y); c.scale(0.75f * u, 0.75f * u);
-        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.7f); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeJoin(Paint.Join.ROUND); p.setColor(mal ? ROJO : DIM);
+        boolean hay = motor != SIN;
+        float y = getHeight() - 62 * u, t = y - 20 * u;   // la base y el centro de las letras
+        c.save(); c.translate((a + b) / 2, t); c.scale(0.68f * u, 0.68f * u);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.9f); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeJoin(Paint.Join.ROUND); p.setColor(DIM);
         path.reset();
         path.moveTo(0, -10); path.lineTo(0, 2); path.moveTo(0, -9); path.lineTo(4, -9); path.moveTo(0, -5); path.lineTo(4, -5);
         path.moveTo(-10, 4); path.quadTo(-7.5f, 1.5f, -5, 4); path.moveTo(5, 4); path.quadTo(7.5f, 1.5f, 10, 4);
@@ -74,13 +72,17 @@ final class Clima extends View {
         c.drawPath(path, p);
         p.setStyle(Paint.Style.FILL); c.drawCircle(0, 3.5f, 2.6f, p);
         c.restore();
-        p.setTypeface(medio); p.setTextSize(11 * u); p.setTextAlign(Paint.Align.CENTER); p.setColor(DIM);
-        c.drawText("C", x0 - 10 * u, y + 4 * u, p);
-        p.setColor(mal ? ROJO : DIM); c.drawText("H", x1 + 11 * u, y + 4 * u, p);
-        p.setColor(0x38FFFFFF); r.set(x0, y - u, x1, y + u); c.drawRoundRect(r, 2 * u, 2 * u, p);
+        p.setTypeface(medio); p.setTextSize(12 * u); p.setColor(DIM); p.setTextAlign(Paint.Align.LEFT);
+        c.drawText("C", a, t + 4 * u, p);
+        p.setColor(DIM); p.setTextAlign(Paint.Align.RIGHT);
+        c.drawText("H", b, t + 4 * u, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f * u); p.setStrokeCap(Paint.Cap.BUTT); p.setStrokeJoin(Paint.Join.MITER); p.setColor(DIM);
+        path.reset(); path.moveTo(a, y - 9 * u); path.lineTo(a, y); path.lineTo(b, y); path.lineTo(b, y - 9 * u);
+        c.drawPath(path, p);
+        p.setStyle(Paint.Style.FILL);
         if (!hay) return;
-        float x = x0 + (x1 - x0) * (Math.max(MIN, Math.min(MAX, motor)) - MIN) / (MAX - MIN);
-        p.setColor(mal ? ROJO : TXT); r.set(x - 2 * u, y - 6 * u, x + 2 * u, y + 6 * u); c.drawRoundRect(r, 2.5f * u, 2.5f * u, p);
+        float m = 5 * u, x = a + m + (b - a - 2 * m) * (Math.max(MIN, Math.min(MAX, motor)) - MIN) / (MAX - MIN);
+        p.setColor(TXT); c.drawRect(x - 2.5f * u, y - 8 * u, x + 2.5f * u, y - 1.5f * u, p);
     }
 
     /** Íconos propios de trazo, en una cuadrícula de 24. */
