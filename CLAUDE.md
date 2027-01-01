@@ -337,14 +337,15 @@ Segunda versión pedida por el usuario: **solo el Cockpit (más el tema de prueb
 - `Vigia` anota los congelones con su causa; en QA, la primera vez que se abre la cámara se mide cuánto cuesta cada parte («tarjeta gráfica, ms por parte»).
 - **registro.txt** (`Registro`): en `Android/data/pe.radio.rav4.lite/files/` de la radio y del USB. Tiempos, GPU, tamaños reales de las cámaras, fallas y cierres. Es lo primero que hay que pedir si algo falla en la radio.
 - **Al ir despacio** (menú de la 360 → Ajustes): en D por debajo de 7 km/h abre y se va sola al pasar de 25. **Regla estricta del dueño: si él la quita, no vuelve hasta pasar de 30** (ni por P, ni por subir a 15 y bajar); solo apagar el carro la rearma también.
-- «Ver la cámara completa» (menú → Vistas, encendida): cada cámara entera con los bordes redondos; apagada recorta los lados.
+- Cada cámara llena el recuadro, igual que en la app original (menú → Vistas → «Forma de la imagen»).
 - **Tocar el carro** va y viene: en el launcher, un toque corto (< 0.28 s) abre la cámara y mantenerlo o arrastrar lo gira; en la cámara, tocarlo la quita desde cualquier vista (`Escena.enCarro`) y vuelve a lo que había antes: CarPlay u otra app si se vino de ahí, o el inicio.
 - Luces de emergencia: muestran la cámara de atrás.
 - **Entrada al encender** (`Lite.entrada`), **una sola vez por encendido de la radio** (`BOOT_COUNT`; atarla al aviso de contacto la dejó en bucle en la mesa): a oscuras y de frente, encienden los faros, el carro da una vuelta (`Carro3D.entrada`) y los íconos llegan cada grupo desde su lado. Si la cámara 360 se abre antes, se corta al instante (`listo`).
 - **Pantalla de apps de Lite**: solo apps, sin títulos ni botones; 5×3 con íconos de 128.
 - Con la 360 en pantalla no sale el aviso de puertas. R cuenta solo si dura 0.25 s (de P a D se pasa por R).
 - Arranca sola recién después de abrirla una vez a mano y que dé imagen; mientras tanto manda la de fábrica. Tras 3 fallos del codificador deja de grabar, para no cortar la imagen.
-- **En el carro (01-01-2027) la cámara abrió pero la imagen llegó en columnas**, no en filas: desde la 1.3.88 se detecta y se acomoda sola (ver `../orbita-360/CLAUDE.md`). Falta confirmarlo y revisar `muestra_camaras.jpg`.
+- **En el carro (01-01-2027) las cámaras salían giradas 90°** por aplicar el giro que declara Android; corregido en la 1.3.98 (ver `../orbita-360/CLAUDE.md`). Falta confirmarlo en el carro.
+- **«Guardar informe»** (menú de la cámara, y Ajustes de Órbita): fotos, registros y ajustes a `OrbitaInforme/` del USB. Solo con el botón.
 - **Convive con la app 360 original** (pedido del dueño: no desactivarla hasta ver que la nuestra funciona). Desde la 1.3.97 se le pide la cámara (`Camara.pedirla`, ver `../orbita-360/CLAUDE.md`); si en reversa su pantalla tapa la nuestra, `Camara360.destapar` vuelve adelante. Falta confirmarlo en la radio. La original no sale en la lista de apps (`Lite.HIDDEN`).
 - Falta: decidir la Completa. Lite necesita Android 8.
 - Vista previa: las fotos y la calibración se ponen a mano en el emulador (`…/files/vista/camaras.png` y `/sdcard/Orbita360/calibracion.json`, desde `../orbita-360/vista/datos`). Nunca subirlas.
@@ -358,15 +359,18 @@ Con `-gpu host` el emulador se cae al salir de Órbita: arrancarlo con `-gpu swi
 ### Lite en dos versiones: QA y productiva
 - **La QA sirve sin el carro**: siempre usa un carro de ejemplo (`Qa.java`) que se maneja con el botón «Demo», visible también sobre la cámara: palanca, velocidad, timón, puertas, luces, cinturones, aire y recorridos,
   al instante o a los 5/10 s (para ir a CarPlay). La cámara 360 muestra una foto (`lite/360qa`) y la graba. Las fotos son de la casa del dueño: se meten solo al compilar en su Mac y **ese APK no se publica ni se comparte**.
-  Versión: siempre un número mayor que la última entregada al dueño (`VERSION_CODE=182 VERSION_NAME=1.3.82 lite/build.sh`). Entregada al dueño: productiva 1.3.96 (01-01-2027, en su USB); la 1.3.97 está lista, falta copiarla. La próxima debe ser mayor, también la publicada.
+  Versión: siempre un número mayor que la última entregada al dueño (`VERSION_CODE=182 VERSION_NAME=1.3.82 lite/build.sh`). Entregada al dueño: productiva 1.3.96 (01-01-2027, en su USB); la 1.3.98 está lista, falta copiarla. Publicada: 1.3.100. La próxima debe ser mayor, también la publicada.
 `lite/build.sh` genera `OrbitaLite.apk` (productiva: `lite/src` + `lite/prod`) y `OrbitaQA.apk` (`lite/src` + `lite/qa`, con el botón Demo y el probador
 del aviso de puertas). **Nada de demo en `lite/src`**: va en `lite/qa` y se engancha por `Extra`/`Version`; el build falla si se cuela. El CI solo publica la productiva.
 El aviso se oculta en reversa (palanca R u orden de la radio) y pita si el carro va a más de 5 km/h.
 
-## PUBLICAR: por ahora NO
-El dueño pidió (31-12-2026) hacer commits **sin empaquetar** hasta que apruebe el diseño en el navegador: todos los commits llevan `[skip ci]`. Cuando diga que se publica, quitar esta sección.
+## Publicar
+- Autorizado por el dueño el 01-01-2027. Sin `[skip ci]` cada push publica un Release; con `[skip ci]`, no. Publicar solo cuando lo pida o al cerrar un arreglo que vaya a instalar.
+- El número publicado es `run_number + 22` (`release.yml`) y el versionCode, 100 más. Las compilaciones a mano para el USB deben llevar un número **menor** que el próximo Release y mayor que el último.
+- La QA y cualquier foto de las cámaras nunca se publican.
 
 ## Buscar actualización: elegir Lite o Completa
+- Pantalla propia (no diálogos de Android): estado, novedades en frases, barra de descarga, reintentar. Compara número por número.
 - `Upd.java` (Lite) y `Updater.java` (Completa) son el mismo código salvo `SOY_LITE`: si se cambia uno, cambiar el otro. Estando al día también dejan pasar de una a otra.
 - La API de GitHub admite 60 consultas por hora por IP (403 al pasarse): entonces se lee la redirección de `releases/latest` y se arma el enlace con el nombre del archivo.
   Por eso los APK del Release deben seguir llamándose `OrbitaLite-<tag>.apk` y `OrbitaLauncher-<tag>.apk`.

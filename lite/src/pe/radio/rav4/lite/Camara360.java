@@ -1,5 +1,6 @@
 package pe.radio.rav4.lite;
 
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -8,10 +9,12 @@ import android.os.Handler;
 import android.os.SystemClock;
 import android.view.View;
 import android.widget.FrameLayout;
+import android.widget.TextView;
 
 import java.util.Map;
 
 import pe.radio.orbita360.Escena;
+import pe.radio.orbita360.Informe;
 import pe.radio.orbita360.Registro;
 import pe.radio.orbita360.Servicio;
 import pe.radio.orbita360.Vista360;
@@ -41,6 +44,7 @@ final class Camara360 implements Vista360.Anfitrion {
         vista = new Vista360(a, e, this, false);
         vista.setVisibility(View.GONE);
         raiz.addView(vista, new FrameLayout.LayoutParams(-1, -1));
+        Informe.lanzador = new Runnable() { public void run() { h.postDelayed(new Runnable() { public void run() { informe(); } }, 500); } };
         Servicio.abridor = new Servicio.Abridor() { public void abrir() { delCarro(); } };
     }
 
@@ -124,7 +128,57 @@ final class Camara360 implements Vista360.Anfitrion {
     private boolean delCarro;
     private int tapones;
     void permisos() { if (arrancada) vista.permisos(); else iniciar(); }
-    void soltar() { Servicio.abridor = null; if (abierta) cerrar(false); vista.soltar(); raiz.removeView(vista); }
+    void soltar() { Servicio.abridor = null; Informe.lanzador = null; if (abierta) cerrar(false); vista.soltar(); raiz.removeView(vista); }
+
+    // ======================= informe en el USB =======================
+    private java.io.File destino;
+    private TextView letrero;
+    private static final String[] FOTOS = {"vista_adelante", "vista_atras", "vista_izquierda", "vista_derecha", "vista_ancho", "vista_cerca"};
+
+    /** Botón «Guardar informe»: abre la cámara, saca una foto de cada vista y junta registros, ajustes y calibración en una carpeta del USB. */
+    void informe() {
+        if (destino != null) return;
+        destino = Informe.carpeta(act);
+        if (destino == null) { avisar("No encuentro ningún USB", "Pon un USB en la radio, espera unos segundos y toca otra vez «Guardar informe»."); return; }
+        letrero = new TextView(act);
+        letrero.setTextSize(19); letrero.setTextColor(0xFFF2F5F7); letrero.setPadding(36, 20, 36, 20);
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable(); g.setColor(0xF0151B20); g.setCornerRadius(40); letrero.setBackground(g);
+        letrero.setText("Guardando el informe…");
+        raiz.addView(letrero, new FrameLayout.LayoutParams(-2, -2, android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL) {{ topMargin = 28; }});
+        final boolean estaba = abierta;
+        if (!estaba && act.checkSelfPermission("android.permission.CAMERA") == PackageManager.PERMISSION_GRANTED) aMano();
+        h.postDelayed(new Runnable() { public void run() { retratar(0, estaba); } }, estaba ? 300 : 3500);
+    }
+
+    private void retratar(final int i, final boolean estaba) {
+        if (i >= FOTOS.length || !abierta) { terminarInforme(estaba); return; }
+        letrero.setText("Guardando el informe…  " + (i + 1) + " de " + (FOTOS.length + 1));
+        vista.ir(i);
+        h.postDelayed(new Runnable() { public void run() {
+            if (carro.getWidth() == 0 || !carro.getHolder().getSurface().isValid()) { terminarInforme(estaba); return; }
+            final android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(carro.getWidth(), carro.getHeight(), android.graphics.Bitmap.Config.ARGB_8888);
+            final java.io.File d = destino;
+            android.view.PixelCopy.request(carro, b, new android.view.PixelCopy.OnPixelCopyFinishedListener() { public void onPixelCopyFinished(final int r) {
+                new Thread(new Runnable() { public void run() { if (r == android.view.PixelCopy.SUCCESS) Informe.foto(d, FOTOS[i], b); b.recycle(); h.post(new Runnable() { public void run() { retratar(i + 1, estaba); } }); } }).start();
+            } }, h);
+        } }, 1100);
+    }
+
+    private void terminarInforme(final boolean estaba) {
+        letrero.setText("Guardando el informe…  " + (FOTOS.length + 1) + " de " + (FOTOS.length + 1));
+        final java.io.File d = destino;
+        new Thread(new Runnable() { public void run() {
+            Informe.datos(act, d);
+            h.post(new Runnable() { public void run() {
+                raiz.removeView(letrero); letrero = null; destino = null;
+                if (abierta) { vista.ir(0); if (!estaba) salir(); }
+                // con un aviso encima el dibujo se detiene: primero que el carro vuelva a su sitio
+                h.postDelayed(new Runnable() { public void run() { avisar("Informe guardado", "Está en el USB, en la carpeta " + Informe.CARPETA + "/" + d.getName() + ".\n\nYa puedes sacar el USB y llevarlo a la computadora."); } }, estaba ? 0 : 1500);
+            } });
+        } }, "informe").start();
+    }
+
+    private void avisar(String t, String m) { if (!act.isFinishing()) new AlertDialog.Builder(act, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(t).setMessage(m).setPositiveButton("Listo", null).show(); }
 
     // ======================= lo que dice el carro =======================
     /** `v` = datos del carro, o null si no están llegando. Se puede llamar seguido: solo cuenta lo que cambia. */

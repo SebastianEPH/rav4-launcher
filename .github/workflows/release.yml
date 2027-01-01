@@ -21,8 +21,6 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    env:
-      VERSION: v1.3.${{ github.run_number }}
     steps:
       - name: Clonar repo (historial completo para las notas)
         uses: actions/checkout@v4
@@ -56,8 +54,10 @@ jobs:
       # y versionName = tag, que es lo que el launcher compara para saber si hay versión nueva.
       - name: Calcular la versión
         run: |
-          echo "VERSION_CODE=$((100 + ${{ github.run_number }}))" >> "$GITHUB_ENV"
-          echo "VERSION_NAME=${VERSION#v}" >> "$GITHUB_ENV"
+          N=$((${{ github.run_number }} + 22))   # las entregadas a mano llegaron a la 1.3.98: la publicada tiene que ser mayor
+          echo "VERSION=v1.3.$N" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=$((100 + N))" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=1.3.$N" >> "$GITHUB_ENV"
           echo "ABIS=armeabi-v7a,arm64-v8a" >> "$GITHUB_ENV"   # la radio es ARM: APK más liviano
 
       - name: Instalar Node (interfaz React Native)

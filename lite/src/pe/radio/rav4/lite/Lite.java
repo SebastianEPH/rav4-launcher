@@ -637,10 +637,11 @@ public class Lite extends Activity {
     void menu360() { if (camara != null && camara.abierta) camara.alMenu(); startActivity(new Intent().setClassName(this, "pe.radio.orbita360.Menu")); }
 
     private void ajustes() {
-        final String[] q = {"Cámara 360", "Adaptador OBD2", "Buscar actualización"};
+        final String[] q = {"Cámara 360", "Adaptador OBD2", "Guardar informe en el USB", "Actualizar Órbita"};
         new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Órbita Lite " + version()).setItems(q, new android.content.DialogInterface.OnClickListener() { public void onClick(android.content.DialogInterface d, int i) {
             if (i == 0) menu360();
             else if (i == 1) { closeDrawer(); if (auto != null) auto.elegir(); }
+            else if (i == 2) { closeDrawer(); if (camara != null) camara.informe(); }
             else new Upd(Lite.this, android.R.style.Theme_DeviceDefault_Dialog_Alert).check();
         } }).setNegativeButton("Cerrar", null).show();
     }
