@@ -22,7 +22,7 @@ const luzDe = new Map<unknown, string>(Object.entries(m.luces).map(([k, v]) => [
 // ---------- triángulos sueltos: posición y normal en coordenadas del carro ----------
 /** `c`: sombra pintada en cada punto del modelo (los rines la traen). */
 type Tri = { p: number[]; n: number[]; c: number[]; mat: number; nodo: number; adentro?: boolean };
-const mats: { clave: string; A: number[]; B: number[]; E: number[]; vidrio: boolean }[] = [], tris: Tri[] = [], forros: Tri[] = [], sombra: number[] = [];
+const mats: { clave: string; A: number[]; B: number[]; E: number[]; vidrio: boolean; exacto?: boolean }[] = [], tris: Tri[] = [], forros: Tri[] = [], sombra: number[] = [];
 const polarizada = (x: any) => x.type === 'MeshPhysicalMaterial' && x.transparent && x.opacity > 0.3;
 function material(x: any, nodo: number, adentro = false): number {
   const luz = luzDe.get(x) ?? '', dos = x.side === T.DoubleSide, basico = x.type === 'MeshBasicMaterial';
@@ -31,7 +31,7 @@ function material(x: any, nodo: number, adentro = false): number {
   // Lunas polarizadas: casi negras y sin transparencia. El parabrisas es claro (pedido del dueño): se exporta transparente y por él se ven el tablero, el timón y los asientos
   if (polarizada(x)) return mats.push({ clave, vidrio: false, A: [0.0035, 0.0042, 0.005, 0], B: [0.1, 0, 1, 3], E: [0, 0, 0, -1] }) - 1;
   const pintura = x === m.pintura, c = pintura ? new T.Color('#47474c') : adentro && x.metalness < 0.1 ? x.color.clone().multiplyScalar(x.roughness > 0.8 ? 2.2 : 3.4) : x.color, e = x.emissive ?? new T.Color(0);
-  i = mats.push({ clave, vidrio: !!x.transparent, A: [c.r, c.g, c.b, pintura ? 0.35 : basico ? 0 : x.metalness],
+  i = mats.push({ clave, vidrio: !!x.transparent, exacto: x.name === 'desempanador', A: [c.r, c.g, c.b, pintura ? 0.35 : basico ? 0 : x.metalness],
     B: [basico ? 1 : x.roughness, x.clearcoat ? 1 : 0, x.transparent ? x.opacity : 1, pintura ? 1 : dos ? 2 : 0],
     E: luz ? [e.r * x.userData.brillo, e.g * x.userData.brillo, e.b * x.userData.brillo, LUCES.indexOf(luz)] : [e.r * (x.emissiveIntensity ?? 0), e.g * (x.emissiveIntensity ?? 0), e.b * (x.emissiveIntensity ?? 0), -1] }) - 1;
   return i;
@@ -74,6 +74,7 @@ const antes = tris.length, lotes = new Map<string, Tri[]>();
 for (const t of tris) { const c = [0, 1, 2].map(k => (t.p[k]! + t.p[k + 3]! + t.p[k + 6]!) / 3), dentro = t.nodo === 0 && c[0]! > -1.7 && c[0]! < 0.75 && Math.abs(c[2]!) < 0.66 && c[1]! > 0.45 && c[1]! < 1.5 && !mats[t.mat]!.vidrio, k = [t.nodo, t.mat, !!t.adentro, dentro && !t.adentro].join(); const l = lotes.get(k) ?? []; lotes.set(k, l); l.push(t); }
 tris.length = 0;
 for (const [k, l] of lotes) {
+  if (mats[l[0]!.mat]!.exacto) { for (const x of l) tris.push(x); continue; } // los hilos del desempañador van tal cual el modelo: son más delgados que el error que se admite
   const dentro = k.endsWith('true'), ids = new Map<string, number>(), P: number[] = [], Q: number[] = [], K: number[] = [], I: number[] = [];
   for (const t of l) for (let i = 0; i < 3; i++) { const p = t.p.slice(i * 3, i * 3 + 3), n = t.n.slice(i * 3, i * 3 + 3), c = [...p.map(x => Math.round(x * 20000)), ...n.map(x => Math.round(x * 50)), Math.round(t.c[i]! * 40)].join(); let j = ids.get(c); if (j === undefined) { j = ids.size; ids.set(c, j); P.push(...p); Q.push(...n); K.push(t.c[i]!); } I.push(j); }
   const pos = Float32Array.from(P), escala = MeshoptSimplifier.getScale(pos, 3), fino = l[0]!.nodo >= 6, error = dentro ? 0.012 : l[0]!.adentro ? 0.003 : fino ? 0.0007 : 0.001, peso = dentro ? 0.1 : fino ? 0.8 : 0.6, AT = new Float32Array(K.length * 4); K.forEach((x, i) => { AT[i * 4] = Q[i * 3]!; AT[i * 4 + 1] = Q[i * 3 + 1]!; AT[i * 4 + 2] = Q[i * 3 + 2]!; AT[i * 4 + 3] = x; });
