@@ -33,8 +33,14 @@ final class Camara {
     private Bitmap imagen;
     private boolean quiere, visible, grabando, viva;
 
-    Camara(Context c, Surface pantalla, Grabador g, Aviso aviso) {
+    private final Tipo tipo;
+    private volatile int mira;
+    volatile int recibe = -1;
+    void mirar(int c) { h.post(() -> { if (c == mira) return; recibe = -1; mira = c; viva = false; faltan = 4; h.removeCallbacks(cuadro); h.postDelayed(cuadro, 700); }); }
+
+    Camara(Context c, Tipo tipo, int mira, Surface pantalla, Grabador g, Aviso aviso) {
         s = (Servicio) c;
+        this.tipo = tipo; this.mira = mira;
         this.pantalla = pantalla; this.g = g; this.aviso = aviso;
         if (s.cal == null) try { s.cal = new Calibracion(new String(leer("vista360/calibracion.json"), "UTF-8")); } catch (Exception e) { Registro.falla("calibración de ejemplo", e); }
         hilo.start(); h = new Handler(hilo.getLooper());
@@ -74,7 +80,7 @@ final class Camara {
         if (!quiere) return;
         if (imagen == null) try { byte[] d = leer("vista360/camaras.jpg"); imagen = BitmapFactory.decodeByteArray(d, 0, d.length); } catch (Exception e) { Registro.falla("foto de ejemplo", e); }
         if (imagen == null) { aviso.camara(false, "Esta versión de prueba no trae fotos"); return; }
-        if (!viva) { viva = true; aviso.camara(true, null); }
+        if (!viva) { viva = true; recibe = mira; aviso.camara(true, null); }
         if (!visible || faltan <= 0) return;
         faltan--;
         pintar(pantalla);
@@ -85,7 +91,8 @@ final class Camara {
         if (x == null || !x.isValid()) return;
         try {
             Canvas c = x.lockCanvas(null);   // no lockHardwareCanvas: ese usa el hilo que dibuja toda la interfaz, y si la imagen no se consume lo deja trabado (pantalla en negro)
-            c.drawBitmap(imagen, null, new RectF(0, 0, c.getWidth(), c.getHeight()), suave);
+            int alto = imagen.getHeight() / 4, y = Calibracion.FRANJA[mira] * alto;
+            c.drawBitmap(imagen, tipo.juntas ? null : new android.graphics.Rect(0, y, imagen.getWidth(), y + alto), new RectF(0, 0, c.getWidth(), c.getHeight()), suave);
             x.unlockCanvasAndPost(c);
         } catch (RuntimeException e) { Registro.falla("foto de ejemplo", e); }
     }
