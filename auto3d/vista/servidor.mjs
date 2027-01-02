@@ -56,6 +56,8 @@ const pasear = async x => {
     paseo.foto = x.foto; Object.assign(carro, JSON.parse(await readFile(join(FOTOS, `${x.foto}.json`), 'utf8')), { contacto: true, freno_mano: false });
   }
   if ('video' in x || 'foto' in x || 'anda' in x || 'salto' in x) await ordenar();
+  // elegir algo es para verlo: la cámara se abre, aunque ahí el carro esté en P y se cierre sola
+  if (x.video || x.foto) setTimeout(() => adb('shell', 'am', 'broadcast', '-a', 'pe.radio.rav4.lite.VISTA', '--ez', 'camara', 'true').catch(() => {}), 1100);
 };
 setInterval(async () => {
   if (estado().estado !== 'listo') { paseo.video = ''; puesto = false; puestos.clear(); return; }
