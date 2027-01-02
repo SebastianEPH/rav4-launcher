@@ -647,6 +647,7 @@ public class Lite extends Activity {
         new Cuadro(this, Tono::c).menu("Ajustes de Órbita", "Versión " + version().replaceFirst("(-local)?(-vista)?$", ""),
                 new Cuadro.Fila(Cuadro.COLORES, "Colores", colores.resumen(), () -> { closeDrawer(); colores.abrir(); }),
                 new Cuadro.Fila(Cuadro.CAMARA, "Cámara 360", "Cómo se abre, guías, grabaciones y calibración", this::menu360),
+                new Cuadro.Fila(Cuadro.OBD, "Avanzado", "Instalar driver, tipo de cámara y pruebas", () -> { closeDrawer(); startActivity(new Intent().setClassName(this, "pe.radio.orbita360.Menu").putExtra("pagina", "Avanzado")); }),
                 new Cuadro.Fila(Cuadro.OBD, "Adaptador OBD2", o == null ? "Se conecta solo" : o.fase == Obd.VIVO ? "Conectado al carro" : o.mensaje, () -> { closeDrawer(); if (auto != null) auto.elegir(); }),
                 new Cuadro.Fila(Cuadro.LUZ, "Comprobar luces", "Enciendes una por una y el carro dice cómo avisa cada una", () -> { closeDrawer(); probarLuces(0); }),
                 new Cuadro.Fila(Cuadro.INFORME, "Guardar informe", "Fotos y registros en el USB, para revisar una falla", () -> { closeDrawer(); if (camara != null) camara.informe(); }),
