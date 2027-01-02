@@ -54,6 +54,8 @@
         <!-- Órbita 360 (../orbita-360): la cámara. Se ve dentro del launcher, en su misma pantalla; estas son solo sus ventanas de ajustes y videos -->
         <activity android:name="pe.radio.orbita360.Menu" android:theme="@style/Camara" android:screenOrientation="landscape"
             android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation"/>
+        <activity android:name="pe.radio.orbita360.PruebaCamara" android:theme="@style/Camara" android:screenOrientation="landscape"
+            android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation"/>
         <activity android:name="pe.radio.orbita360.Grabaciones" android:theme="@style/Camara" android:screenOrientation="landscape"
             android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation"/>
         <service android:name="pe.radio.orbita360.Servicio" android:exported="false"/>

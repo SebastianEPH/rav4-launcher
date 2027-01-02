@@ -986,7 +986,7 @@ public class Lite extends Activity {
             if (aviso == null) aviso = new Aviso(Lite.this);
             Map<String, Object> otro = extra == null ? null : extra.puertas();
             if (camara != null) { if (otro != null) camara.avisar(otro, "R".equals(otro.get("marcha")), ((Number) otro.get("velocidad")).floatValue()); else camara.avisar(vivo() ? obd.v : null, enReversa(), curKmh); }
-            aviso.actualizar(otro != null ? otro : vivo() ? obd.v : null, otro != null ? ((Number) otro.get("velocidad")).floatValue() : curKmh, (camara != null && camara.abierta) || (extra == null || !extra.siempre()) && (visible || (otro != null ? "R".equals(otro.get("marcha")) : enReversa())));
+            aviso.actualizar(otro != null ? otro : vivo() ? obd.v : null, otro != null ? ((Number) otro.get("velocidad")).floatValue() : curKmh, (camara != null && camara.abierta) || Build.VERSION.SDK_INT >= 26 && pe.radio.orbita360.PruebaCamara.seVe() || (extra == null || !extra.siempre()) && (visible || (otro != null ? "R".equals(otro.get("marcha")) : enReversa())));
             h.postDelayed(this, otro != null ? 100 : 500);   // con el carro real no espera: el adaptador lo llama apenas cambia una puerta
         }
     };
