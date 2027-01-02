@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Carpeta, de trazo, como los demás íconos del launcher (Iconos.java) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="128dp" android:height="128dp" android:viewportWidth="32" android:viewportHeight="32">
+    <path android:strokeColor="#F2F5F7" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M5,23V9.5A2.5,2.5 0,0 1,7.5 7H12.5L15.5,10.5H24.5A2.5,2.5 0,0 1,27 13V23A2.5,2.5 0,0 1,24.5 25.5H7.5A2.5,2.5 0,0 1,5 23ZM5,15H27"/>
+</vector>

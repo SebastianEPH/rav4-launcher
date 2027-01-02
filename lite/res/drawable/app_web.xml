@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Navegador, de trazo, como los demás íconos del launcher (Iconos.java) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="128dp" android:height="128dp" android:viewportWidth="32" android:viewportHeight="32">
+    <path android:strokeColor="#F2F5F7" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M5.5,16a10.5,10.5 0,1 0,21.0 0a10.5,10.5 0,1 0,-21.0 0M5.5,16H26.5M16,5.5C12.8,8.5 11.4,12 11.4,16S12.8,23.5 16,26.5C19.2,23.5 20.6,20 20.6,16S19.2,8.5 16,5.5Z"/>
+</vector>

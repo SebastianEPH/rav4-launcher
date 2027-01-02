@@ -58,8 +58,6 @@ public class Lite extends Activity {
     private static final String BANDS = "7:90,19:55,22:25";
     private static final String[] PROJECTION_KEYS = {"carlink", "carplay", "android auto", "androidauto",
             "zlink", "mirror", "autokit", "tlink", "easyconn", "carbit", "phonelink", "screen cast", "airplay"};
-    private static final String[] HIDDEN = {"com.ivicar.avm", "com.nwd.guidebookskin", "com.nwd.appmall", "com.nwd.can.setting",
-            "salvapantalla", "screensaver", "protector", "cd coche", "car cd", "instrucciones", "appstore", "datos del autom"};
     private static final int COLS = 5, ROWS = 3, PER_PAGE = COLS * ROWS;
     private static final int TXT = 0xFFFFFFFF, DIM = 0x99FFFFFF, CARD = 0xD10E1016;
 
@@ -83,6 +81,8 @@ public class Lite extends Activity {
     // datos
     private static final class App {
         final String label, pkg, cls; volatile Drawable icon;
+        /** Ícono nuestro: cambia de color con la pantalla. */
+        boolean propio;
         App(String l, String p, String c) { label = l; pkg = p; cls = c; }
     }
     private volatile List<App> apps = new ArrayList<App>();
@@ -492,10 +492,8 @@ public class Lite extends Activity {
                 String pkg = r.activityInfo.packageName;
                 if (pkg.equals(getPackageName())) continue;
                 String label = String.valueOf(r.loadLabel(pm));
-                String s = (pkg + " " + label).toLowerCase(Locale.ROOT);
-                boolean hide = false;
-                for (String k : HIDDEN) if (s.contains(k)) { hide = true; break; }
-                if (!hide) out.add(new App(label, pkg, r.activityInfo.name));
+                if (Iconos.oculta(pkg, r.activityInfo.name, label)) continue;
+                out.add(new App(label, pkg, r.activityInfo.name));
             }
             final Collator col = Collator.getInstance(new Locale("es"));
             Collections.sort(out, new Comparator<App>() { public int compare(App a, App b) { return col.compare(a.label, b.label); } });
@@ -516,6 +514,8 @@ public class Lite extends Activity {
     }
 
     private Drawable loadIcon(PackageManager pm, App a) {
+        int mio = Iconos.propio(a.pkg, a.cls);
+        if (mio != 0) { a.propio = true; return getDrawable(mio).mutate(); }
         try { return pm.getActivityIcon(new ComponentName(a.pkg, a.cls)); } catch (Exception e) { return null; }
     }
 
@@ -767,7 +767,7 @@ public class Lite extends Activity {
             final App a = list.get(idx);
             t.setVisibility(View.VISIBLE);
             ((ImageView) t.getChildAt(0)).setImageDrawable(a.icon);
-            if (a.pkg.equals(getPackageName()) && a.icon != null) a.icon.setTint(Tono.c(0xFFF2F5F7));   // los de Ajustes y Cam son nuestros y van con la pantalla; los de las apps no se tocan
+            if ((a.propio || a.pkg.equals(getPackageName())) && a.icon != null) a.icon.setTint(Tono.c(0xFFF2F5F7));   // los nuestros (Iconos) van con la pantalla; los de las apps no se tocan
             TextView l = (TextView) t.getChildAt(1);
             l.setText(a.label);
             l.setShadowLayer(Tono.claro() ? 0 : dp(3), 0, dp(1), 0xCC000000);   // etiqueta sin fondo; sobre oscuro, con sombra

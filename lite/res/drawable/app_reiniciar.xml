@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Reiniciar, de trazo, como los demás íconos del launcher (Iconos.java) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="128dp" android:height="128dp" android:viewportWidth="32" android:viewportHeight="32">
+    <path android:strokeColor="#F2F5F7" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M25.5,16A9.5,9.5 0,1 1,22.2 8.8M22.6,4.5V9.2H17.9"/>
+</vector>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La radio con el teléfono delante, de trazo, como los demás íconos del launcher (Iconos.java) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="128dp" android:height="128dp" android:viewportWidth="32" android:viewportHeight="32">
+    <path android:strokeColor="#F2F5F7" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M16,21.5H8.5A2.5,2.5 0,0 1,6 19V10A2.5,2.5 0,0 1,8.5 7.5H23.5A2.5,2.5 0,0 1,26 10V11M11,25H16M21.4,14.5H24.6a1.9,1.9 0,0 1,1.9 1.9V24.1a1.9,1.9 0,0 1,-1.9 1.9H21.4a1.9,1.9 0,0 1,-1.9 -1.9V16.4a1.9,1.9 0,0 1,1.9 -1.9ZM22.9,23.2H23.1"/>
+</vector>

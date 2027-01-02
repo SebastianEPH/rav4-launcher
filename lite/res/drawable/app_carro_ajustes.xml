@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Carro con controles, de trazo, como los demás íconos del launcher (Iconos.java) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="128dp" android:height="128dp" android:viewportWidth="32" android:viewportHeight="32">
+    <path android:strokeColor="#F2F5F7" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M6,13.5L8.3,7.4A2.2,2.2 0,0 1,10.4 6H21.6A2.2,2.2 0,0 1,23.7 7.4L26,13.5M7.5,12H24.5A2.5,2.5 0,0 1,27 14.5V18H5V14.5A2.5,2.5 0,0 1,7.5 12ZM9,15H11M21,15H23M5,24H11.2M15.8,24H27M11.2,24a2.3,2.3 0,1 0,4.6 0a2.3,2.3 0,1 0,-4.6 0"/>
+</vector>
