@@ -30,7 +30,7 @@ async function capturar(nota) {
   let ojo = null; try { ojo = JSON.parse(String(await adb('exec-out', 'cat', `${FILES}/vista/reglas.json`))); } catch { }
   const x = { n, hora: new Date().toLocaleTimeString('es-PE'), video: paseo.video, foto: paseo.foto, pos: paseo.pos, cal: paseo.cal, mirada: ojo?.mirada ?? null, abierta: !!ojo?.abierta, carro: { ...carro }, nota: String(nota ?? '').slice(0, 500) };
   await writeFile(join(d, 'datos.json'), JSON.stringify(x, null, 1));
-  if (paseo.video) execFile('ffmpeg', ['-v', 'error', '-y', '-ss', String(paseo.pos), '-i', join(VIDEOS, `${paseo.video}.mp4`), '-frames:v', '1', join(d, 'camaras.png')], () => {});
+  if (paseo.video) execFile('ffmpeg', ['-v', 'error', '-y', '-ss', String(Math.max(0, paseo.pos - 4)), '-i', join(VIDEOS, `${paseo.video}.mp4`), '-t', String(Math.min(4, paseo.pos) + .02), '-fps_mode', 'passthrough', '-update', '1', join(d, 'camaras.png')]   /* el último cuadro hasta ese momento: el video tiene huecos */, () => {});
   else if (paseo.foto) await copyFile(join(FOTOS, `${paseo.foto}.png`), join(d, 'camaras.png'));
   return x;
 }
