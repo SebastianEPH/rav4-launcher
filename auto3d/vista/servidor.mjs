@@ -1,7 +1,7 @@
 // Vista previa del launcher en el navegador: npm run vista → http://localhost:4180
 // Muestra los archivos reales de assets/web, recarga sola al cambiarlos y guarda las notas en vista/notas.md.
 import { createServer } from 'node:http';
-import { appendFile, copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, copyFile, mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { watch } from 'node:fs';
 import { extname, join, normalize, sep } from 'node:path';
@@ -34,16 +34,22 @@ async function capturar(nota) {
   else if (paseo.foto) await copyFile(join(FOTOS, `${paseo.foto}.png`), join(d, 'camaras.png'));
   return x;
 }
-const ordenar = () => adb('shell', `printf '%s\n%s\n%s\n' '${paseo.video ? 'video.mp4' : ''}' '${paseo.anda ? 'anda' : 'pausa'}' '${paseo.salto}' > ${FILES}/vista/video.txt`);
+/** Cada video tiene su archivo en el emulador: cambiar es solo decir cuál. Se copian todos al encender. */
+const archivo = v => `v${parseInt(v, 10)}.mp4`, puestos = new Set();
+const copiar = async v => { if (puestos.has(v)) return; const f = join(VIDEOS, `${v}.mp4`), d = `${FILES}/vista/${archivo(v)}`, n = (await stat(f)).size;
+  if (String(await adb('shell', `stat -c %s ${d} 2>/dev/null; true`)).trim() !== String(n)) await new Promise((si, no) => execFile(ADB, ['-s', `emulator-${process.env.EMU ?? 5554}`, 'push', f, d], { timeout: 60000 }, e => (e ? no(e) : si()))); puestos.add(v); };
+/** Las órdenes van de a una: con varios toques seguidos se pisaban. */
+let fila = Promise.resolve();
+const enFila = f => (fila = fila.then(f).catch(e => console.log(`paseo: ${e.message}`)));
+const ordenar = () => adb('shell', `printf '%s\n%s\n%s\n' '${paseo.video ? archivo(paseo.video) : ''}' '${paseo.anda ? 'anda' : 'pausa'}' '${paseo.salto}' > ${FILES}/vista/video.txt`);
 const pasear = async x => {
   if (typeof x.cal === 'string' && (await readdir(CALS)).includes(x.cal)) { await adb('push', join(CALS, x.cal), `${FILES}/calibracion.json`); await adb('shell', `touch ${FILES}/calibracion.json`); paseo.cal = x.cal; }
   if (typeof x.datos === 'boolean') paseo.datos = x.datos;
   if (typeof x.anda === 'boolean') paseo.anda = x.anda;
-  if (Number.isFinite(x.salto)) { paseo.salto = `${Math.max(0, x.salto)} ${++paseo.turno}`; paseo.pos = x.salto; }
+  if (Number.isFinite(x.salto) && !x.video) { paseo.salto = `${Math.max(0, x.salto)} ${++paseo.turno}`; paseo.pos = x.salto; }
   if (x.video === '') { paseo.video = ''; } else if (typeof x.video === 'string' && (await readdir(VIDEOS)).includes(`${x.video}.mp4`)) {
-    paseo.video = ''; await ordenar(); await new Promise(r => setTimeout(r, 900));   // que suelte el anterior antes de cambiar el archivo
-    await new Promise((si, no) => execFile(ADB, ['-s', `emulator-${process.env.EMU ?? 5554}`, 'push', join(VIDEOS, `${x.video}.mp4`), `${FILES}/vista/video.mp4`], { timeout: 60000 }, e => (e ? no(e) : si())));
-    ruta = JSON.parse(await readFile(join(VIDEOS, `${x.video}.json`), 'utf8')); Object.assign(paseo, { foto: '', video: x.video, anda: true, pos: 0, datos: true, salto: `0 ${++paseo.turno}` });
+    await copiar(x.video);
+    ruta = JSON.parse(await readFile(join(VIDEOS, `${x.video}.json`), 'utf8')); Object.assign(paseo, { foto: '', video: x.video, ultimo: x.video, anda: true, pos: x.salto ?? 0, datos: true, salto: `${x.salto ?? 0} ${++paseo.turno}` });
   }
   if (typeof x.foto === 'string' && (await readdir(FOTOS)).includes(`${x.foto}.png`)) {
     paseo.video = ''; await adb('push', join(FOTOS, `${x.foto}.png`), `${FILES}/vista/camaras.png`); await adb('shell', `touch ${FILES}/vista/camaras.png`);
@@ -52,11 +58,11 @@ const pasear = async x => {
   if ('video' in x || 'foto' in x || 'anda' in x || 'salto' in x) await ordenar();
 };
 setInterval(async () => {
-  if (estado().estado !== 'listo') { paseo.video = ''; puesto = false; return; }
+  if (estado().estado !== 'listo') { paseo.video = ''; puesto = false; puestos.clear(); return; }
   // solo el paseo más nuevo, con la última calibración (pedido del dueño: nada de fotos ni calibraciones de antes)
-  if (!puesto) { puesto = true; const v = (await readdir(VIDEOS).catch(() => [])).filter(n => n.endsWith('.mp4')).sort(), k = (await readdir(CALS).catch(() => [])).filter(n => n.endsWith('.json')).sort(); try { await pasear({ cal: k.at(-1), video: (v.find(n => n.includes('Avenida')) ?? v[0])?.slice(0, -4) }); } catch (e) { console.log(`paseo: ${e.message}`); } return; }
+  if (!puesto) { puesto = true; enFila(async () => { const v = (await readdir(VIDEOS).catch(() => [])).filter(n => n.endsWith('.mp4')).sort(), k = (await readdir(CALS).catch(() => [])).filter(n => n.endsWith('.json')).sort(); try { await pasear({ cal: k.at(-1), video: (v.find(n => n.includes('Avenida')) ?? v[0])?.slice(0, -4) }); } catch (e) { console.log(`paseo: ${e.message}`); } for (const n of v) await copiar(n.slice(0, -4)).catch(e => console.log(`copiar: ${e.message}`)); }); return; }
   if (!paseo.video) return;
-  try { const [p, d] = String(await adb('exec-out', 'cat', `${FILES}/vista/pos.txt`)).split(' ').map(Number); if (Number.isFinite(p)) { paseo.pos = p; paseo.dura = d; } } catch { return; }
+  try { const [p, d, q] = String(await adb('exec-out', 'cat', `${FILES}/vista/pos.txt`)).split(' ').map((x, i) => (i < 2 ? Number(x) : x.trim())); if (Number.isFinite(p) && q === archivo(paseo.video)) { paseo.pos = p; paseo.dura = d; } } catch { return; }
   if (paseo.datos) { const a = {}; for (const [t, v] of ruta) { if (t > paseo.pos) break; Object.assign(a, v); } Object.assign(carro, a, { contacto: true, freno_mano: false, rpm: 800 + (a.velocidad ?? 0) * 40 }); }
 }, 400).unref();
 const oyentes = new Set();
@@ -123,7 +129,7 @@ createServer(async (q, r) => {
       if (q.method === 'POST') {
         if (!/^application\/json/.test(q.headers['content-type'] ?? '')) { r.writeHead(415).end(); return; }
         let c = ''; for await (const t of q) { c += t; if (c.length > 300) { r.writeHead(413).end(); return; } }
-        await pasear(JSON.parse(c)).catch(e => console.log(`paseo: ${e.message}`));
+        const x = JSON.parse(c); await enFila(() => pasear(x));
       }
       const videos = (await readdir(VIDEOS).catch(() => [])).filter(n => n.endsWith('.mp4')).map(n => n.slice(0, -4)).sort(), cals = (await readdir(CALS).catch(() => [])).filter(n => n.endsWith('.json')).sort();
       r.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify({ ...paseo, videos, cals, carro, fotos: (await readdir(FOTOS).catch(() => [])).filter(n => n.endsWith('.png')).map(n => n.slice(0, -4)).sort(), capturas: await capturas() })); return;
