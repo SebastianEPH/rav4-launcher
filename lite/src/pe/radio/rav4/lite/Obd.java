@@ -214,7 +214,7 @@ final class Obd implements Runnable {
             else if (!pausado) { if (actual != null && fallas % 2 == 1) try { actual.fetchUuidsWithSdp(); } catch (RuntimeException x) { } dormir(3000); }
         }
         cerrar();
-        synchronized (registro) { try { if (archivo != null) archivo.close(); } catch (IOException e) { } archivo = null; }
+        synchronized (registro) { final FileWriter w = archivo; archivo = null; if (w != null) lapiz.execute(new Runnable() { public void run() { try { w.close(); } catch (IOException e) { } } }); }
     }
 
     /** Sin el carro encendido no hay nada que oír: se suelta para que el adaptador se duerma, y se vuelve a probar cada tanto o apenas algo avise. */
@@ -784,10 +784,15 @@ final class Obd implements Runnable {
         } catch (Exception e) { lucesN = Integer.MAX_VALUE; }
     }
 
-    private void escribirArchivo(String l, boolean ya) {
+    private final java.util.concurrent.ThreadPoolExecutor lapiz = new java.util.concurrent.ThreadPoolExecutor(1, 1, 5, java.util.concurrent.TimeUnit.SECONDS, new java.util.concurrent.LinkedBlockingQueue<Runnable>(4000));
+    { lapiz.allowCoreThreadTimeOut(true); }
+    private void escribirArchivo(final String l, final boolean ya) {
         if (archivo == null && previo.length() < 60000) previo.append(l).append('\n');
         if (archivo == null || escrito > 5000000) return;
-        try { archivo.write(l + "\n"); escrito += l.length() + 1; if (ya) archivo.flush(); } catch (IOException e) { archivo = null; }
+        escrito += l.length() + 1;
+        final FileWriter w = archivo;
+        // en su propio hilo: el USB se queda a ratos varios segundos sin aceptar datos, y quien escribe aquí es quien escucha al carro
+        try { lapiz.execute(new Runnable() { public void run() { try { w.write(l + "\n"); if (ya) w.flush(); } catch (IOException e) { synchronized (registro) { if (archivo == w) archivo = null; } } } }); } catch (java.util.concurrent.RejectedExecutionException e) { }
     }
 
     private void dormir(long ms) {
