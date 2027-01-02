@@ -26,7 +26,7 @@ final class Version {
         final android.os.Handler h = new android.os.Handler(); final java.io.File f = new java.io.File(a.getExternalFilesDir(null), "vista/reglas.json");
         f.getParentFile().mkdirs();
         h.post(new Runnable() { String antes = ""; @Override public void run() {
-            String s = pe.radio.orbita360.Servicio.reglasJson().replaceFirst("\\}$", ",\"carro\":\"" + a.porqueCarro() + "\"}");
+            String s = pe.radio.orbita360.Servicio.reglasJson().replaceFirst("\\}$", ",\"carro\":\"" + a.porqueCarro() + "\",\"mirada\":" + java.util.Arrays.toString(a.mirada()) + "}");
             if (!s.equals(antes)) try (java.io.FileOutputStream o = new java.io.FileOutputStream(f)) { o.write(s.getBytes("UTF-8")); antes = s; } catch (java.io.IOException e) { }
             h.postDelayed(this, 300);
         } });

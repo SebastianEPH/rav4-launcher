@@ -700,6 +700,7 @@ public class Lite extends Activity {
 
     /** Por qué el carro se ve desde donde se ve. */
     String porqueCarro() { return auto == null ? "" : auto.carro().porque(); }
+    float[] mirada() { return camara == null ? null : camara.mirada(); }
 
     Colores colores;
     private static int minuto() { Calendar c = Calendar.getInstance(); return Version.minuto(c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE)); }

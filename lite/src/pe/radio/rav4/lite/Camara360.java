@@ -112,6 +112,8 @@ final class Camara360 implements Vista360.Anfitrion {
     void alLauncher() { devolver = false; salir(); }
 
     void barra() { vista.alternarBarra(); }
+    /** Desde dónde se está mirando el lugar en 3D: 6 números si el carro está en su sitio (Escena.sitioAhora), 3 si se entró con el botón 3D (Escena.girada), o null. */
+    float[] mirada() { if (!abierta) return null; float[] s = escena.sitioAhora(); return s != null ? s : escena.girada(); }
 
     @Override public void alMenu() { enMenu = true; }
     @Override public android.view.SurfaceView dibujo() { return carro; }

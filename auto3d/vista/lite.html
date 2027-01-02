@@ -6,7 +6,7 @@
 <style>
 * { box-sizing: border-box; margin: 0; }
 body { background: #1b2025; color: #eef2f4; font: 15px/1.45 -apple-system, "Segoe UI", sans-serif; padding: 18px; }
-main { max-width: 1680px; margin: 0 auto; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr) 340px; align-items: start; }
+main { max-width: 1900px; margin: 0 auto; display: grid; gap: 16px; grid-template-columns: 270px minmax(0, 1fr) 300px; align-items: start; }
 .pantalla { text-align: center; }
 canvas { width: min(100%, calc((100vh - 250px) * 1.6)); min-width: min(100%, 640px); aspect-ratio: 1.6; border-radius: 14px; border: 8px solid #0c0f11; background: #0c0f11; touch-action: none; cursor: pointer; user-select: none; }
 #energia { display: flex; align-items: center; gap: 14px; margin-top: 10px; text-align: left; } #t { color: #c3ccd1; font-size: 14px; } #llave { font-weight: 600; padding: 10px 22px; min-width: 130px; } #llave.prender { background: #2f9e5b; border-color: #2f9e5b; } #llave:disabled { opacity: .6; cursor: default; }
@@ -22,13 +22,25 @@ button[aria-pressed=true] { background: #f2b23a; border-color: #f2b23a; color: #
 label { display: grid; grid-template-columns: 84px 1fr 68px; gap: 8px; align-items: center; font-size: 14px; margin-bottom: 8px; } output { text-align: right; font-variant-numeric: tabular-nums; } input { width: 100%; accent-color: #f2b23a; }
 ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; font-size: 14px; } li { padding: 5px 8px; border-radius: 6px; color: #b4bdc3; } li[aria-current] { background: #f2b23a; color: #1c1f21; font-weight: 600; } li small { display: block; font-weight: 400; opacity: .85; }
 @media (max-width: 1000px) { main { grid-template-columns: 1fr; } #ahora { grid-template-columns: 1fr; } }
+#paseo .lista { display: grid; gap: 6px; } #paseo .lista button { text-align: left; } #paseo .lista + .f { margin-top: 9px; } .grande { width: 100%; font-weight: 700; font-size: 16px; padding: 12px; background: #2f7fd6; border-color: #2f7fd6; } .grande:hover { background: #3c8ce2; } .grande:disabled { opacity: .6; }
+#aviso { font-size: 13px; color: #8fd0a4; min-height: 20px; margin-top: 6px; } #seg, #dato { font-size: 13px; color: #a9b4bb; margin: 4px 0 8px; font-variant-numeric: tabular-nums; }
+#fotos { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; } #fotos button { padding: 3px; font-size: 12px; } #fotos img { width: 100%; border-radius: 6px; display: block; }
+#capturas { display: grid; gap: 9px; } .cap { background: #1f262b; border-radius: 10px; padding: 7px; } .cap button { padding: 0; border: 0; background: none; width: 100%; text-align: left; } .cap img { width: 100%; border-radius: 7px; display: block; } .cap b { display: block; font-size: 14px; margin: 5px 2px 1px; } .cap small { color: #a9b4bb; margin: 0 2px; } .cap textarea { width: 100%; margin-top: 6px; background: #2b343a; color: #eef2f4; border: 1px solid #4b5862; border-radius: 7px; font: inherit; font-size: 13px; padding: 6px 8px; resize: vertical; min-height: 38px; }
 </style>
 </head>
 <body>
 <main>
+<section id="paseo" aria-label="Cámaras 360">
+  <h2>Cámaras 360</h2>
+  <button id="captura" class="grande">Tomar captura</button><div id="aviso" role="status"></div>
+  <h3>Videos de tu paseo de hoy</h3><div class="lista" id="videos"></div>
+  <div class="f"><button id="anda" style="flex:1">Detener el video</button><button id="menos" aria-label="Un segundo atrás">−1 s</button><button id="mas" aria-label="Un segundo adelante">+1 s</button></div>
+  <input type="range" id="pos" min="0" max="180" step="0.5" value="0" aria-label="Momento del video" style="margin-top:10px"><div id="seg"></div>
+  <div class="f"><button id="reales">Datos reales del paseo</button></div><div id="dato"></div>
+  <h3>Fotos que tomaste manejando</h3><div id="fotos"></div>
+  <h3>Tus capturas</h3><div id="capturas"></div>
+</section>
 <div class="pantalla"><canvas id="p" width="1280" height="800" aria-label="Pantalla de Órbita Lite"></canvas><div id="energia"><button id="llave">Encender</button><span id="t" role="status"></span></div>
-  <section id="paseo" hidden style="margin-top:12px;text-align:left"><h2>Tu paseo del 2 de enero, en vivo</h2><div class="f" id="videos"></div>
-    <div class="f" style="align-items:center"><button id="anda">Pausa</button><input type="range" id="pos" min="0" max="180" step="1" value="0" aria-label="Momento del video" style="flex:1;min-width:160px"><output id="seg"></output></div><h3>Datos del carro</h3><div class="f"><button id="reales">Los reales del paseo</button><span id="dato" style="align-self:center;color:#c3ccd1"></span></div></section>
   <div id="ahora"><div><small>Cámara 360</small><span id="porque" role="status"></span></div><div><small>Carro del inicio</small><span id="porqueCarro" role="status"></span></div></div></div>
 <section aria-label="Manejar">
   <h2>Manejar</h2>
@@ -104,18 +116,29 @@ boton('#elegir', 'Abrir los colores', () => poner('/vista', { colores: true }));
 let reglas = ''; const verReglas = async () => { try { if (document.hidden || document.querySelector('#llave').textContent !== 'Apagar') throw 0; const t = await (await fetch('/reglas')).text(); if (t !== reglas) { reglas = t; const o = JSON.parse(t); $('#porque').textContent = (o.abierta ? 'Abierta. ' : 'Cerrada. ') + (o.porque || ''); $('#porqueCarro').textContent = o.carro ?? ''; document.querySelectorAll('#listaCarro li').forEach(l => { if ((o.carro ?? '').includes(l.dataset.r)) l.setAttribute('aria-current', 'true'); else l.removeAttribute('aria-current'); }); $('#lista').replaceChildren(...o.lista.map((x, i) => { const l = document.createElement('li'), m = document.createElement('small'); l.textContent = `${i + 1}. ${x.cuando}`; m.textContent = x.hace; l.append(m); if (x.id === o.regla) l.setAttribute('aria-current', 'true'); return l; })); } } catch { } setTimeout(verReglas, 700); }; verReglas();
 { const PASOS = [['Enciendo el carro', { marcha: 'P', freno_mano: true, velocidad: 0, direccional: 'Apagada', emergencia: false }], ['Suelto el freno de mano', { freno_mano: false }], ['Reversa', { marcha: 'R', velocidad: 4 }], ['Neutro', { marcha: 'N', velocidad: 0 }], ['Adelante, despacio', { marcha: 'D', velocidad: 8 }], ['Otra reversa', { marcha: 'R', velocidad: 3 }], ['Adelante otra vez', { marcha: 'D', velocidad: 6 }], ['Neutro', { marcha: 'N', velocidad: 0 }], ['Freno de mano: terminé', { freno_mano: true }]];
   let n = 0; const b = $('#cochera'), t = b.textContent; b.onclick = () => { if (n >= PASOS.length) { n = 0; b.textContent = t; return; } cambia(PASOS[n][1]); n++; b.textContent = n < PASOS.length ? `${n}. ${PASOS[n - 1][0]}  ›  sigue: ${PASOS[n][0]}` : `${n}. ${PASOS[n - 1][0]}  ›  empezar de nuevo`; }; }
-// ---------- el paseo ----------
-{ let hecho = false, mueve = false; const manda = async (x, b) => { if (b) b.disabled = true; try { await fetch('/paseo', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(x) }); } catch { } if (b) b.disabled = false; mira(); };
-  const reloj = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-  const mira = async () => { let e; try { e = await (await fetch('/paseo')).json(); } catch { return; }
-    if (!e.videos.length) return; $('#paseo').hidden = false;
-    if (!hecho) { hecho = true; for (const v of e.videos) { const b = boton('#videos', v.replace(/^\d+ /, ''), () => manda({ video: v }, b)); b.dataset.n = v; } }
-    for (const b of document.querySelectorAll('#videos button')) b.setAttribute('aria-pressed', String(b.dataset.n === e.video));
-    $('#anda').textContent = e.anda ? 'Pausa' : 'Seguir'; $('#anda').onclick = () => manda({ anda: !e.anda }); $('#reales').setAttribute('aria-pressed', String(e.datos && !!e.video));
-    if (!mueve) { $('#pos').max = e.dura || 180; $('#pos').value = e.pos; $('#seg').value = `${reloj(e.pos)} de ${reloj(e.dura)}`; }
-    if (e.video && e.datos) { Object.assign(c, e.carro); pinta(); } $('#dato').textContent = `${e.carro.velocidad} km/h · ${e.carro.marcha}${e.carro.direccional === 'Apagada' ? '' : ' · ' + e.carro.direccional}`; };
-  $('#pos').oninput = e => { mueve = true; $('#seg').value = reloj(+e.target.value); }; $('#pos').onchange = async e => { await manda({ salto: +e.target.value }); setTimeout(() => { mueve = false; }, 900); };
-  $('#reales').onclick = () => manda({ datos: true }); mira(); setInterval(() => { if (!document.hidden) mira(); }, 600); }
+// ---------- cámaras 360: videos, fotos y capturas ----------
+{ const json = (ruta, x) => fetch(ruta, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(x) }), reloj = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`, corto = v => v.replace(/^\d+ /, ''), hora = f => f.replaceAll('-', ':');
+  let hecho = false, mueve = false, e = {}, vistas = '', ocupado = 0;
+  const manda = async (x, b) => { ocupado++; if (b) b.disabled = true; try { await json('/paseo', x); } catch { } if (b) b.disabled = false; ocupado--; await mira(); };
+  const pintaCapturas = () => { const k = e.capturas.map(x => x.n).join(); if (k === vistas) return; vistas = k; $('#capturas').replaceChildren(...e.capturas.map(x => {
+      const d = document.createElement('div'), b = document.createElement('button'), i = new Image(), t = document.createElement('b'), s = document.createElement('small'), n = document.createElement('textarea'); d.className = 'cap';
+      i.src = `/capturas/${x.n}.png`; i.alt = ''; t.textContent = `Captura ${x.n}`; s.textContent = x.video ? `${corto(x.video)} · ${reloj(x.pos)}` : x.foto ? `Foto de las ${hora(x.foto)}` : 'Sin video';
+      b.title = 'Volver a este momento'; b.append(i, t, s); b.onclick = async () => { if (x.video) { if (e.video !== x.video) await manda({ video: x.video }, b); await manda({ salto: x.pos, anda: false }, b); } else if (x.foto) await manda({ foto: x.foto }, b); };
+      n.placeholder = '¿Qué está mal aquí?'; n.value = x.nota; n.setAttribute('aria-label', `Nota de la captura ${x.n}`); n.onchange = () => json('/captura', { n: x.n, nota: n.value });
+      d.append(b, n); return d; })); if (!e.capturas.length) $('#capturas').textContent = 'Todavía no hay ninguna.'; };
+  const mira = async () => { if (ocupado) return; try { e = await (await fetch('/paseo')).json(); } catch { return; }
+    if (!hecho) { hecho = true; for (const v of e.videos) { const b = boton('#videos', corto(v), () => manda({ video: v }, b)); b.dataset.n = v; }
+      for (const f of e.fotos) { const b = boton('#fotos', '', () => manda({ foto: f }, b)), i = new Image(); i.src = `/fotos/${f}.jpg`; i.alt = ''; b.dataset.n = f; b.append(i, hora(f)); } }
+    for (const b of document.querySelectorAll('#videos button')) b.setAttribute('aria-pressed', String(b.dataset.n === e.video)); for (const b of document.querySelectorAll('#fotos button')) b.setAttribute('aria-pressed', String(b.dataset.n === e.foto));
+    for (const q of ['#anda', '#menos', '#mas', '#pos', '#reales']) $(q).disabled = !e.video;
+    $('#anda').textContent = e.anda ? 'Detener el video' : 'Seguir el video'; $('#reales').setAttribute('aria-pressed', String(e.datos && !!e.video));
+    if (!mueve) { $('#pos').max = e.dura || 180; $('#pos').value = e.pos; $('#seg').textContent = e.video ? `${reloj(e.pos)} de ${reloj(e.dura)}${e.anda ? '' : ' · detenido'}` : e.foto ? 'Viendo una foto' : ''; }
+    if (e.video && e.datos) { Object.assign(c, e.carro); pinta(); } $('#dato').textContent = `${e.carro.velocidad} km/h · ${e.carro.marcha}${e.carro.direccional === 'Apagada' ? '' : ' · ' + e.carro.direccional}`; pintaCapturas(); };
+  $('#anda').onclick = () => manda({ anda: !e.anda }); $('#menos').onclick = () => manda({ salto: Math.max(0, e.pos - 1), anda: false }); $('#mas').onclick = () => manda({ salto: Math.min(e.dura - .5, e.pos + 1), anda: false });
+  $('#pos').oninput = x => { mueve = true; $('#seg').textContent = reloj(+x.target.value); }; $('#pos').onchange = async x => { await manda({ salto: +x.target.value }); setTimeout(() => { mueve = false; }, 900); };
+  $('#reales').onclick = () => manda({ datos: true });
+  $('#captura').onclick = async () => { const b = $('#captura'); b.disabled = true; $('#aviso').textContent = 'Guardando…'; try { const d = await (await json('/captura', {})).json(); $('#aviso').textContent = `Guardada: captura ${d.n}`; } catch { $('#aviso').textContent = 'No se pudo. ¿Está encendido el emulador?'; } b.disabled = false; mira(); };
+  mira(); setInterval(() => { if (!document.hidden) mira(); }, 600); }
 boton('#maniobra', 'Abrir la cámara', () => poner('/vista', { camara: true })); boton('#maniobra', 'Volver al inicio', () => poner('/vista', { camara: false }));
 boton('#recorridos', 'Tráfico lento', () => { parar(); const G = [[0, { ...cero, marcha: 'D', freno_mano: false, velocidad: 40, rpm: 1700 }], [3, { velocidad: 15 }], [5, { velocidad: 5, rpm: 900 }], [9, { velocidad: 20 }], [12, { velocidad: 3 }], [15, { velocidad: 24 }], [18, { velocidad: 32, rpm: 1700 }], [24, { ...cero }]]; pasos = G.map(([t, x]) => setTimeout(() => cambia(x), t * 1000)); });
 boton('#recorridos', 'Estacionarme', () => { parar(); const G = [[0, { ...cero, marcha: 'D', freno_mano: false, velocidad: 15, direccional: 'Derecha' }], [5, { velocidad: 0, freno: true, direccional: 'Apagada' }], [7, { marcha: 'R', freno: false, velocidad: 4, volante: -300 }], [12, { volante: 200 }], [16, { velocidad: 0, volante: 0, freno: true }], [18, { marcha: 'P', freno: false, freno_mano: true }], [23, { puerta_di: true }], [27, { ...cero }]]; pasos = G.map(([t, x]) => setTimeout(() => cambia(x), t * 1000)); });

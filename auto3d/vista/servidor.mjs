@@ -1,7 +1,7 @@
 // Vista previa del launcher en el navegador: npm run vista → http://localhost:4180
 // Muestra los archivos reales de assets/web, recarga sola al cambiarlos y guarda las notas en vista/notas.md.
 import { createServer } from 'node:http';
-import { appendFile, readdir, readFile } from 'node:fs/promises';
+import { appendFile, copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { watch } from 'node:fs';
 import { extname, join, normalize, sep } from 'node:path';
@@ -18,8 +18,22 @@ const ADB = `${process.env.ANDROID_SDK_ROOT ?? '/opt/homebrew/share/android-comm
 const adb = (...a) => new Promise((si, no) => execFile(ADB, ['-s', `emulator-${process.env.EMU ?? 5554}`, ...a], { encoding: 'buffer', maxBuffer: 2e7, timeout: 15000 }, (e, d) => (e ? no(e) : si(d))));
 // ---------- los videos de un paseo, como si fueran la cámara en vivo. Se preparan con ../orbita-360/vista/paseo.py y no se suben ----------
 const VIDEOS = fileURLToPath(new URL('../../../orbita-360/vista/datos/videos/', import.meta.url)), CALS = fileURLToPath(new URL('../../../config-360-rav4/calibraciones/', import.meta.url));
-const FILES = '/sdcard/Android/data/pe.radio.rav4.lite/files', paseo = { video: '', anda: true, pos: 0, dura: 0, datos: true, cal: '', turno: 0, salto: '0 0' };
+const FILES = '/sdcard/Android/data/pe.radio.rav4.lite/files', paseo = { video: '', foto: '', anda: true, pos: 0, dura: 0, datos: true, cal: '', turno: 0, salto: '0 0' };
+const FOTOS = join(VIDEOS, '../fotos/'), CAPTURAS = join(VIDEOS, '../capturas/');
 let ruta = [], puesto = false;
+const capturas = async () => Promise.all((await readdir(CAPTURAS).catch(() => [])).filter(n => /^\d+$/.test(n)).sort((a, b) => b - a).map(async n => JSON.parse(await readFile(join(CAPTURAS, n, 'datos.json'), 'utf8').catch(() => 'null')))).then(l => l.filter(Boolean));
+/** Lo que se ve en ese instante y todo lo que hace falta para volver a él: el video o la foto, el momento, el ángulo y las cuatro cámaras. Detiene el video para que todo sea del mismo cuadro. */
+async function capturar(nota) {
+  if (paseo.video && paseo.anda) { await pasear({ anda: false }); await new Promise(r => setTimeout(r, 900)); paseo.pos = Number(String(await adb('exec-out', 'cat', `${FILES}/vista/pos.txt`)).split(' ')[0]) || paseo.pos; }
+  const n = Math.max(0, ...(await readdir(CAPTURAS).catch(() => [])).map(Number).filter(Number.isFinite)) + 1, d = join(CAPTURAS, String(n)); await mkdir(d, { recursive: true });
+  await writeFile(join(d, 'pantalla.png'), await adb('exec-out', 'screencap', '-p'));
+  let ojo = null; try { ojo = JSON.parse(String(await adb('exec-out', 'cat', `${FILES}/vista/reglas.json`))); } catch { }
+  const x = { n, hora: new Date().toLocaleTimeString('es-PE'), video: paseo.video, foto: paseo.foto, pos: paseo.pos, cal: paseo.cal, mirada: ojo?.mirada ?? null, abierta: !!ojo?.abierta, carro: { ...carro }, nota: String(nota ?? '').slice(0, 500) };
+  await writeFile(join(d, 'datos.json'), JSON.stringify(x, null, 1));
+  if (paseo.video) execFile('ffmpeg', ['-v', 'error', '-y', '-ss', String(paseo.pos), '-i', join(VIDEOS, `${paseo.video}.mp4`), '-frames:v', '1', join(d, 'camaras.png')], () => {});
+  else if (paseo.foto) await copyFile(join(FOTOS, `${paseo.foto}.png`), join(d, 'camaras.png'));
+  return x;
+}
 const ordenar = () => adb('shell', `printf '%s\n%s\n%s\n' '${paseo.video ? 'video.mp4' : ''}' '${paseo.anda ? 'anda' : 'pausa'}' '${paseo.salto}' > ${FILES}/vista/video.txt`);
 const pasear = async x => {
   if (typeof x.cal === 'string' && (await readdir(CALS)).includes(x.cal)) { await adb('push', join(CALS, x.cal), `${FILES}/calibracion.json`); await adb('shell', `touch ${FILES}/calibracion.json`); paseo.cal = x.cal; }
@@ -29,9 +43,13 @@ const pasear = async x => {
   if (x.video === '') { paseo.video = ''; } else if (typeof x.video === 'string' && (await readdir(VIDEOS)).includes(`${x.video}.mp4`)) {
     paseo.video = ''; await ordenar(); await new Promise(r => setTimeout(r, 900));   // que suelte el anterior antes de cambiar el archivo
     await new Promise((si, no) => execFile(ADB, ['-s', `emulator-${process.env.EMU ?? 5554}`, 'push', join(VIDEOS, `${x.video}.mp4`), `${FILES}/vista/video.mp4`], { timeout: 60000 }, e => (e ? no(e) : si())));
-    ruta = JSON.parse(await readFile(join(VIDEOS, `${x.video}.json`), 'utf8')); Object.assign(paseo, { video: x.video, anda: true, pos: 0, datos: true, salto: `0 ${++paseo.turno}` });
+    ruta = JSON.parse(await readFile(join(VIDEOS, `${x.video}.json`), 'utf8')); Object.assign(paseo, { foto: '', video: x.video, anda: true, pos: 0, datos: true, salto: `0 ${++paseo.turno}` });
   }
-  if ('video' in x || 'anda' in x || 'salto' in x) await ordenar();
+  if (typeof x.foto === 'string' && (await readdir(FOTOS)).includes(`${x.foto}.png`)) {
+    paseo.video = ''; await adb('push', join(FOTOS, `${x.foto}.png`), `${FILES}/vista/camaras.png`); await adb('shell', `touch ${FILES}/vista/camaras.png`);
+    paseo.foto = x.foto; Object.assign(carro, JSON.parse(await readFile(join(FOTOS, `${x.foto}.json`), 'utf8')), { contacto: true, freno_mano: false });
+  }
+  if ('video' in x || 'foto' in x || 'anda' in x || 'salto' in x) await ordenar();
 };
 setInterval(async () => {
   if (estado().estado !== 'listo') { paseo.video = ''; puesto = false; return; }
@@ -93,14 +111,22 @@ createServer(async (q, r) => {
       r.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(carro)); return;
     }
     // Apariencia, abrir la cámara y con qué imágenes. Las fotos son de la casa del dueño: viven en ../orbita-360/vista/datos/escenas, que no se sube
+    if (url.pathname === '/captura' && q.method === 'POST') {
+      if (!/^application\/json/.test(q.headers['content-type'] ?? '')) { r.writeHead(415).end(); return; }
+      let c = ''; for await (const t of q) { c += t; if (c.length > 3000) { r.writeHead(413).end(); return; } }
+      const x = JSON.parse(c);
+      if (Number.isInteger(x.n)) { const f = join(CAPTURAS, String(x.n), 'datos.json'), d = JSON.parse(await readFile(f, 'utf8')); d.nota = String(x.nota ?? '').slice(0, 500); await writeFile(f, JSON.stringify(d, null, 1)); r.writeHead(204).end(); return; }
+      const d = await capturar(x.nota); r.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(d)); return;
+    }
+    { const m = url.pathname.match(/^\/(fotos\/([\d-]+)\.jpg|capturas\/(\d+)\.png)$/); if (m) { const d = await readFile(m[2] ? join(FOTOS, `${m[2]}.jpg`) : join(CAPTURAS, m[3], 'pantalla.png')); r.writeHead(200, { 'content-type': m[2] ? 'image/jpeg' : 'image/png', 'cache-control': 'no-store' }).end(d); return; } }
     if (url.pathname === '/paseo') {
       if (q.method === 'POST') {
         if (!/^application\/json/.test(q.headers['content-type'] ?? '')) { r.writeHead(415).end(); return; }
         let c = ''; for await (const t of q) { c += t; if (c.length > 300) { r.writeHead(413).end(); return; } }
-        await pasear(JSON.parse(c));
+        await pasear(JSON.parse(c)).catch(e => console.log(`paseo: ${e.message}`));
       }
       const videos = (await readdir(VIDEOS).catch(() => [])).filter(n => n.endsWith('.mp4')).map(n => n.slice(0, -4)).sort(), cals = (await readdir(CALS).catch(() => [])).filter(n => n.endsWith('.json')).sort();
-      r.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify({ ...paseo, videos, cals, carro })); return;
+      r.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify({ ...paseo, videos, cals, carro, fotos: (await readdir(FOTOS).catch(() => [])).filter(n => n.endsWith('.png')).map(n => n.slice(0, -4)).sort(), capturas: await capturas() })); return;
     }
     if (url.pathname === '/escenas') { const l = (await readdir(ESCENAS).catch(() => [])).filter(n => /^[\w -]+\.png$/.test(n)).sort(); r.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(l)); return; }
     if (url.pathname === '/reglas') { const d = await adb('exec-out', 'cat', '/sdcard/Android/data/pe.radio.rav4.lite/files/vista/reglas.json'); r.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(d); return; }
