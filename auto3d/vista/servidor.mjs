@@ -16,6 +16,31 @@ const PUERTO = Number(process.env.PUERTO ?? 4180), TIPOS = { '.html': 'text/html
 const ESCENAS = fileURLToPath(new URL('../../../orbita-360/vista/datos/escenas/', import.meta.url));
 const ADB = `${process.env.ANDROID_SDK_ROOT ?? '/opt/homebrew/share/android-commandlinetools'}/platform-tools/adb`;
 const adb = (...a) => new Promise((si, no) => execFile(ADB, ['-s', `emulator-${process.env.EMU ?? 5554}`, ...a], { encoding: 'buffer', maxBuffer: 2e7, timeout: 15000 }, (e, d) => (e ? no(e) : si(d))));
+// ---------- los videos de un paseo, como si fueran la cámara en vivo. Se preparan con ../orbita-360/vista/paseo.py y no se suben ----------
+const VIDEOS = fileURLToPath(new URL('../../../orbita-360/vista/datos/videos/', import.meta.url)), CALS = fileURLToPath(new URL('../../../config-360-rav4/calibraciones/', import.meta.url));
+const FILES = '/sdcard/Android/data/pe.radio.rav4.lite/files', paseo = { video: '', anda: true, pos: 0, dura: 0, datos: true, cal: '', turno: 0, salto: '0 0' };
+let ruta = [], puesto = false;
+const ordenar = () => adb('shell', `printf '%s\n%s\n%s\n' '${paseo.video ? 'video.mp4' : ''}' '${paseo.anda ? 'anda' : 'pausa'}' '${paseo.salto}' > ${FILES}/vista/video.txt`);
+const pasear = async x => {
+  if (typeof x.cal === 'string' && (await readdir(CALS)).includes(x.cal)) { await adb('push', join(CALS, x.cal), `${FILES}/calibracion.json`); await adb('shell', `touch ${FILES}/calibracion.json`); paseo.cal = x.cal; }
+  if (typeof x.datos === 'boolean') paseo.datos = x.datos;
+  if (typeof x.anda === 'boolean') paseo.anda = x.anda;
+  if (Number.isFinite(x.salto)) { paseo.salto = `${Math.max(0, x.salto)} ${++paseo.turno}`; paseo.pos = x.salto; }
+  if (x.video === '') { paseo.video = ''; } else if (typeof x.video === 'string' && (await readdir(VIDEOS)).includes(`${x.video}.mp4`)) {
+    paseo.video = ''; await ordenar(); await new Promise(r => setTimeout(r, 900));   // que suelte el anterior antes de cambiar el archivo
+    await new Promise((si, no) => execFile(ADB, ['-s', `emulator-${process.env.EMU ?? 5554}`, 'push', join(VIDEOS, `${x.video}.mp4`), `${FILES}/vista/video.mp4`], { timeout: 60000 }, e => (e ? no(e) : si())));
+    ruta = JSON.parse(await readFile(join(VIDEOS, `${x.video}.json`), 'utf8')); Object.assign(paseo, { video: x.video, anda: true, pos: 0, datos: true, salto: `0 ${++paseo.turno}` });
+  }
+  if ('video' in x || 'anda' in x || 'salto' in x) await ordenar();
+};
+setInterval(async () => {
+  if (estado().estado !== 'listo') { paseo.video = ''; puesto = false; return; }
+  // solo el paseo más nuevo, con la última calibración (pedido del dueño: nada de fotos ni calibraciones de antes)
+  if (!puesto) { puesto = true; const v = (await readdir(VIDEOS).catch(() => [])).filter(n => n.endsWith('.mp4')).sort(), k = (await readdir(CALS).catch(() => [])).filter(n => n.endsWith('.json')).sort(); try { await pasear({ cal: k.at(-1), video: (v.find(n => n.includes('Avenida')) ?? v[0])?.slice(0, -4) }); } catch (e) { console.log(`paseo: ${e.message}`); } return; }
+  if (!paseo.video) return;
+  try { const [p, d] = String(await adb('exec-out', 'cat', `${FILES}/vista/pos.txt`)).split(' ').map(Number); if (Number.isFinite(p)) { paseo.pos = p; paseo.dura = d; } } catch { return; }
+  if (paseo.datos) { const a = {}; for (const [t, v] of ruta) { if (t > paseo.pos) break; Object.assign(a, v); } Object.assign(carro, a, { contacto: true, freno_mano: false, rpm: 800 + (a.velocidad ?? 0) * 40 }); }
+}, 400).unref();
 const oyentes = new Set();
 let reloj;
 const avisar = () => { clearTimeout(reloj); reloj = setTimeout(() => { for (const o of oyentes) o.write('data: cambio\n\n'); }, 150); };
@@ -27,6 +52,7 @@ watch(AQUI, (_, f) => { if (f === 'index.html') avisar(); });
 createServer(async (q, r) => {
   try {
     const url = new URL(q.url, 'http://x');
+    if (process.env.SOLO_LITE && (url.pathname === '/' || url.pathname === '/index.html')) { r.writeHead(302, { location: '/lite.html' }).end(); return; }   // la portada es la interfaz web antigua: confundió al dueño
     if (url.pathname === '/cambios') { r.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' }); r.write(':\n\n'); oyentes.add(r); q.on('close', () => oyentes.delete(r)); return; }
     if (url.pathname === '/nota' && q.method === 'POST') {
       if (!/^application\/json/.test(q.headers['content-type'] ?? '')) { r.writeHead(415).end(); return; } // así otra página no puede escribir aquí
@@ -61,11 +87,21 @@ createServer(async (q, r) => {
       if (q.method === 'POST') {
         if (!/^application\/json/.test(q.headers['content-type'] ?? '')) { r.writeHead(415).end(); return; }
         let c = ''; for await (const t of q) { c += t; if (c.length > 4000) { r.writeHead(413).end(); return; } }
+        paseo.datos = false;   // lo mueve la persona: deja de seguir al video
         const x = JSON.parse(c); for (const k of Object.keys(carro)) if (typeof x[k] === typeof carro[k]) carro[k] = x[k];
       }
       r.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(carro)); return;
     }
     // Apariencia, abrir la cámara y con qué imágenes. Las fotos son de la casa del dueño: viven en ../orbita-360/vista/datos/escenas, que no se sube
+    if (url.pathname === '/paseo') {
+      if (q.method === 'POST') {
+        if (!/^application\/json/.test(q.headers['content-type'] ?? '')) { r.writeHead(415).end(); return; }
+        let c = ''; for await (const t of q) { c += t; if (c.length > 300) { r.writeHead(413).end(); return; } }
+        await pasear(JSON.parse(c));
+      }
+      const videos = (await readdir(VIDEOS).catch(() => [])).filter(n => n.endsWith('.mp4')).map(n => n.slice(0, -4)).sort(), cals = (await readdir(CALS).catch(() => [])).filter(n => n.endsWith('.json')).sort();
+      r.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify({ ...paseo, videos, cals, carro })); return;
+    }
     if (url.pathname === '/escenas') { const l = (await readdir(ESCENAS).catch(() => [])).filter(n => /^[\w -]+\.png$/.test(n)).sort(); r.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(l)); return; }
     if (url.pathname === '/reglas') { const d = await adb('exec-out', 'cat', '/sdcard/Android/data/pe.radio.rav4.lite/files/vista/reglas.json'); r.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(d); return; }
     if (url.pathname === '/vista' && q.method === 'POST') {
@@ -85,4 +121,4 @@ createServer(async (q, r) => {
     const d = await readFile(f);
     r.writeHead(200, { 'content-type': `${TIPOS[extname(f)] ?? 'application/octet-stream'}; charset=utf-8`, 'cache-control': 'no-store' }).end(d);
   } catch { r.writeHead(404).end('No existe'); }
-}).listen(PUERTO, '127.0.0.1', () => console.log(`Vista previa: http://localhost:${PUERTO}`));
+}).listen(PUERTO, '127.0.0.1', () => console.log(`Vista previa: http://localhost:${PUERTO}${process.env.SOLO_LITE ? '/lite.html' : ''}`));

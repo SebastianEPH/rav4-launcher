@@ -32,12 +32,12 @@ public final class EnfoquePrueba {
         d.ruedas = 0; es("endereza", "atras", 0);
         d.derecha = true; es("timón en 0 y direccional derecha", "atras", 32);
         d.velocidad = 31; es("a 31: derecho aunque siga la direccional", "atras", 0);
-        d.velocidad = 27; es("a 27 sigue derecho", "atras", 0);
-        d.velocidad = 24; es("a 24 vuelve a girar", "atras", 32);
+        d.velocidad = 22; es("a 22 sigue derecho", "atras", 0);
+        d.velocidad = 19; es("a 19 vuelve a girar", "atras", 32);
         d.izquierda = true; es("emergencia: las dos, no dobla", "atras", 0);
         d.izquierda = d.derecha = false; dedo = true; es("lo mueve con el dedo: se queda", "dedo", 0);
         d.ruedas = 20; es("dobla: sigue como lo dejó", "dedo", 0);
-        d.velocidad = 32; es("pasa de 30: se alinea", "atras", 0);
+        d.velocidad = 25; es("llega a 25: se alinea", "atras", 0);
         d.velocidad = 0; d.ruedas = 0; d.marcha = "P"; es("estaciona", "frente", 0);
         dedo = true; es("lo mueve en P: se queda", "dedo", 0);
         d.puertaDi = true; es("abre su puerta", "conductor", 0);
@@ -59,11 +59,12 @@ public final class EnfoquePrueba {
         d.puertaDd = false; es("la cierra", "atras", 0);
         dedo = true; es("en D parado, lo mueve con el dedo", "dedo", 0);
         d.velocidad = 12; es("a 12 sigue como lo dejó", "dedo", 0);
-        d.velocidad = 15; es("a 15 se acomoda solo", "atras", 0);
-        d.velocidad = 11; dedo = true; es("lo mueve andando a 11: se queda", "dedo", 0);
-        d.velocidad = 16; es("a 16, sin haber bajado de 10: se queda", "dedo", 0);
-        d.velocidad = 5; es("casi se detiene", "dedo", 0);
-        d.velocidad = 18; es("vuelve a avanzar: se acomoda", "atras", 0);
+        d.velocidad = 24; es("a 24 sigue como lo dejó", "dedo", 0);
+        d.velocidad = 25; es("a 25 se endereza solo", "atras", 0);
+        d.velocidad = 30; dedo = true; es("lo mueve andando a 30: se queda", "dedo", 0);
+        d.velocidad = 22; es("a 22, sin haber bajado de 20: se queda", "dedo", 0);
+        d.velocidad = 5; es("casi se detiene", "atras", 0); dedo = true; es("lo mueve otra vez", "dedo", 0);
+        d.velocidad = 26; es("vuelve a pasar de 25: se endereza", "atras", 0);
         System.out.println((n - mal) + " de " + n + " bien"); if (mal > 0) System.exit(1);
     }
 }

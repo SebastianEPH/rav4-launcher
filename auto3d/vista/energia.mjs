@@ -13,6 +13,9 @@ export const mira = n => { miran += n; desde = Date.now(); };
 // El dueño solo quiere ver Órbita: nada de pantallas de Android. Se quitan los demás inicios, se dan los permisos y, si aparece otra cosa, se vuelve enseguida
 const ORBITA = 'pe.radio.rav4.lite';
 async function soloOrbita() {
+  // con otra vista previa abierta a la vez, cada una habla con su propio carro simulado
+  const obd = process.env.PUERTO_OBD ?? '35000';
+  if (obd !== '35000') { await adb('root'); await adb('wait-for-device'); await adb('shell', `iptables -t nat -C OUTPUT -d 10.0.2.2 -p tcp --dport 35000 -j DNAT --to-destination 10.0.2.2:${obd} || iptables -t nat -A OUTPUT -d 10.0.2.2 -p tcp --dport 35000 -j DNAT --to-destination 10.0.2.2:${obd}`); }
   const o = ['com.google.android.apps.nexuslauncher', 'pe.radio.rav4', 'pe.radio.orbita360', 'com.google.android.setupwizard'].map(p => `pm disable-user --user 0 ${p}`);
   await adb('shell', [...o, `cmd package set-home-activity ${ORBITA}/.Lite`, ...['WRITE_SETTINGS', 'SYSTEM_ALERT_WINDOW', 'REQUEST_INSTALL_PACKAGES'].map(p => `appops set ${ORBITA} ${p} allow`), 'settings put secure immersive_mode_confirmations confirmed', 'settings put global heads_up_notifications_enabled 0', `am start -n ${ORBITA}/.Lite`].join(' >/dev/null 2>&1; '));
 }

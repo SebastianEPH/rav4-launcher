@@ -5,18 +5,18 @@ package pe.radio.rav4.lite;
  *
  * Manda la primera que se cumpla:
  *   1. PUERTA   algo abierto y el carro casi quieto  → esa puerta; si hay abiertas en los dos lados, de frente y desde arriba. Desde 5 km/h manda el camino (pedido del dueño)
- *   2. RAPIDO   30 km/h o más (hasta bajar de 25)    → de atrás, derecho y alineado con la pista
+ *   2. RAPIDO   25 km/h o más (hasta bajar de 20)    → de atrás, derecho y alineado con la pista
  *   3. MARCHA   la palanca no está en P              → de atrás, mirando hacia adelante; gira un poco hacia donde se dobla (timón o direccional)
  *   4. PARADO   en P, o no se sabe                   → de frente. En P, a los 3 segundos empieza a dar vueltas, despacio
  *
  * NEUTRO NO CAMBIA NADA (pedido del dueño): en N se queda todo como estaba; cuenta la palanca de antes. Solo una puerta manda también en N.
  *
  * EL DEDO MANDA: si la persona movió el carro, se queda como lo dejó hasta que cambie la situación (por ejemplo, pasar de P a D)
- * o hasta llegar a 15 km/h: manejando no se va a poner a acomodarlo, así que vuelve solo a verse de atrás.
+ * o hasta pasar de 25 km/h: ahí se endereza y se ve de atrás, como avanzando (pedido del dueño, 02-01-2027). En la cámara 360 vale lo mismo (Reglas, en ../orbita-360): el modelo se mueve, el modo nunca cambia.
  */
 final class Enfoque {
     static final int PARADO = 0, MARCHA = 1, RAPIDO = 2, PUERTA = 3;
-    static final float RAPIDO_DESDE = 30, RAPIDO_HASTA = 25, AVANZA_DESDE = 15, AVANZA_HASTA = 10, PUERTA_HASTA = 5;
+    static final float RAPIDO_DESDE = 25, RAPIDO_HASTA = 20, AVANZA_DESDE = 25, AVANZA_HASTA = 20, PUERTA_HASTA = 5;
 
     /** Lo que dice el carro. */
     static final class Datos {
