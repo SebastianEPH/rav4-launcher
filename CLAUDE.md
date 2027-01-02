@@ -365,6 +365,7 @@ Segunda versión pedida por el usuario: **solo el Cockpit (más el tema de prueb
 - **En el carro (01-01-2027) las cámaras salían giradas 90°** por aplicar el giro que declara Android; corregido en la 1.3.98 (ver `../orbita-360/CLAUDE.md`). La muestra y los videos grabados en el carro con la 1.3.96 confirman que la imagen llega derecha y en orden; falta ver la pantalla corregida en el carro.
 - **Calibrar sin lona**: menú de la cámara → Calibración → «Empezar a tomar fotos» (carro quieto, USB puesto); las fotos se procesan en `../config-360-rav4` con `auto/fotos.py` y la `calibracion.json` nueva vuelve en `Orbita360/` del USB → «Traer del USB».
 - **Avanzado** (menú de la cámara, y Ajustes de Órbita; pedido del dueño): Instalar driver, Tipo de cámara, Probar cámaras y Modo test, todo junto. Lo avanzado nuevo va ahí, con el nombre de lo que hace.
+- **Cámara de atrás por el RCA amarillo** (Avanzado → «Cámara de atrás», `PruebaAtras` en `../orbita-360`): una cámara de 1080p aparte de las cuatro, que abre la app sin señal de reversa. Falta probarla en la radio; si da imagen, el siguiente paso es usarla en la vista «atrás».
 - **Modo test** (menú de la cámara → Avanzado, apagado de fábrica): muestra el botón «Guardar» en la cámara. Cada toque, una carpeta nueva `OrbitaPruebas/<fecha_hora>` en el USB; ver `../orbita-360/CLAUDE.md`. Es lo que se usa para corregir uniones y deformaciones
   en la Mac. Solo agrega el botón: el dueño pidió no cambiar cómo se abre ni cómo se ve la cámara.
 - **«Guardar informe»** (menú de la cámara, y Ajustes de Órbita): fotos, registros y ajustes a `OrbitaInforme/` del USB. Solo con el botón.
@@ -388,7 +389,7 @@ Actualizar el suyo una sola vez, al terminar. La página tiene las reglas de la 
 ### Lite en dos versiones: QA y productiva
 - **La QA sirve sin el carro**: siempre usa un carro de ejemplo (`Qa.java`) que se maneja con el botón «Demo», visible también sobre la cámara: palanca, velocidad, timón, puertas, luces, cinturones, aire y recorridos,
   al instante o a los 5/10 s (para ir a CarPlay). La cámara 360 muestra una foto (`lite/360qa`) y la graba. Las fotos son de la casa del dueño: se meten solo al compilar en su Mac y **ese APK no se publica ni se comparte**.
-  Versión: siempre un número mayor que la última entregada al dueño (`VERSION_CODE=182 VERSION_NAME=1.3.82 lite/build.sh`). Entregada al dueño: productiva 1.3.101.16 (versionCode 201, 01-01-2027, en su USB); la publicada es la 1.3.101. La próxima debe ser mayor, también la publicada.
+  Versión: siempre un número mayor que la última entregada al dueño (`VERSION_CODE=182 VERSION_NAME=1.3.82 lite/build.sh`). Entregada al dueño: productiva 1.3.101.16 (versionCode 201, 01-01-2027, en su USB); preparada la 1.3.101.17 (201), sin copiar todavía al USB; la publicada es la 1.3.101. La próxima debe ser mayor, también la publicada.
 `lite/build.sh` genera `OrbitaLite.apk` (productiva: `lite/src` + `lite/prod`) y `OrbitaQA.apk` (`lite/src` + `lite/qa`, con el botón Demo y el probador
 del aviso de puertas). **Nada de demo en `lite/src`**: va en `lite/qa` y se engancha por `Extra`/`Version`; el build falla si se cuela. El CI solo publica la productiva.
 El aviso se oculta en reversa (palanca R u orden de la radio) y pita si el carro va a más de 5 km/h.
