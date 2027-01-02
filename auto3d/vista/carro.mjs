@@ -2,7 +2,7 @@
 // Mismos mensajes que lee lite/src/.../Obd.java. La app del emulador se conecta a 10.0.2.2:35000.
 import { createServer } from 'node:net';
 
-export const carro = { contacto: true, puerta_di: false, puerta_dd: false, puerta_ti: false, puerta_td: false, maletera: false, seguros: false, cinturon: false, copiloto: false, cinturon_copiloto: false, freno_mano: true, freno: false,
+export const carro = { contacto: true, mudo: false /* el adaptador conecta pero no contesta a nada, como el 02-01-2027 */, puerta_di: false, puerta_dd: false, puerta_ti: false, puerta_td: false, maletera: false, seguros: false, cinturon: false, copiloto: false, cinturon_copiloto: false, freno_mano: true, freno: false,
   luz_posicion: false, luz_baja: false, luz_alta: false, luz_niebla: false, luz_dia: false, emergencia: false, direccional: 'Apagada', marcha: 'P', velocidad: 0, rpm: 780, temp_motor: 88, volante: 0, ac: false, ventilador: false, desemp_tras: false, recirculacion: false, nivel: 3, cabina: 0 /* como llega en el bus: 0 = sin dato, que es lo que manda el carro real */ };
 
 const h = (n, l = 2) => Math.max(0, Math.round(n)).toString(16).toUpperCase().padStart(l, '0'), b = (...x) => x.reduce((s, [si, n]) => s | (si ? 1 << n : 0), 0);
@@ -19,6 +19,7 @@ createServer(s => {
   const parar = () => { clearInterval(reloj); reloj = null; };
   s.on('error', parar); s.on('close', parar);
   s.on('data', d => {
+    if (carro.mudo) { parar(); resto = ''; return; }
     resto += d.toString('latin1');
     for (let i; (i = resto.indexOf('\r')) >= 0; resto = resto.slice(i + 1)) {
       const o = resto.slice(0, i).trim().toUpperCase();

@@ -109,6 +109,54 @@ final class Obd implements Runnable {
         synchronized (pausa) { pausa.notifyAll(); }
     }
 
+    // ======================= rescate: cuando no responde, cada intento prueba algo distinto (Rescate) =======================
+    /** Veces seguidas que conectó pero no contestó, y que ni siquiera conectó. */
+    private int mudas, cerradas;
+    /** Ya se probó todo y sigue mudo: solo queda desenchufarlo. Lo muestra la pantalla. */
+    volatile boolean colgado;
+    private volatile int orden;   // lo que pidió el dueño desde la pantalla
+    private static final class Mudo extends IOException { Mudo(String m) { super(m); } }
+
+    /** El dueño lo pide desde la pantalla: se corta lo que se esté haciendo y se hace ya. `que`: una de {@link Rescate}. */
+    void pedir(int que) {
+        hito("Pedido desde la pantalla: " + (que == Rescate.BLUETOOTH ? "reiniciar el Bluetooth" : que == Rescate.BUSCAR ? "buscarlo y emparejarlo de nuevo" : "conectar de nuevo"));
+        mensaje = "Conectando de nuevo"; fase = BUSCANDO;
+        orden = que == Rescate.NADA ? -1 : que; pausado = false; descansa = false; prisa = true;
+        insistir();
+        cerrar();
+        synchronized (pausa) { pausa.notifyAll(); }
+    }
+
+    private void rescatar(int que) {
+        BluetoothAdapter bt = BluetoothAdapter.getDefaultAdapter();
+        if (que == Rescate.SOLTAR) {
+            hito("Rescate: se lo suelta unos segundos para que se reinicie solo");
+            dormir(mudas < Rescate.COLGADO ? 8000 : 15000);
+        } else if (bt == null) return;
+        else if (que == Rescate.BLUETOOTH) {
+            hito("Rescate: se reinicia el Bluetooth de la radio");
+            mensaje = "Reiniciando el Bluetooth de la radio";
+            bt.disable();
+            for (long t = SystemClock.elapsedRealtime(); sigue && bt.getState() != BluetoothAdapter.STATE_OFF && SystemClock.elapsedRealtime() - t < 10000; ) SystemClock.sleep(100);
+            SystemClock.sleep(1000);
+            bt.enable();   // abrir() espera a que esté listo
+        } else if (que == Rescate.BUSCAR) {
+            hito("Rescate: se lo busca de nuevo");
+            try { esperarBluetooth(bt); } catch (IOException e) { return; }
+            BluetoothDevice d = buscar(bt, true);
+            hito(d == null ? "No está a la vista, o no se dejó emparejar" : "Está a la vista y emparejado de nuevo");
+        }
+    }
+
+    /** ¿Hay un teléfono u otro equipo conectado por Bluetooth? */
+    private static boolean otrosConectados() {
+        BluetoothAdapter bt = BluetoothAdapter.getDefaultAdapter();
+        if (bt != null) try {
+            for (BluetoothDevice d : bt.getBondedDevices()) if (!esObd(d) && Boolean.TRUE.equals(BluetoothDevice.class.getMethod("isConnected").invoke(d))) return true;
+        } catch (Exception e) { return true; }   // no se sabe: mejor no cortarle nada
+        return false;
+    }
+
     /** Espera, sin gastar, mientras el contacto esté apagado. */
     private void reposar() {
         synchronized (pausa) {
@@ -127,19 +175,22 @@ final class Obd implements Runnable {
         int fallas = 0;
         while (sigue) {
             if (pausado) { reposar(); fallas = 0; continue; }
-            if (prisa) { prisa = false; fallas = 0; }
+            if (prisa) { prisa = false; fallas = 0; cerradas = 0; }
+            int o = orden;
+            if (o != 0) { orden = 0; mudas = 0; colgado = false; if (o > 0) rescatar(o); if (orden != 0) continue; }
             boolean abrio = false;
+            int toca = Rescate.NADA;
             try {
                 abrir();
                 abrio = true;
-                fase = CONECTANDO; mensaje = "Preparando el adaptador";
+                fase = CONECTANDO; if (!colgado) mensaje = "Preparando el adaptador";
                 preparar();
                 hito("Adaptador listo en " + seg(SystemClock.elapsedRealtime() - empezo) + (fallas == 0 ? "" : ", al intento " + (fallas + 1)));
-                fallas = 0; estrena = true;
+                fallas = 0; cerradas = 0; colgado = false; estrena = true;
                 trabajar();
             } catch (Exception e) {
                 if (!sigue) break;
-                if (pausado) continue;   // se soltó a propósito
+                if (pausado || orden != 0) continue;   // se soltó a propósito
                 if (descansa) { descansar(); fallas = 0; continue; }
                 fallas++;
                 if (abrio) { reconexiones++; mensaje = "Se cortó la conexión. Reconectando"; }
@@ -147,7 +198,17 @@ final class Obd implements Runnable {
                 String que = (abrio ? "Conexión perdida: " : "Sin conexión: ") + e.getMessage();
                 if (abrio) insistir();
                 if (abrio || fallas <= 5) hito(que); else anotar(que);
+                if (e instanceof Mudo) {
+                    mudas++; cerradas = 0; toca = Rescate.mudo(mudas, otrosConectados());
+                    colgado = mudas >= Rescate.COLGADO;
+                    if (mudas == Rescate.COLGADO) hito("Colgado: conecta pero no contesta a nada. Hay que desenchufarlo");
+                    mensaje = colgado ? "OBD2 colgado: desenchúfalo y enchúfalo" : "El OBD2 no responde. Reintentando";
+                } else if (!abrio) {
+                    toca = Rescate.cerrado(++cerradas, otrosConectados());
+                    if (cerradas >= 8) colgado = false;   // ya ni conecta: lo desenchufaron o se durmió
+                }
             } finally { cerrar(); }
+            if (toca != Rescate.NADA && !pausado && !prisa) rescatar(toca);
             // Un adaptador dormido despierta a fuerza de llamarlo: recién encendido se lo llama sin descanso; después, cada 3 segundos y sin rendirse
             if (!pausado && apurado()) dormir(250);
             else if (!pausado) { if (actual != null && fallas % 2 == 1) try { actual.fetchUuidsWithSdp(); } catch (RuntimeException x) { } dormir(3000); }
@@ -182,10 +243,10 @@ final class Obd implements Runnable {
             if (bt == null) throw falla("Android no ve ningún Bluetooth en esta radio");
             esperarBluetooth(bt);
             BluetoothDevice d = emparejado(bt);
-            if (d == null) d = buscar(bt);
+            if (d == null) d = buscar(bt, false);
             if (d == null) throw falla("No encuentro el adaptador OBD2. Revisa que esté enchufado y con el contacto puesto");
             nombre = d.getName() != null ? d.getName() : prefs.getString("obd.nombre", "el adaptador OBD2");
-            mensaje = "Conectando con " + nombre;
+            if (!colgado) mensaje = "Conectando con " + nombre;
             actual = d;
             BluetoothSocket s = conectar(bt, d);
             in = s.getInputStream(); out = s.getOutputStream();
@@ -218,6 +279,7 @@ final class Obd implements Runnable {
     private int turno, llamadas;
     /** El último que funcionó; si no, el que ya esté emparejado. Con varios, se van turnando. */
     private BluetoothDevice emparejado(BluetoothAdapter bt) {
+        if (prefs.getBoolean("obd.repetir", false)) return null;   // se le borró el emparejamiento y falta hacerlo de nuevo
         String bueno = prefs.getString("obd.bueno", "");
         // Ya se sabe cuál es: se lo llama directo por su dirección. Recién encendido, Android puede dar vacía la lista de emparejados, y buscarlo de nuevo cuesta 16 segundos
         if (BluetoothAdapter.checkBluetoothAddress(bueno) && ++llamadas % 4 != 0) return bt.getRemoteDevice(bueno);
@@ -227,7 +289,7 @@ final class Obd implements Runnable {
     }
 
     /** Lo busca, lo empareja con su clave (1234) y recién cuando termina lo devuelve: emparejar y conectar a la vez se estorban. */
-    private BluetoothDevice buscar(final BluetoothAdapter bt) {
+    private BluetoothDevice buscar(final BluetoothAdapter bt, boolean rehacer) {
         final Object aviso = new Object();
         final BluetoothDevice[] hallado = new BluetoothDevice[1];
         final boolean[] fin = new boolean[1];
@@ -250,7 +312,7 @@ final class Obd implements Runnable {
         android.content.IntentFilter f = new android.content.IntentFilter(BluetoothDevice.ACTION_FOUND);
         for (String a : new String[]{BluetoothDevice.ACTION_NAME_CHANGED, BluetoothDevice.ACTION_BOND_STATE_CHANGED, BluetoothDevice.ACTION_PAIRING_REQUEST, BluetoothAdapter.ACTION_DISCOVERY_FINISHED}) f.addAction(a);
         f.setPriority(android.content.IntentFilter.SYSTEM_HIGH_PRIORITY - 1);
-        mensaje = "Buscando el adaptador OBD2";
+        if (!colgado) mensaje = "Buscando el adaptador OBD2";
         ctx.registerReceiver(rx, f);
         try {
             if (!bt.startDiscovery()) { anotar("Android no dejó buscar equipos (falta el permiso de ubicación, o la ubicación está apagada)"); return null; }
@@ -258,6 +320,13 @@ final class Obd implements Runnable {
             bt.cancelDiscovery();
             BluetoothDevice d = hallado[0];
             if (d == null) { anotar("El adaptador no está a la vista"); return null; }
+            if (rehacer && d.getBondState() == BluetoothDevice.BOND_BONDED) {   // solo si está a la vista: así nunca se pierde el emparejamiento por gusto
+                anotar("Se borra el emparejamiento anterior");
+                prefs.edit().putBoolean("obd.repetir", true).commit();
+                try { BluetoothDevice.class.getMethod("removeBond").invoke(d); } catch (Exception e) { anotar("No se pudo borrar: " + e); }
+                final BluetoothDevice q = d;
+                esperar(aviso, 5000, new Listo() { public boolean es() { return q.getBondState() == BluetoothDevice.BOND_NONE; } });
+            }
             if (d.getBondState() != BluetoothDevice.BOND_BONDED) {
                 mensaje = "Emparejando " + d.getName();
                 anotar("Se empareja " + d.getName());
@@ -269,6 +338,7 @@ final class Obd implements Runnable {
                 if (d.getBondState() != BluetoothDevice.BOND_BONDED) return null;
                 dormir(1200);   // el adaptador se toma un momento antes de aceptar la conexión
             }
+            prefs.edit().remove("obd.repetir").apply();
             return d;
         } finally { ctx.unregisterReceiver(rx); }
     }
@@ -276,7 +346,7 @@ final class Obd implements Runnable {
     private interface Listo { boolean es(); }
     private void esperar(Object aviso, long ms, Listo l) {
         long hasta = SystemClock.elapsedRealtime() + ms;
-        synchronized (aviso) { while (sigue && !pausado && !l.es() && SystemClock.elapsedRealtime() < hasta) try { aviso.wait(300); } catch (InterruptedException e) { return; } }
+        synchronized (aviso) { while (sigue && !pausado && orden == 0 && !l.es() && SystemClock.elapsedRealtime() < hasta) try { aviso.wait(300); } catch (InterruptedException e) { return; } }
     }
 
     /** El adaptador se anuncia dos veces: "V-LINK" (el que sirve aquí) e "IOS-Vlink", solo para iPhone. */
@@ -294,7 +364,7 @@ final class Obd implements Runnable {
         IOException ultimo = null;
         int primera = prefs.getInt("obd.forma", 0);   // la que funcionó la última vez, primero
         boolean conocida = prefs.contains("obd.bueno");   // ya se sabe qué forma sirve: dos de cada tres veces se insiste solo con esa, que es más rápido
-        for (int q = 0; q < (conocida && ++intentos % 3 != 0 ? 1 : 3) && sigue && !pausado; q++) {
+        for (int q = 0; q < (conocida && ++intentos % 3 != 0 ? 1 : 3) && sigue && !pausado && orden == 0; q++) {
             int i = (primera + q) % 3;
             forma = i;
             BluetoothSocket s = null;
@@ -314,7 +384,7 @@ final class Obd implements Runnable {
                 dormir(300);
             }
         }
-        mensaje = nombre + " no contesta. Revisa que esté enchufado y que ningún otro equipo lo use";
+        if (!colgado) mensaje = nombre + " no contesta. Revisa que esté enchufado y que ningún otro equipo lo use";
         throw ultimo == null ? new IOException("detenido") : ultimo;
     }
 
@@ -355,7 +425,7 @@ final class Obd implements Runnable {
         synchronized (buf) {
             while (buf.indexOf(">") < 0) {
                 long queda = fin - SystemClock.elapsedRealtime();
-                if (queda <= 0) throw new IOException("no contestó a " + c);
+                if (queda <= 0) throw new Mudo("no contestó a " + c + (buf.length() == 0 ? "" : " (solo llegó: " + buf.toString().trim() + ")"));
                 esperar(queda);
             }
             String r = buf.toString().replace(">", "").trim();
@@ -369,11 +439,12 @@ final class Obd implements Runnable {
         escribir("\r");   // lo despierta y corta cualquier escucha que hubiera quedado abierta
         dormir(400);
         String r = null;
-        for (int i = 0; r == null; i++) try { r = cmd("ATZ", 3000).replace('\r', ' '); }   // recién conectado a veces no oye el primero
-        catch (IOException e) { if (i == 2) throw e; anotar(e.getMessage() + ": se repite"); escribir("\r"); dormir(600); }
-        anotar("ATZ → " + r);
+        String[] saludos = {"ATZ", mudas == 0 ? "ATZ" : "ATI", mudas == 0 ? "ATZ" : "ATWS"};   // si ya venía mudo, se le habla de otras formas
+        for (int i = 0; r == null; i++) try { r = cmd(saludos[i], i == 0 ? 3000 : 2000).replace('\r', ' '); }   // recién conectado a veces no oye el primero
+        catch (Mudo e) { if (i == 2) throw e; anotar(e.getMessage() + ": se repite"); escribir("\r\r\r"); dormir(600); }
+        anotar("Saludo → " + r);
         // si contestó vacío, eso era de antes y falta la respuesta verdadera: sin esperarla, todas quedarían corridas un lugar
-        dormir(r.replace("ATZ", "").trim().isEmpty() ? 1500 : 200);
+        dormir(r.replaceAll("AT(Z|I|WS)", "").trim().isEmpty() ? 1500 : 200);
         if (actual != null) prefs.edit().putString("obd.bueno", actual.getAddress()).putInt("obd.forma", forma).putString("obd.nombre", nombre).remove("obd.mac").apply();
         cmd("ATE0", 5000);
         cmd("ATSP6", 5000);   // CAN de 11 bits a 500 kbps
@@ -470,7 +541,7 @@ final class Obd implements Runnable {
         calladoDesde = 0;
         boolean vivo = false;
         int cortes = 0, turno = 0;
-        long clima = 0, km = 0, fondo = 0, asientos = 0;
+        long clima = 0, km = 0, fondo = 0, asientos = 0, desde = SystemClock.elapsedRealtime();
         while (sigue) {
             long t0 = SystemClock.elapsedRealtime();
             if (paso != null) { capturar(); continue; }
@@ -502,6 +573,7 @@ final class Obd implements Runnable {
                 }
             } else escuchar("000", "00A", t0 + 3000, 3000, CUALQUIERA);
             vivo = ultima >= t0;
+            if (vivo || t0 - desde > 30000) mudas = 0;   // recién ahora se da por sano: a veces contesta al conectar y se cuelga enseguida
             if (vivo) {
                 if (fase != VIVO) { String s = "Llegan mensajes del carro"; if (estrena) { estrena = false; hito(s + ", " + seg(SystemClock.elapsedRealtime() - empezo) + " después de empezar a llamar"); } else anotar(s); }
                 fase = VIVO; mensaje = "En vivo"; calladoDesde = 0; asomado = false;

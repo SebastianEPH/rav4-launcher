@@ -146,12 +146,12 @@ final class Auto extends LinearLayout {
         if (o == null) return;
         Map<String, Object> otro = act.extra == null ? null : act.extra.datos();   // null: se muestra lo que dice el carro
         boolean vivo = otro != null || o.fase == Obd.VIVO;
-        int color = otro != null ? AMBAR : vivo ? VERDE : o.fase == Obd.BUSCANDO ? 0xFFFF6B60 : AMBAR;
+        int color = otro != null ? AMBAR : vivo ? VERDE : o.fase == Obd.BUSCANDO || o.colgado ? 0xFFFF6B60 : AMBAR;
         poner(estado, "●  " + (otro != null ? act.extra.titulo() : o.mensaje), color);
         icono.color(color);
         // el ícono solo estorba si ya hay adaptador: sale tras 8 s sin encontrarlo. Para cambiarlo está el botón del cajón de apps
         long ahora = SystemClock.elapsedRealtime();
-        if (otro != null || o.fase != Obd.BUSCANDO) sinObd = 0; else if (sinObd == 0) sinObd = ahora;
+        if (otro != null || o.fase != Obd.BUSCANDO && o.fase != Obd.CONECTANDO) sinObd = 0; else if (sinObd == 0) sinObd = ahora;
         icono.setVisibility(sinObd != 0 && ahora - sinObd > 8000 ? VISIBLE : INVISIBLE);
         long hace = o.ultima == 0 ? -1 : (SystemClock.elapsedRealtime() - o.ultima) / 1000;
         String d = o.nombre;
@@ -201,11 +201,15 @@ final class Auto extends LinearLayout {
     private int dp(float x) { return Math.round(x * density); }
 
     // ======================= elegir y emparejar =======================
-    /** No hay nada que elegir: la app sabe cuál es. Muestra cómo va y deja buscarlo de nuevo. */
+    /** No hay nada que elegir: la app sabe cuál es. Muestra cómo va y deja probar a mano lo mismo que la app intenta sola. */
     void elegir() {
         Obd o = act.obd;
-        new pe.radio.orbita360.Cuadro(act, Tono::c).aviso("Adaptador OBD2", (o == null ? "" : o.mensaje + "\n\n") + "Se conecta solo. Si tarda: que esté enchufado, con el contacto puesto, y que ningún celular ni computadora lo esté usando.",
-                "Buscar de nuevo", () -> { act.desconectar(); act.conectar(); }, "Cerrar");
+        if (o == null) return;
+        new pe.radio.orbita360.Cuadro(act, Tono::c).menu("Adaptador OBD2", o.mensaje,
+                new pe.radio.orbita360.Cuadro.Fila(pe.radio.orbita360.Cuadro.OBD, "Conectar de nuevo", "Corta lo que esté haciendo y vuelve a llamarlo ya", () -> o.pedir(Rescate.NADA)),
+                new pe.radio.orbita360.Cuadro.Fila(pe.radio.orbita360.Cuadro.OBD, "Reiniciar el Bluetooth", "Apaga y enciende el de la radio. Corta el teléfono unos segundos", () -> o.pedir(Rescate.BLUETOOTH)),
+                new pe.radio.orbita360.Cuadro.Fila(pe.radio.orbita360.Cuadro.OBD, "Buscarlo y emparejarlo de nuevo", "Como la primera vez. Tarda hasta un minuto", () -> o.pedir(Rescate.BUSCAR)),
+                new pe.radio.orbita360.Cuadro.Fila(pe.radio.orbita360.Cuadro.OBD, "Si nada funciona, desenchúfalo", "Espera 5 segundos y enchúfalo: la app se conecta sola", () -> o.pedir(Rescate.NADA)));
     }
 
     /** Conector OBD2 (16 pines). El color dice cómo va la conexión; al tocarlo se elige el adaptador. */

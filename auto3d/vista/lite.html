@@ -112,7 +112,7 @@ for (const [k, t] of [['luz_posicion', 'Posición'], ['luz_baja', 'Bajas'], ['lu
 for (const d of ['Izquierda', 'Derecha']) boton('#giro', d, () => cambia({ direccional: c.direccional === d ? 'Apagada' : d }), 'direccional', d);
 boton('#giro', 'Emergencia', si('emergencia'), 'emergencia');
 for (const [k, t] of [['freno_mano', 'Freno de mano'], ['freno', 'Pisar el freno']]) boton('#frenos', t, si(k), k);
-for (const [k, t] of [['contacto', 'Contacto'], ['seguros', 'Seguros']]) boton('#otros', t, si(k), k);
+for (const [k, t] of [['contacto', 'Contacto'], ['seguros', 'Seguros'], ['mudo', 'Adaptador colgado']]) boton('#otros', t, si(k), k);
 for (const [k, t] of [['ventilador', 'Ventilador'], ['ac', 'A/C'], ['desemp_tras', 'Desempañador trasero'], ['recirculacion', 'Recirculación']]) boton('#aire', t, si(k), k);
 for (const [k, t] of [['cinturon', 'Conductor sin cinturón'], ['copiloto', 'Copiloto sentado'], ['cinturon_copiloto', 'Cinturón del copiloto']]) boton('#asientos', t, si(k), k);
 for (const k of ['velocidad', 'rpm', 'temp_motor', 'volante']) $('#' + k).oninput = e => cambia({ [k]: +e.target.value });
