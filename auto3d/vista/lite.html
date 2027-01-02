@@ -33,6 +33,7 @@ ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; font-size
 <section id="paseo" aria-label="Cámaras 360">
   <h2>Cámaras 360</h2>
   <button id="captura" class="grande">Tomar captura</button><div id="aviso" role="status"></div>
+  <h3>Vista 3D</h3><div class="f" id="cals"></div>
   <h3>Videos de tu paseo de hoy</h3><div class="lista" id="videos"></div>
   <div class="f"><button id="anda" style="flex:1">Detener el video</button><button id="menos" aria-label="Un segundo atrás">−1 s</button><button id="mas" aria-label="Un segundo adelante">+1 s</button></div>
   <input type="range" id="pos" min="0" max="180" step="0.5" value="0" aria-label="Momento del video" style="margin-top:10px"><div id="seg"></div>
@@ -127,9 +128,10 @@ let reglas = ''; const verReglas = async () => { try { if (document.hidden || do
       n.placeholder = '¿Qué está mal aquí?'; n.value = x.nota; n.setAttribute('aria-label', `Nota de la captura ${x.n}`); n.onchange = () => json('/captura', { n: x.n, nota: n.value });
       d.append(b, n); return d; })); if (!e.capturas.length) $('#capturas').textContent = 'Todavía no hay ninguna.'; };
   const mira = async () => { if (ocupado) return; try { e = await (await fetch('/paseo')).json(); } catch { return; }
-    if (!hecho) { hecho = true; for (const v of e.videos) { const b = boton('#videos', corto(v), () => manda({ video: v }, b)); b.dataset.n = v; }
+    if (!hecho) { hecho = true; for (const [t, q] of [['Ahora, corregida', 'b_3d'], ['Como estaba', '_videos']]) { const k = e.cals.find(n => n.includes(q)); if (!k) continue; const b = boton('#cals', t, () => manda({ cal: k }, b)); b.dataset.n = k; } for (const v of e.videos) { const b = boton('#videos', corto(v), () => manda({ video: v }, b)); b.dataset.n = v; }
       for (const f of e.fotos) { const b = boton('#fotos', '', () => manda({ foto: f }, b)), i = new Image(); i.src = `/fotos/${f}.jpg`; i.alt = ''; b.dataset.n = f; b.append(i, hora(f)); } }
     for (const b of document.querySelectorAll('#videos button')) b.setAttribute('aria-pressed', String(b.dataset.n === e.video)); for (const b of document.querySelectorAll('#fotos button')) b.setAttribute('aria-pressed', String(b.dataset.n === e.foto));
+    for (const b of document.querySelectorAll('#cals button')) b.setAttribute('aria-pressed', String(b.dataset.n === e.cal));
     for (const q of ['#anda', '#menos', '#mas', '#pos', '#reales']) $(q).disabled = !e.video;
     $('#anda').textContent = e.anda ? 'Detener el video' : 'Seguir el video'; $('#reales').setAttribute('aria-pressed', String(e.datos && !!e.video));
     if (!mueve) { $('#pos').max = e.dura || 180; $('#pos').value = e.pos; $('#seg').textContent = e.video ? `${reloj(e.pos)} de ${reloj(e.dura)}${e.anda ? '' : ' · detenido'}` : e.foto ? 'Viendo una foto' : ''; }
