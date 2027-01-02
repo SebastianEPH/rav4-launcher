@@ -11,7 +11,7 @@ import android.view.View;
 
 /** Accesos de la columna izquierda (cámara 360, volumen, brillo, Bluetooth, Wi-Fi) y la barra para arrastrar que abren los dos primeros. */
 final class Mando extends View {
-    static final int VOLUMEN = 0, BRILLO = 1, BLUETOOTH = 2, WIFI = 3, CAMARA = 4, APPS = 5, CELULAR = 6;
+    static final int VOLUMEN = 0, BRILLO = 1, BLUETOOTH = 2, WIFI = 3, CAMARA = 4, APPS = 5, CELULAR = 6, CAM = 7;
     private static final int TXT = 0xFFF2F5F7;
 
     interface Cambio { void poner(float valor, boolean fin); }
@@ -29,7 +29,7 @@ final class Mando extends View {
         super(c);
         this.tipo = tipo; this.cambio = cambio;
         u = getResources().getDisplayMetrics().density;
-        setContentDescription(new String[]{"Volumen", "Brillo", "Bluetooth", "Wi-Fi", "Cámara 360", "Todas las apps", "Teléfono en la pantalla"}[tipo]);
+        setContentDescription(new String[]{"Volumen", "Brillo", "Bluetooth", "Wi-Fi", "Cámara 360", "Todas las apps", "Teléfono en la pantalla", "Cam"}[tipo]);
     }
 
     /** `v`: de 0 a 1; `on`: encendido o conectado. Mientras se arrastra manda el dedo. */
@@ -95,6 +95,10 @@ final class Mando extends View {
             path.moveTo(-5, 9); path.lineTo(0, 9);
             r.set(3.5f, -1.5f, 10.5f, 10); c.drawRoundRect(r, 1.9f, 1.9f, p);
             c.drawPoint(7, 7.2f, p);
+        } else if (tipo == CAM) {   // cámara de video, igual que res/drawable/cam.xml
+            r.set(-10, -6.5f, 4, 6.5f); c.drawRoundRect(r, 2.6f, 2.6f, p);
+            path.moveTo(4, -1.3f); path.lineTo(10.5f, -5); path.lineTo(10.5f, 5); path.lineTo(4, 1.3f);
+            c.drawCircle(-3, 0, 2.3f, p);
         } else if (tipo == APPS) {   // cuatro cuadros redondeados
             cuadros(c, p, r);
         } else {

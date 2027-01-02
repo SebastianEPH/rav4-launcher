@@ -58,6 +58,8 @@
             android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation"/>
         <activity android:name="pe.radio.orbita360.PruebaAtras" android:theme="@style/Camara" android:screenOrientation="landscape"
             android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation"/>
+        <activity android:name="pe.radio.orbita360.Cam" android:theme="@style/Camara" android:screenOrientation="landscape"
+            android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation"/>
         <activity android:name="pe.radio.orbita360.Grabaciones" android:theme="@style/Camara" android:screenOrientation="landscape"
             android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation"/>
         <service android:name="pe.radio.orbita360.Servicio" android:exported="false"/>

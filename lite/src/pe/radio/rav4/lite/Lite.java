@@ -499,6 +499,9 @@ public class Lite extends Activity {
             }
             final Collator col = Collator.getInstance(new Locale("es"));
             Collections.sort(out, new Comparator<App>() { public int compare(App a, App b) { return col.compare(a.label, b.label); } });
+            App cam = new App("Cam", getPackageName(), "cam");
+            cam.icon = getDrawable(R.drawable.cam);
+            if (Build.VERSION.SDK_INT >= 26) out.add(cam);
             App aj = new App("Ajustes de Órbita", getPackageName(), "");   // al final: lo que antes estorbaba arriba
             aj.icon = getDrawable(R.drawable.ajustes);
             out.add(aj);
@@ -548,7 +551,7 @@ public class Lite extends Activity {
             iv.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { launch(a); } });
             dock.addView(iv, new LinearLayout.LayoutParams(-1, dp(84)));
         }
-        for (int i : new int[]{Mando.CAMARA, Mando.VOLUMEN, Mando.BRILLO, Mando.BLUETOOTH, Mando.WIFI}) {
+        for (int i : new int[]{Mando.CAMARA, Mando.CAM, Mando.VOLUMEN, Mando.BRILLO, Mando.BLUETOOTH, Mando.WIFI}) {
             final int tipo = i;
             if (mandos[i] == null) {
                 mandos[i] = new Mando(this, i, null);
@@ -560,7 +563,7 @@ public class Lite extends Activity {
     }
 
     // ======================= volumen, brillo, Bluetooth y Wi-Fi =======================
-    private final Mando[] mandos = new Mando[5];
+    private final Mando[] mandos = new Mando[Mando.CAM + 1];
     private Estado estado;
     private FrameLayout barra;
     private Mando barraMando;
@@ -581,6 +584,7 @@ public class Lite extends Activity {
 
     private void mando(final int tipo) {
         if (tipo == Mando.CAMARA) { camara.aMano(); return; }
+        if (tipo == Mando.CAM) { cam(); return; }
         if (tipo == Mando.BLUETOOTH || tipo == Mando.WIFI) {
             try { startActivity(new Intent(tipo == Mando.WIFI ? Settings.ACTION_WIFI_SETTINGS : Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception e) { }
             return;
@@ -673,6 +677,7 @@ public class Lite extends Activity {
 
     private void launch(App a) {
         if (a.cls.isEmpty()) { ajustes(); return; }
+        if (a.cls.equals("cam")) { cam(); return; }
         try {
             startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
                     .setComponent(new ComponentName(a.pkg, a.cls))
@@ -681,6 +686,9 @@ public class Lite extends Activity {
             android.widget.Toast.makeText(this, "No se pudo abrir " + a.label, android.widget.Toast.LENGTH_SHORT).show();
         }
     }
+
+    /** La cámara aparte de las cuatro del 360: verla, grabarla y dónde guardar. */
+    private void cam() { startActivity(new Intent().setClassName(this, "pe.radio.orbita360.Cam")); }
 
     private void fondoApps() {
         float[] e = Tono.escena();
@@ -759,13 +767,13 @@ public class Lite extends Activity {
             final App a = list.get(idx);
             t.setVisibility(View.VISIBLE);
             ((ImageView) t.getChildAt(0)).setImageDrawable(a.icon);
-            if (a.cls.isEmpty() && a.icon != null) a.icon.setTint(Tono.c(0xFFF2F5F7));   // el de Ajustes es nuestro y va con la pantalla; los de las apps no se tocan
+            if (a.pkg.equals(getPackageName()) && a.icon != null) a.icon.setTint(Tono.c(0xFFF2F5F7));   // los de Ajustes y Cam son nuestros y van con la pantalla; los de las apps no se tocan
             TextView l = (TextView) t.getChildAt(1);
             l.setText(a.label);
             l.setShadowLayer(Tono.claro() ? 0 : dp(3), 0, dp(1), 0xCC000000);   // etiqueta sin fondo; sobre oscuro, con sombra
             t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { launch(a); } });
             t.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) {
-                if (!a.cls.isEmpty()) try {
+                if (!a.pkg.equals(getPackageName())) try {
                     startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.pkg))
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                 } catch (Exception e) { }
